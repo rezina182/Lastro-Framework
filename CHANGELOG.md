@@ -15,7 +15,7 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 - AUTH-044 (automático, leitura do código): rota de escrita sem autenticação visível. Rota administrativa e rota comum são altas; quando há montagem de roteador com autenticação que o kit não ligou às rotas, o achado vira médio. Rota pública de propósito se justifica com `lastro-ignore unauth-write: motivo`.
 - AUTH-045 (automático, leitura do código): o corpo da requisição gravado direto no banco (`data: body` no Prisma, `Model.create(req.body)`), sem esquema nem lista de campos. Corpo que passa por `parse`/`safeParse`/`validate` no mesmo arquivo não conta.
 - Caminhos públicos em português (`cadastro`, `esqueci`, `recuperar`, `redefinir-senha`, `entrar`, `sair`) contam como públicos por natureza.
-- Cinco lições do App C (L-C01 a L-C05). Catálogo com 162 controles, 48 lições e 41 verificações automáticas.
+- Seis lições do App C (L-C01 a L-C06), a última vinda da rodada dinâmica: o logout não encerra a sessão no servidor quando o cookie carrega a sessão inteira. Catálogo com 162 controles, 49 lições e 41 verificações automáticas.
 
 ### Alterado (visão geral curta, README e página de apresentação)
 - A visão geral do portal ficou curta: os números grandes (nota com a meta, portão, controles que bloqueiam, peso provado e controles sem prova), as **decisões para agora** (até cinco cartões numerados, cada um com quem decide, o que fazer, por quê e o link para o detalhe), a nota por escopo e os links para as outras páginas. O conteúdo longo foi para a página nova `analise.html` (Análise completa). O portal tem sete páginas.

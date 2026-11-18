@@ -254,6 +254,13 @@
       "controls": ["AUTH-044"]
     },
     {
+      "id": "L-C06",
+      "source": "app-c",
+      "title": "Cookie de sessão que carrega a sessão inteira sobrevive ao logout",
+      "summary": "No teste dinâmico do App C, a sonda autenticada saiu pelo logout e reutilizou o cookie antigo: a aplicação respondeu 200. A sessão vive só dentro do cookie (cifrado e assinado, sem registro no servidor), então o logout apenas pede ao navegador que o apague, e uma cópia do cookie continua válida até expirar. Lição: sessão com cookie autocontido precisa de um mecanismo de revogação (identificador de sessão no servidor, data de corte por usuário ou rotação de chave) e de prazo curto. O kit acha isso na sonda de logout (AUTH-023).",
+      "controls": ["AUTH-023"]
+    },
+    {
       "id": "L-R01",
       "source": "research",
       "title": "Arquivos de instrução são vetor de ataque",

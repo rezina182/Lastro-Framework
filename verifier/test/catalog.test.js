@@ -11,7 +11,7 @@ test('o catálogo carrega e passa na validação cruzada', () => {
   const errors = validateCatalog(cat, new Set(registry.keys()));
   assert.deepEqual(errors, []);
   assert.equal(cat.controls.length, 162);
-  assert.equal(cat.lessons.length, 48);
+  assert.equal(cat.lessons.length, 49);
 });
 
 test('todo controle manual tem howToVerify e todo automatizado tem check existente', () => {
