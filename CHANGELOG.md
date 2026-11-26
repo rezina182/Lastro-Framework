@@ -4,6 +4,19 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Alterado (portal com uma aba por fase)
+- O portal foi refeito em abas: Início, uma aba por fase (1 Desenho, 2 Construção, 3 Diagnóstico, 4 Priorização, 5 Correção, 6 Validação, 7 Limites, 8 Painel) e Referências, com o visual da página de apresentação (cabeçalho roxo em degradê, abas numeradas, link para a fase anterior e a próxima). O relatório técnico e o playbook ficam à direita na faixa do topo.
+- Cada aba de fase abre com a pergunta da fase e o número desta aplicação, e termina com o que o kit faz na fase, os comandos e o que ainda falta construir.
+- Abas novas: **Construção** (os requisitos de cada escopo, com como fazer certo e como é provado), **Correção** (o que o kit corrige numa branch para o PR, as falhas que pedem código e como os testes provam a correção) e **Validação** (os testes manuais sem prova, ligados ao roteiro no playbook, o que provavelmente não se aplica e as decisões).
+- O conteúdo das páginas antigas foi redistribuído: mapa e modelo de ameaças no Desenho; escopos e sumário executivo no Diagnóstico; lista de ação e "por que importam" na Priorização; indicadores, evolução e histórico no Painel; glossário nas Referências. Ao gravar numa pasta que já é portal, as páginas antigas (`analise.html`, `fases.html`, `mapa.html`, `escopos.html`, `decisoes.html`, `historico.html`, `glossario.html`) são apagadas; numa pasta sem o marcador, nada é apagado.
+
+### Alterado (o LASTRO em fases)
+- O kit passa a ser apresentado em fases: 0 apresentação, 1 desenho, 2 construção, 3 diagnóstico, 4 priorização, 5 correção automática, 6 validação humana, 7 limites do LASTRO e 8 painel, mais as partes que valem para todas (glossário e referências, atualização das normas, base de conhecimento, adaptadores e governança). Nenhum comando mudou; cada um foi colocado na sua fase. Veja `docs/FASES.md`.
+- `lastro fases [N]`: as fases no terminal, com os comandos, as páginas do portal e o que ainda falta em cada uma. A lista vem de `verifier/src/phases.js`, e um teste confere que a CLI, a documentação e os comandos citados andam juntos.
+- Página nova do portal, `fases.html`: cada fase com os números da aplicação, e a fase 7 com o que não foi medido nesta execução e os controles que a máquina ainda não testa, pelo caminho que poderia prová-los. A navegação do portal segue a ordem das fases (nove páginas).
+- README, página de apresentação e o agente `lastro` do Kiro reorganizados pelas fases.
+- Página `glossario.html` no portal (dez páginas), com as fases e a legenda completa. Termos novos no glossário e na legenda dos relatórios: sonda (passiva, ativa e autenticada), prova parcial da máquina, playbook, CODEOWNERS, proteção de branch, steering, skill e hook, AI-DLC, OWASP, SSDF e fase.
+
 ### Adicionado (mapa da aplicação)
 - O mapa é organizado em faixas por quem usa, com os dados na ordem que cruza menos linhas. Sem script: o hover (ou o foco) destaca só as ligações de uma área, de um dado ou de quem usa; o balão lista as rotas; o clique numa área abre o cartão com todas as rotas dela.
 - Página nova `mapa.html` e o mesmo mapa no fim da visão geral: um mapa conceitual em SVG estático (quem usa, áreas da aplicação, dados guardados e serviços externos), cada área em linguagem simples e a tabela "Se eu mudar um dado, o que é afetado". Feito para produto, negócio e quem não é técnico. O portal tem oito páginas.

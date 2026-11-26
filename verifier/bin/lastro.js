@@ -45,6 +45,8 @@ function parseArgs(argv) {
 const HELP = `LASTRO - SDLC seguro para desenvolvimento assistido por IA
 
 Uso:
+  lastro fases [N]                           as fases do ciclo (0 apresentação a 8 painel), com os comandos e as
+                                             páginas de cada uma; com N, o detalhe e o que ainda falta na fase
   lastro init [--root DIR] [--force] [--blank]
                                              cria .lastro/profile.json derivado do código (rascunho: diz o motivo
                                              de cada flag e pergunta o que o código não mostra); --blank, em branco
@@ -66,9 +68,11 @@ Uso:
   lastro history [--write]                   compara a execução de agora com o último registro de .lastro/history/;
                                              --write grava o registro (só números, IDs e estados de controle)
   lastro site --out PASTA [--theme ARQ.css] [--redact a,b]
-                                             portal estático (sem script e sem servidor): visão geral para o dev e
-                                             para o time de segurança, evolução, relatório atual, playbook e
-                                             histórico. Só grava em pasta vazia, nova ou num portal gerado antes.
+                                             portal estático (sem script e sem servidor), uma aba por fase:
+                                             início, desenho, construção, diagnóstico, priorização, correção,
+                                             validação, limites, painel e referências, mais o relatório e o
+                                             playbook. Só grava em pasta vazia, nova ou num portal gerado antes
+                                             (nele, as páginas de versões anteriores são apagadas).
   lastro fix [--root DIR] [--only CORE-006,CORE-010,CORE-011] [--write] [--allow-network] [--run-tests]
              [--test-cmd "npm test"] [--branch lastro/nome] [--commit --commit-name N --commit-email E] [--pr-body ARQ.md]
                                              correções determinísticas numa BRANCH nova, para um PR que uma pessoa revisa.
@@ -534,6 +538,15 @@ async function main(argv) {
     const report = await runCheck({ root });
     const g = PM.analyzeGaps(report);
     console.log(flags.json ? JSON.stringify(g, null, 2) : PM.formatGaps(g, { name: report.profile.name }));
+    return 0;
+  }
+
+  if (cmd === 'fases') {
+    // Só leitura: o mapa das fases do ciclo, com os comandos e as páginas de cada uma.
+    const { formatPhases } = require('../src/phases');
+    const text = formatPhases(pos[1] === undefined ? null : pos[1]);
+    if (text === null) { console.error('Fase inexistente. Use um número de 0 a 8 (lastro fases).'); return 3; }
+    console.log(text);
     return 0;
   }
 

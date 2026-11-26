@@ -14,15 +14,23 @@ Com IA, o código sai mais rápido do que a revisão consegue acompanhar. O agen
 
 O LASTRO parte de uma regra: **o que obriga fica fora do modelo**. A IA é orientada por regras e skills, e quem garante é verificação determinística: hooks no editor, o portão no CI e a prova registrada.
 
-## O que ele faz
+## O que ele faz, fase por fase
 
-| Passo | O que acontece | Comando |
+O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação nova, o ciclo começa no desenho e na construção; numa existente, no desenho e no diagnóstico. Depois do painel, o ciclo recomeça a cada versão.
+
+| Fase | Pergunta que responde | Comando principal |
 |---|---|---|
-| 1. Entende a aplicação | Lê o código e monta o perfil: tem login? upload? dado pessoal? tempo real? Cada resposta decide quais controles valem | `lastro init` |
-| 2. Mede | Roda as verificações no repositório e, se você quiser, na aplicação rodando em local ou staging | `lastro check` |
-| 3. Explica | Dá uma nota de 0 a 10, diz por que ela está assim e qual é o próximo passo | `lastro gaps` |
-| 4. Mostra | Gera um portal estático com os números, as decisões para agora e o detalhe de cada controle | `lastro site` |
-| 5. Corrige e prova | Prepara a correção previsível numa branch, transforma testes manuais em roteiro e registra quem testou | `lastro fix`, `lastro playbook` |
+| 0. Apresentação | O que é o LASTRO e como usar | esta página e a [apresentação](docs/index.html) |
+| 1. Desenho | Como a aplicação é: arquitetura, mapa para produto e negócio, modelo de ameaças | `lastro init`, `lastro threat-model` |
+| 2. Construção | Como fazer certo desde o início, ou refazer, em cada escopo | `lastro scope auth` |
+| 3. Diagnóstico | O que a aplicação faz bem, o que não faz e o que falta provar | `lastro check`, `lastro gaps` |
+| 4. Priorização | O que fazer primeiro, e por quê | `lastro backlog`, `lastro report` |
+| 5. Correção automática | O que a máquina corrige numa branch própria, para o responsável aceitar no PR | `lastro fix` |
+| 6. Validação humana | O que uma pessoa precisa conferir, com o roteiro e a atestação pronta | `lastro playbook` |
+| 7. Limites do LASTRO | O que o kit ainda não cobre nesta aplicação, e o que resolveria | `lastro gaps`, `lastro bench` |
+| 8. Painel | A nota sincera, as deficiências e a evolução, para exportar | `lastro site`, `lastro history` |
+
+`lastro fases` mostra as fases no terminal e `lastro fases N` o detalhe de uma, com o que ainda falta construir nela. A descrição completa está em [docs/FASES.md](docs/FASES.md).
 
 ## Em números
 
@@ -72,12 +80,20 @@ O agente prepara; quem decide e publica é você. Detalhes em [docs/KIRO.md](doc
 
 ## O portal
 
-`lastro site --out ../portal` gera oito páginas HTML, sem script e sem servidor:
+`lastro site --out ../portal` gera o portal em HTML, sem script e sem servidor, com uma aba por fase:
 
-- **Visão geral:** os números grandes (nota, portão, o que bloqueia, quanto está provado, quanto falta) e as **decisões para agora**, cada uma com quem decide e o link para o detalhe.
-- **Análise completa:** sumário executivo, nota por escopo e por fase, evolução, os controles que exigem ação e por que importam.
-- **Mapa da aplicação:** para quem é de produto ou de negócio. Quem usa a aplicação, por quais áreas entra, o que cada área faz e que dados toca, desenhado a partir do código. Mostra também, para cada dado, as áreas que o usam: é o que uma funcionalidade nova pode afetar.
-- **Implementado por escopo, Decisões, Playbook, Relatório e Histórico.**
+- **Início:** os números grandes (nota, portão, o que bloqueia, quanto está provado, quanto falta), as **decisões para agora**, cada uma com quem decide e o link para o detalhe, e um cartão por fase.
+- **1 Desenho:** o mapa da aplicação para produto e negócio (quem usa, as áreas, os dados e o que uma mudança afeta) e o modelo de ameaças.
+- **2 Construção:** os requisitos de cada escopo, com o que fazer e como a prova vai ser feita.
+- **3 Diagnóstico:** sumário executivo, nota por escopo e por fase, e cada controle com a situação.
+- **4 Priorização:** o que fazer primeiro, por que importa e o que cabe ao dev e à segurança.
+- **5 Correção:** o que o kit corrige numa branch para alguém aceitar no PR, e o que pede código.
+- **6 Validação:** os testes manuais ligados ao playbook e as decisões registradas.
+- **7 Limites:** o que o kit não mediu nesta aplicação.
+- **8 Painel:** indicadores, evolução e histórico.
+- **Referências:** as fases, o glossário (sonda, CODEOWNERS, playbook...) e as fontes oficiais.
+
+O relatório técnico e o playbook completos ficam à direita, na faixa do topo.
 
 Para compartilhar fora do time, `--redact "Empresa,Produto"` troca os nomes por `[omitido]`. Veja [docs/PORTAL.md](docs/PORTAL.md).
 
@@ -96,20 +112,20 @@ Cada aplicação que passa pelo LASTRO deixa lições. O que a aplicação errou
 
 ## Tudo que o kit faz
 
-| Assunto | Comando | Documento |
-|---|---|---|
-| Nota de 0 a 10 e por que ela está assim | `lastro check`, `lastro gaps` | [SCORE.md](docs/SCORE.md) |
-| Sondas HTTP passivas, ativas e autenticadas (duas contas de teste) | `lastro check --url ... [--active] [--auth]` | [SONDAS-AUTENTICADAS.md](docs/SONDAS-AUTENTICADAS.md) |
-| Análise de risco (probabilidade x impacto, pilares, CWE, LGPD) | `lastro report` | [RISCO.md](docs/RISCO.md) |
-| Modelo de ameaças assistido (STRIDE e fluxo de dados) | `lastro threat-model` | [THREAT-MODEL-ASSISTIDO.md](docs/THREAT-MODEL-ASSISTIDO.md) |
-| Roteiro dos testes manuais | `lastro playbook` | [PLAYBOOK.md](docs/PLAYBOOK.md) |
-| Correção previsível numa branch | `lastro fix` | [CORRIGIR.md](docs/CORRIGIR.md) |
-| Portal e histórico | `lastro site`, `lastro history` | [PORTAL.md](docs/PORTAL.md) |
-| Aplicação com vários repositórios | `lastro app` | [APLICACAO.md](docs/APLICACAO.md) |
-| Cobertura do ASVS 5.0 | `lastro asvs` | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Controles de um assunto | `lastro scope auth` | [KIRO.md](docs/KIRO.md) |
-| Tickets P0 a P3 e dívida conhecida | `lastro backlog`, `lastro baseline` | [ADOPTION.md](docs/ADOPTION.md) |
-| Medir o próprio kit | `lastro bench` | [BENCH.md](docs/BENCH.md) |
+| Fase | Assunto | Comando | Documento |
+|---|---|---|---|
+| 1 | Modelo de ameaças assistido (STRIDE e fluxo de dados) | `lastro threat-model` | [THREAT-MODEL-ASSISTIDO.md](docs/THREAT-MODEL-ASSISTIDO.md) |
+| 1 | Aplicação com vários repositórios | `lastro app` | [APLICACAO.md](docs/APLICACAO.md) |
+| 2 | Controles de um assunto | `lastro scope auth` | [KIRO.md](docs/KIRO.md) |
+| 3 | Nota de 0 a 10 e por que ela está assim | `lastro check`, `lastro gaps` | [SCORE.md](docs/SCORE.md) |
+| 3 | Sondas HTTP passivas, ativas e autenticadas (duas contas de teste) | `lastro check --url ... [--active] [--auth]` | [SONDAS-AUTENTICADAS.md](docs/SONDAS-AUTENTICADAS.md) |
+| 3 | Cobertura do ASVS 5.0 | `lastro asvs` | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| 4 | Análise de risco (probabilidade x impacto, pilares, CWE, LGPD) | `lastro report` | [RISCO.md](docs/RISCO.md) |
+| 4 | Tickets P0 a P3 e dívida conhecida | `lastro backlog`, `lastro baseline` | [ADOPTION.md](docs/ADOPTION.md) |
+| 5 | Correção previsível numa branch | `lastro fix` | [CORRIGIR.md](docs/CORRIGIR.md) |
+| 6 | Roteiro dos testes manuais | `lastro playbook` | [PLAYBOOK.md](docs/PLAYBOOK.md) |
+| 7 | Medir o próprio kit | `lastro bench` | [BENCH.md](docs/BENCH.md) |
+| 8 | Portal e histórico | `lastro site`, `lastro history` | [PORTAL.md](docs/PORTAL.md) |
 
 O estado atual, o que os testes em aplicações reais mostraram e os próximos passos estão em [docs/ESTADO-E-PLANOS.md](docs/ESTADO-E-PLANOS.md). Siglas e estados estão no [glossário](docs/GLOSSARIO.md).
 

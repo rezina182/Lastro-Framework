@@ -64,6 +64,16 @@ Seis categorias de ameaça, usadas no modelo de ameaças: **S** falsificação d
 | Atestação | Declaração de uma pessoa, com responsável e validade, de que um controle manual está em dia. É autodeclaração |
 | Fronteira de confiança | Ponto em que o dado passa de uma zona para outra com mais ou menos confiança |
 | Perfil derivado | Perfil provisório montado pelo kit a partir do código, para um repositório que não tem `.lastro/profile.json`. É rascunho: o que o código não mostra (dados de menores, dados sensíveis) fica desligado |
+| Sonda | Verificação que faz requisições à aplicação rodando, em vez de só ler o código. **Passiva** (`--url`): requisições comuns, como um navegador (confere cabeçalhos, cookies, CSP). **Ativa** (`--active`): requisições estranhas de propósito (JSON quebrado, senhas erradas e senhas padrão no login). **Autenticada** (`--auth`): entra com duas contas de teste e tenta usar os dados de uma com a outra, sair e reusar o cookie. Só em local ou staging; ativas e autenticadas pedem `--confirm-non-production`. Veja [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md) |
+| Prova parcial da máquina | Parte de um controle manual que a máquina testou e passou. Conta metade do peso na nota; o resto só uma pessoa confirma |
+| Playbook | Roteiro passo a passo para testar um controle que a máquina ainda não prova sozinha, com a atestação pronta. Veja [PLAYBOOK.md](PLAYBOOK.md) |
+| CODEOWNERS | Arquivo do GitHub (`.github/CODEOWNERS`) que diz quem é dono de cada pasta. Um PR que mexe nela pede a revisão do dono e, com a proteção de branch, só entra com a aprovação dele. O LASTRO cobra o arquivo (AG-003) porque os arquivos de instrução do agente mudam o que ele faz |
+| Proteção de branch | Regra do GitHub que impede publicar na branch principal sem PR, revisão e CI verde |
+| Steering, skill e hook | Peças para o agente de IA. Steering: regras que o agente lê. Skill: instruções de uma tarefa. Hook: comando que o editor roda num evento e que pode bloquear o agente. Veja [KIRO.md](KIRO.md) |
+| AI-DLC | Ciclo de desenvolvimento com IA: o agente escreve o código, e o processo garante requisitos, testes e revisão humana |
+| [OWASP](https://owasp.org/) | Fundação aberta de segurança de aplicações. Mantém o ASVS, o Top 10 e o Top 10 para aplicações com LLM |
+| [SSDF](https://csrc.nist.gov/projects/ssdf) | Secure Software Development Framework, do NIST (SP 800-218): práticas de desenvolvimento seguro |
+| Fase | Etapa do ciclo do LASTRO, de 0 (apresentação) a 8 (painel). Veja [FASES.md](FASES.md) |
 | system.json | Descrição da aplicação (componentes, repositórios e fluxos) que o usuário escreve ou corrige. Veja [APLICACAO.md](APLICACAO.md) |
 
 ## Identificadores

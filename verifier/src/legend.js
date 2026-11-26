@@ -40,6 +40,16 @@ const TERMS = [
   ['Baseline', 'Dívida conhecida registrada: o portão passa a bloquear só o que for novo.', null],
   ['Atestação', 'Declaração de uma pessoa, com responsável e validade, de que um controle manual está em dia. É autodeclaração, não prova de máquina.', null],
   ['Fronteira de confiança', 'Ponto em que o dado passa de uma zona para outra com mais ou menos confiança (internet para aplicação, aplicação para banco).', null],
+  ['Sonda', 'Verificação que faz requisições à aplicação rodando, em vez de só ler o código. Passiva (--url): requisições comuns, como um navegador. Ativa (--active): requisições estranhas de propósito, como JSON quebrado e senhas erradas no login. Autenticada (--auth): entra com duas contas de teste e tenta usar os dados de uma com a outra. Só em local ou staging.', null],
+  ['Prova parcial da máquina', 'Parte de um controle manual que a máquina testou e passou. Conta metade do peso na nota; o resto só uma pessoa confirma.', null],
+  ['Playbook', 'Roteiro passo a passo para testar um controle que a máquina ainda não prova sozinha, com o que conferir, a evidência a guardar e a atestação pronta.', null],
+  ['CODEOWNERS', 'Arquivo do GitHub (.github/CODEOWNERS) que diz quem é dono de cada pasta. Um PR que mexe nela pede a revisão do dono e, com a proteção de branch, só entra com a aprovação dele.', null],
+  ['Proteção de branch', 'Regra do GitHub que impede publicar na branch principal sem PR, revisão e CI verde.', null],
+  ['Steering, skill e hook', 'Peças para o agente de IA. Steering: regras que o agente lê. Skill: instruções de uma tarefa (por exemplo, triagem). Hook: comando que o editor roda num evento (antes de um comando, ao terminar) e que pode bloquear o agente.', null],
+  ['AI-DLC', 'Ciclo de desenvolvimento com IA: o agente escreve o código, e o processo garante requisitos, testes e revisão humana.', null],
+  ['OWASP', 'Fundação aberta de segurança de aplicações. Mantém o ASVS, o Top 10 e o Top 10 para aplicações com LLM.', null],
+  ['SSDF', 'Secure Software Development Framework, do NIST (SP 800-218): práticas de desenvolvimento seguro.', null],
+  ['Fase', 'Etapa do ciclo do LASTRO (0 apresentação a 8 painel). lastro fases mostra cada uma.', null],
 ];
 
 const IDS = [

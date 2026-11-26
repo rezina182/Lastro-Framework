@@ -48,37 +48,51 @@ const pctText = (n) => `${String(num(n)).replace('.', ',')}%`;
 // fundo lavanda claro. Quem quiser outra aparência redefine as variáveis num arquivo de tema (--theme).
 const BASE_CSS = `
 :root{--bg:#f7f5fb;--surface:#ffffff;--surface-2:#fbfafd;--surface-3:#f1edf8;--text:#2f3136;--muted:#64627f;--border:#eaeeef;--border-2:#d7dbdd;
---brand:#5219a1;--brand-ink:#ffffff;--highlight:#ffad01;--accent:#5219a1;
+--brand:#5219a1;--brand-2:#3a1275;--brand-ink:#ffffff;--highlight:#ffad01;--accent:#5219a1;
 --ok:#0a7a3a;--warn:#9a5600;--bad:#c62828;--info:#1d5fd1;
 --ok-fill:#01c949;--warn-fill:#ffad01;--bad-fill:#ef4444;--info-fill:#3b82f6;--none-fill:#b5b6ba;
 --radius:12px;--shadow:0 1px 2px rgba(47,49,54,.06),0 4px 14px rgba(82,25,161,.08);
 --font:"Inter","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:#121019;--surface:#1b1824;--surface-2:#211d2c;--surface-3:#2a2438;--text:#ebe8f2;--muted:#b0aac4;
---border:#332d44;--border-2:#3d3650;--brand:#3a1275;--accent:#c4a6ff;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#7fb0ff;--shadow:none}}
+--border:#332d44;--border-2:#3d3650;--brand:#5a2bb0;--brand-2:#2a0f5a;--accent:#c4a6ff;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#7fb0ff;--shadow:none}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--font)}
 .skip{position:absolute;left:-999px;top:0;background:var(--surface);color:var(--text);padding:8px 12px}
 .skip:focus{left:8px;top:8px;z-index:9}
 .wrap{max-width:1120px;margin:0 auto}
-.topbar{background:var(--brand);color:var(--brand-ink);padding:10px 24px}
-.topbar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
-.brand{font-weight:800;letter-spacing:.12em;margin-right:8px}
-.topbar nav{display:flex;flex-wrap:wrap;gap:4px}
-.topbar a,.topbar strong{color:var(--brand-ink);text-decoration:none;padding:4px 10px;border-radius:999px;font-size:.88rem}
-.topbar a:hover,.topbar a:focus{background:rgba(255,255,255,.14)}
-.topbar strong{background:rgba(255,255,255,.2)}
-.hero{padding:28px 24px 0;background:var(--surface);border-bottom:1px solid var(--border-2)}
-.eyebrow{margin:0 0 4px;color:var(--accent);font-size:.8rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
-h1{margin:0 0 6px;font-size:1.85rem;line-height:1.2;overflow-wrap:anywhere}
-.meta{margin:0;color:var(--muted);font-size:.92rem}
-.filters{display:flex;flex-wrap:wrap;gap:6px 28px;margin:16px 0 0;padding:10px 16px;background:var(--bg);border:1px solid var(--border);border-radius:10px}
+.topbar{background:var(--brand-2);color:var(--brand-ink);padding:8px 24px;border-bottom:1px solid rgba(255,255,255,.12)}
+.topbar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.brand{font-weight:800;letter-spacing:.14em;margin-right:6px}
+.topbar nav{display:flex;flex-wrap:wrap;gap:3px}
+.topbar nav.docs{margin-left:auto}
+.topbar a,.topbar strong{color:var(--brand-ink);text-decoration:none;padding:5px 11px;border-radius:999px;font-size:.86rem;font-weight:500}
+.topbar a:hover,.topbar a:focus{background:rgba(255,255,255,.16)}
+.topbar strong{background:var(--highlight);color:#2f3136;font-weight:700}
+.topbar .tab-n{display:inline-block;min-width:1.25em;margin-right:5px;font-size:.74rem;font-weight:800;opacity:.75;text-align:center}
+.topbar nav.docs a{border:1px solid rgba(255,255,255,.35)}
+.hero{padding:36px 24px 0;background:linear-gradient(160deg,var(--brand) 0%,var(--brand-2) 100%);color:var(--brand-ink)}
+.eyebrow{margin:0 0 6px;color:var(--highlight);font-size:.8rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+h1{margin:0 0 8px;font-size:clamp(1.7rem,3.6vw,2.5rem);line-height:1.15;overflow-wrap:anywhere}
+.meta{margin:0 0 4px;color:var(--brand-ink);opacity:.92;font-size:1rem;max-width:860px}
+.filters{display:flex;flex-wrap:wrap;gap:6px 28px;margin:18px 0 0;padding:10px 16px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:10px}
 .filters div{font-size:.88rem}
-.filters dt{display:inline;color:var(--muted);margin-right:6px}
+.filters dt{display:inline;color:var(--brand-ink);opacity:.8;margin-right:6px}
 .filters dd{display:inline;margin:0;font-weight:600}
-nav.toc{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 14px}
-nav.toc a{color:var(--accent);text-decoration:none;border:1px solid var(--border);border-radius:999px;padding:3px 12px;font-size:.85rem;background:var(--surface)}
-nav.toc a:hover,nav.toc a:focus{background:var(--surface-3)}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px;padding:16px 0 20px}
+nav.toc a{color:var(--brand-ink);text-decoration:none;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px 12px;font-size:.85rem;background:rgba(255,255,255,.08)}
+nav.toc a:hover,nav.toc a:focus{background:rgba(255,255,255,.2)}
+.phase-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.phase-strip li{margin:0}
+.phase-strip a{display:block;height:100%;text-decoration:none;color:var(--text);background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--brand);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow)}
+.phase-strip a:hover,.phase-strip a:focus{border-color:var(--accent)}
+.phase-strip .ph-parcial a{border-top-color:var(--warn-fill)}.phase-strip .ph-pronta a{border-top-color:var(--ok-fill)}
+.phase-strip b{display:block;margin:2px 0 4px;font-size:1.02rem}
+.phase-strip span{display:block;color:var(--muted);font-size:.86rem}
+.phase-strip small{display:block;margin-top:8px;font-size:.84rem;font-weight:600}
+.pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:44px;padding-top:18px;border-top:1px solid var(--border-2)}
+.pager a{text-decoration:none;font-weight:700;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:8px 16px;box-shadow:var(--shadow)}
+.pager .next{margin-left:auto}
 main{padding:8px 24px 48px}
 section{margin-top:36px}
 h2{margin:0 0 14px;padding-bottom:8px;font-size:1.2rem;border-bottom:2px solid var(--highlight)}
@@ -123,6 +137,17 @@ p{margin:0 0 10px}
 .link-list li{margin:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;box-shadow:var(--shadow)}
 .link-list a{text-decoration:none}
 .link-list span{display:block;color:var(--muted);font-size:.86rem}
+.phase-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.phase{margin:0;background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--brand);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.phase.ph-parcial{border-top-color:var(--warn-fill)}.phase.ph-pronta{border-top-color:var(--ok-fill)}
+.phase-n{margin:0;color:var(--accent);font-size:.74rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.phase h3{margin:2px 0 4px;font-size:1.1rem}
+.phase-q{margin:0 0 8px;color:var(--muted);font-size:.92rem}
+.phase-fact{margin:0 0 8px;padding:8px 10px;background:var(--surface-3);border-radius:8px;font-size:.88rem;font-weight:600}
+.phase ul{margin:0 0 8px;padding-left:18px;font-size:.88rem}
+.phase-cmd{margin:6px 0}.phase-links{margin:6px 0;font-size:.88rem;font-weight:700}
+.phase details{border:0;padding:0;margin:6px 0 0;background:none}
+.phase summary{padding:4px 0;font-size:.86rem;color:var(--warn)}
 .map-wrap{overflow-x:auto;padding:10px}
 .appmap{width:100%;min-width:860px;height:auto;display:block}
 .appmap .mh{fill:var(--muted);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
@@ -228,7 +253,7 @@ a{color:var(--accent)}
 footer{padding:24px;color:var(--muted);font-size:.85rem;text-align:center}
 footer .wrap{border-top:1px solid var(--border-2);padding-top:16px}
 footer strong{color:var(--text)}
-@media print{body{background:#fff;color:#000}.skip,nav.toc,.topbar nav{display:none}.card,.panel,.why-card,.table-wrap{box-shadow:none}details{border-color:#999}section{break-inside:avoid-page}}
+@media print{body{background:#fff;color:#000}.skip,nav.toc,.topbar nav,.pager{display:none}.hero,.hero .meta,.filters dt{background:none;color:#000}.eyebrow{color:#5219a1}.card,.panel,.why-card,.table-wrap{box-shadow:none}details{border-color:#999}section{break-inside:avoid-page}}
 `;
 
 /** Valida o arquivo de tema: só CSS inofensivo, sem recursos externos nem nada que quebre o documento. */
@@ -764,10 +789,11 @@ function archComponentsHtml(a) {
 
 /** Documento HTML completo com o mesmo estilo dos relatórios (sem script, CSP restritiva, tema opcional). */
 // `filters`: pares [rótulo, valor] em texto puro, mostrados na barra abaixo do título (escopo, data, tipo de execução).
-function htmlShell({ title, eyebrow, meta = [], nav = [], sections, theme = null, siteNav = null, filters = [] }) {
+// `docTitle`: título da aba do navegador, quando deve ser diferente do título da página.
+function htmlShell({ title, docTitle = null, eyebrow, meta = [], nav = [], sections, theme = null, siteNav = null, filters = [] }) {
   const out = ['<!doctype html>', '<html lang="pt-BR">', '<head>', '<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">'];
   out.push(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`);
-  out.push(`<title>${h(title)}</title>`, `<style>${BASE_CSS}${theme ? `\n/* tema */\n${theme}` : ''}</style>`, '</head>', '<body>');
+  out.push(`<title>${h(docTitle || title)}</title>`, `<style>${BASE_CSS}${theme ? `\n/* tema */\n${theme}` : ''}</style>`, '</head>', '<body>');
   out.push('<a class="skip" href="#principal">Ir para o conteúdo</a>');
   if (siteNav) out.push(siteNav);
   out.push('<header class="hero"><div class="wrap">');
@@ -780,6 +806,6 @@ function htmlShell({ title, eyebrow, meta = [], nav = [], sections, theme = null
   return `${out.join('\n')}\n`;
 }
 
-const ui = { h, num, table, card, sevBadge, classBadge, cweLinks, ext, bar, pctText, archSectionHtml, legendHtml, htmlShell, storySectionHtml };
+const ui = { h, num, table, card, sevBadge, classBadge, cweLinks, ext, bar, pctText, archSectionHtml, legendHtml, htmlShell, storySectionHtml, threatHtml };
 
 module.exports = { formatHtml, validateTheme, MAX_FINDINGS_PER_CONTROL, ui };

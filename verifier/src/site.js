@@ -13,25 +13,84 @@ const { gradeText } = require('./score');
 const ST = require('./story');
 const R = require('./risk');
 const PM = require('./proofmap');
+const { PHASES, CROSS, byN } = require('./phases');
+const { FIXABLE } = require('./fix/plan');
 const { loadCatalog } = require('./catalog');
+const L = require('./links');
 
 const { h, num, table, htmlShell, pctText, sevBadge } = ui;
 
-const PAGES = [
-  ['index.html', 'Visão geral'], ['analise.html', 'Análise completa'], ['mapa.html', 'Mapa da aplicação'], ['escopos.html', 'Implementado por escopo'], ['decisoes.html', 'Decisões'],
-  ['relatorio.html', 'Relatório atual'], ['playbook.html', 'Playbook'], ['historico.html', 'Histórico'],
+// Uma aba por fase do ciclo (1 a 8), com o Início (que faz o papel da fase 0) antes e as Referências depois.
+// [arquivo, rótulo, fase ou null, balão do link]
+const TABS = [
+  ['index.html', 'Início', null, 'Os números, as decisões para agora e o ciclo em fases'],
+  ['desenho.html', 'Desenho', 1, 'Fase 1: quem usa, as áreas, os dados e o modelo de ameaças'],
+  ['construcao.html', 'Construção', 2, 'Fase 2: os requisitos de cada escopo, para fazer certo desde o início'],
+  ['diagnostico.html', 'Diagnóstico', 3, 'Fase 3: o que a aplicação faz bem, o que falha e o que falta provar'],
+  ['priorizacao.html', 'Priorização', 4, 'Fase 4: o que fazer primeiro, e por quê'],
+  ['correcao.html', 'Correção', 5, 'Fase 5: o que a máquina corrige numa branch, para alguém aceitar no PR'],
+  ['validacao.html', 'Validação', 6, 'Fase 6: o que uma pessoa precisa conferir, e as decisões registradas'],
+  ['limites.html', 'Limites', 7, 'Fase 7: o que o LASTRO não cobriu nesta aplicação'],
+  ['painel.html', 'Painel', 8, 'Fase 8: a nota, a evolução e o histórico'],
+  ['referencias.html', 'Referências', null, 'Glossário, legenda, as fases e as fontes oficiais'],
 ];
+// Documentos completos, abertos a partir das abas (ficam à direita na faixa do topo).
+const DOCS = [
+  ['relatorio.html', 'Relatório técnico', 'O relatório completo: risco, achados, ASVS e legenda'],
+  ['playbook.html', 'Playbook', 'O roteiro de cada teste manual e a atestação pronta'],
+];
+const PAGES = [...TABS.map(([f, t, , tip]) => [f, t, tip]), ...DOCS];
 const PAGE_NAMES = new Set(PAGES.map(([f]) => f));
+// Páginas de versões anteriores do portal: numa pasta que já é portal (tem o marcador), são apagadas ao gravar.
+const LEGACY = ['fases.html', 'mapa.html', 'analise.html', 'escopos.html', 'decisoes.html', 'historico.html', 'glossario.html'];
 const MARKER = '.lastro-site';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRING_DAYS = 30;
 const STATE_PT = { verified: 'verificado', failed: 'falhando', unverified: 'sem prova', not_applicable: 'não se aplica' };
 const VERDICT_PT = { pass: 'aprovado', fail: 'falha', incomplete: 'incompleto' };
 
-// Faixa da marca no topo de todas as páginas, com a navegação entre elas.
+// Faixa da marca no topo de todas as páginas: as abas, numeradas pela fase, e os documentos completos.
 function siteNav(current) {
-  const links = PAGES.map(([f, t]) => (f === current ? `<strong aria-current="page">${h(t)}</strong>` : `<a href="${h(f)}">${h(t)}</a>`));
-  return `<div class="topbar"><div class="wrap"><span class="brand">LASTRO</span><nav aria-label="Páginas do portal">${links.join('')}</nav></div></div>`; // lastro-ignore xss-sinks: links montados acima com h()
+  const link = (f, inner, tip) => (f === current ? `<strong aria-current="page" title="${h(tip)}">${inner}</strong>` : `<a href="${h(f)}" title="${h(tip)}">${inner}</a>`); // lastro-ignore xss-sinks: inner montado com h() e num() pelos chamadores
+  const tabs = TABS.map(([f, t, n, tip]) => link(f, `${n === null ? '' : `<span class="tab-n">${num(n)}</span>`}${h(t)}`, tip));
+  const docs = DOCS.map(([f, t, tip]) => link(f, h(t), tip));
+  return `<div class="topbar"><div class="wrap"><span class="brand">LASTRO</span><nav aria-label="Abas do portal">${tabs.join('')}</nav><nav class="docs" aria-label="Documentos completos">${docs.join('')}</nav></div></div>`; // lastro-ignore xss-sinks: links montados acima com h()
+}
+
+/** Links para a aba anterior e a próxima, na ordem das fases. */
+function pager(file) {
+  const i = TABS.findIndex(([f]) => f === file);
+  const prev = i > 0 ? TABS[i - 1] : null;
+  const next = i >= 0 && i < TABS.length - 1 ? TABS[i + 1] : null;
+  const label = ([, t, n]) => (n === null ? t : `Fase ${n}: ${t}`);
+  return `<nav class="pager" aria-label="Fase anterior e próxima">${prev ? `<a class="prev" href="${h(prev[0])}">← ${h(label(prev))}</a>` : ''}${next ? `<a class="next" href="${h(next[0])}">${h(label(next))} →</a>` : ''}</nav>`; // lastro-ignore xss-sinks: arquivos e rótulos da lista fixa TABS, escapados com h()
+}
+
+/**
+ * Página de uma aba. Nas abas de fase, o cabeçalho traz a fase, a pergunta que ela responde e o número desta
+ * aplicação, e o fim da página traz o que o kit faz na fase, os comandos e o que ainda falta construir.
+ */
+function tabPage(file, { report, theme, sections, nav = [], now, title = null, eyebrow = null, meta = null, filters = true }) {
+  const [, label, n] = TABS.find(([f]) => f === file);
+  const p = n === null ? null : byN(n);
+  const body = [...sections];
+  const fullNav = [...nav];
+  if (p) {
+    body.push(`<section id="nesta-fase" aria-labelledby="t-nf"><h2 id="t-nf">${h(`O LASTRO na fase ${p.n}`)}</h2><div class="cols" style="margin-top:0">`);
+    body.push(`<div class="panel"><h3 style="margin-top:0">O que o kit faz</h3><ul>${p.does.map((x) => `<li>${h(x)}</li>`).join('')}</ul>${p.commands.length ? `<h3>No terminal</h3><ul>${p.commands.map((c) => `<li><code>${h(c)}</code></li>`).join('')}</ul>` : ''}</div>`); // lastro-ignore xss-sinks: textos de phases.js escapados com h()
+    body.push(`<div class="panel"><h3 style="margin-top:0">O que ainda falta no LASTRO</h3>${p.missing.length ? `<ul>${p.missing.map((x) => `<li>${h(x)}</li>`).join('')}</ul>` : '<p class="empty">Nada listado.</p>'}<p class="why">${h(`Situação da fase: ${p.status}.`)}</p></div>`); // lastro-ignore xss-sinks: textos de phases.js escapados com h()
+    body.push('</div></section>');
+    fullNav.push(['nesta-fase', 'O LASTRO nesta fase']);
+  }
+  body.push(pager(file));
+  return htmlShell({
+    title: title || (p ? p.title : label),
+    docTitle: `${file === 'index.html' ? 'Portal LASTRO' : title || (p ? p.title : label)}: ${report.profile.name}`,
+    eyebrow: eyebrow || (p ? `Fase ${p.n} de 8 · ${report.profile.name}` : `Portal LASTRO · ${report.profile.name}`),
+    meta: meta || (p ? [`${p.question}.`, phaseFacts(report, now)[p.n]] : []),
+    filters: filters ? filtersOf(report) : [],
+    nav: fullNav, sections: body, theme, siteNav: siteNav(file),
+  });
 }
 
 // ---- Peças visuais do portal (texto do projeto sempre passa por h(); números por num()) ----
@@ -126,17 +185,10 @@ function attestationAlerts(report, now) {
 
 const STATE_CLS = { verified: 'ok', failed: 'bad', unverified: 'warn' };
 
-function scopesPage({ report, now, theme }) {
+/** Uma seção por escopo: o que já está implementado (provado), como foi provado e o próximo passo. */
+function scopeSections(report, now) {
   const list = ST.scopes(report, { now });
   const sections = [];
-  sections.push('<section id="resumo-escopos" aria-labelledby="t-res"><h2 id="t-res">Resumo por escopo</h2>');
-  sections.push('<p>Cada escopo é um pacote de controles do catálogo. "Já implementado" quer dizer provado: pela máquina a cada execução, ou por uma pessoa com atestação que tem prazo. Controle sem prova não conta como implementado, mesmo que o código pareça fazer a coisa certa.</p>');
-  const ranked = [...list].sort((a, b) => num(b.grade) - num(a.grade) || a.pack.localeCompare(b.pack));
-  sections.push('<div class="panel">', rankList(ranked.map((s) => ({
-    name: shortTitle(s.title), nameHtml: `<a href="#esc-${h(s.pack)}">${h(shortTitle(s.title))}</a>`, value: s.grade, text: gradeText(s.grade),
-    sub: `provado ${pctText(s.provenPct)} · ${s.done.length} implementado(s) · ${s.failing.length} falhando · ${s.missing.length} falta provar`,
-  })), 'Nota de cada escopo, de 0 a 10'), '</div>');
-  sections.push('</section>');
   for (const s of list) {
     sections.push(`<section id="esc-${h(s.pack)}" aria-labelledby="t-esc-${h(s.pack)}"><h2 id="t-esc-${h(s.pack)}">${h(shortTitle(s.title))}: nota ${h(gradeText(s.grade))} de 10</h2>`);
     sections.push('<div class="cards">',
@@ -153,15 +205,11 @@ function scopesPage({ report, now, theme }) {
     sections.push(rows.length ? table(`Controles de ${s.title.split(':')[0]}`, ['Controle', 'Gravidade', 'Situação', 'Como foi provado', 'Próximo passo'], rows) : '<p class="empty">Nenhum controle aplicável.</p>');
     sections.push('</section>');
   }
-  return htmlShell({
-    title: `Implementado por escopo: ${report.profile.name}`, eyebrow: 'Portal LASTRO',
-    meta: [`${list.length} escopo(s) aplicável(is): o que já está implementado, como foi provado e o que falta.`],
-    nav: [['resumo-escopos', 'Resumo'], ...list.map((s) => [`esc-${s.pack}`, shortTitle(s.title)])],
-    sections, theme, siteNav: siteNav('escopos.html'), filters: filtersOf(report),
-  });
+  return { sections, nav: list.map((s) => [`esc-${s.pack}`, shortTitle(s.title)]) };
 }
 
-function decisionsPage({ report, now, theme }) {
+/** Registro de decisões e decisões pendentes. */
+function decisionSections(report, now) {
   const list = ST.decisions(report, { now });
   const sections = ['<section id="registro" aria-labelledby="t-dec"><h2 id="t-dec">Registro de decisões</h2>'];
   sections.push('<p>O que uma pessoa decidiu e assinou: atestações (teste manual com prazo), riscos aceitos, a revisão do modelo de ameaças e a decisão sobre cada ameaça. O kit nunca cria nem muda essas decisões; ele só as lê dos arquivos em <code>.lastro/</code>.</p>');
@@ -174,11 +222,7 @@ function decisionsPage({ report, now, theme }) {
   sections.push('<section id="pendentes" aria-labelledby="t-pend"><h2 id="t-pend">Decisões pendentes</h2>');
   sections.push(story.decide.length ? `<ul>${story.decide.map((x) => `<li>${h(x)}</li>`).join('')}</ul>` : '<p class="empty">Nenhuma.</p>');
   sections.push('</section>');
-  return htmlShell({
-    title: `Decisões: ${report.profile.name}`, eyebrow: 'Portal LASTRO',
-    meta: [`${list.length} decisão(ões) registrada(s)`],
-    nav: [['registro', 'Registro'], ['pendentes', 'Pendentes']], sections, theme, siteNav: siteNav('decisoes.html'), filters: filtersOf(report),
-  });
+  return sections;
 }
 
 function riskCell(t) {
@@ -273,7 +317,7 @@ function decisionsNow(report) {
     out.push({
       tone: 'bad', who: 'Quem desenvolve', title: `Corrigir ${blockers.length} controle(s) que bloqueiam o portão`,
       why: `${idList(blockers)}. Enquanto existirem, a nota fica limitada a ${s.grades ? s.grades.cap : 6}. O que não der para corrigir agora vira risco aceito, com dono e validade.`,
-      href: 'analise.html#acao', link: 'Ver o que corrigir',
+      href: 'priorizacao.html#acao', link: 'Ver o que corrigir',
     });
   }
   const openHigh = ctl.filter((c) => c.state === 'unverified' && (c.severity === 'critical' || c.severity === 'high') && !c.controlRiskAccepted).sort(bySevId);
@@ -281,7 +325,7 @@ function decisionsNow(report) {
     out.push({
       tone: 'warn', who: 'Quem testa (QA ou segurança)', title: `Provar ${openHigh.length} controle(s) alto(s) ou crítico(s) sem prova`,
       why: `Começando por ${idList(openHigh)}. O playbook traz o passo a passo e a atestação pronta para registrar.`,
-      href: 'playbook.html', link: 'Abrir o playbook',
+      href: 'validacao.html#manuais', link: 'Ver o que testar',
     });
   }
   const gaps = PM.analyzeGaps({ ...report, controls: ctl });
@@ -289,7 +333,7 @@ function decisionsNow(report) {
     out.push({
       tone: 'info', who: 'Segurança', title: `Confirmar ${gaps.likelyNA.length} controle(s) que provavelmente não se aplicam`,
       why: `${idList(gaps.likelyNA, 4)}. Registrar "não se aplica", com a justificativa, tira o controle da conta (o trecho pronto sai em lastro gaps).`,
-      href: 'escopos.html', link: 'Ver por escopo',
+      href: 'validacao.html#nao-se-aplica', link: 'Ver os controles',
     });
   }
   const tm = report.threatModel;
@@ -297,7 +341,7 @@ function decisionsNow(report) {
     out.push({
       tone: 'info', who: 'Segurança', title: tm.reviewed ? `Decidir ${tm.counts.pending} ameaça(s) pendente(s)` : 'Revisar o modelo de ameaças',
       why: tm.persisted ? `${tm.counts.pending} ameaça(s) sem decisão. Cada uma é mitigar, aceitar com prazo ou não se aplica; a revisão registrada libera o CORE-012.` : 'Gravar o rascunho (lastro threat-model --write), decidir cada ameaça e registrar quem revisou.',
-      href: 'decisoes.html', link: 'Ver as decisões',
+      href: 'desenho.html#ameacas', link: 'Ver o modelo de ameaças',
     });
   }
   const ctx = report.context || {};
@@ -307,14 +351,14 @@ function decisionsNow(report) {
       why: blockers.length
         ? 'A meta vem do risco desta aplicação. As decisões acima são o caminho até ela: confirme a meta e defina o prazo.'
         : `${s.nextStep} Confirme a meta e defina o prazo.`,
-      href: 'analise.html#sumario', link: 'Ver a análise completa',
+      href: 'diagnostico.html#sumario', link: 'Ver o diagnóstico',
     });
   }
   return out;
 }
 
-/** Visão geral: os números grandes, as decisões para agora e os links para o detalhe. Feita para ler em um minuto. */
-function overviewPage({ report, history, current, now, theme }) {
+/** Início: os números grandes, as decisões para agora e o ciclo em fases. Feito para ler em um minuto. */
+function indexPage({ report, history, current, now, theme }) {
   const s = report.score;
   const prev = history.length ? history[history.length - 1] : null;
   const delta = (a, b) => (b === null || b === undefined ? '' : ` (${a - b >= 0 ? '+' : ''}${String(Math.round((a - b) * 10) / 10).replace('.', ',')} ponto(s) desde o último registro)`);
@@ -344,40 +388,35 @@ function overviewPage({ report, history, current, now, theme }) {
   } else sections.push('<p class="empty">Nenhuma decisão pendente: tudo que se aplica tem prova e nada bloqueia o portão.</p>');
   sections.push('</section>');
 
+  // O ciclo: um cartão por fase, com o número desta aplicação, que leva à aba da fase.
+  const facts = phaseFacts(report, now);
+  sections.push('<section id="fases" aria-labelledby="t-fases"><h2 id="t-fases">O ciclo, fase por fase</h2>');
+  sections.push('<p>Cada aba do portal é uma fase do desenvolvimento seguro. Comece pelo desenho e siga até o painel; a cada versão, o ciclo recomeça.</p><ol class="phase-strip">');
+  for (const [f, , n] of TABS.filter(([, , x]) => x !== null)) {
+    const p = byN(n);
+    sections.push(`<li class="ph-${h(p.status)}"><a href="${h(f)}"><span>${h(`Fase ${p.n}`)}</span><b>${h(p.title)}</b><span>${h(p.question)}</span><small>${h(facts[p.n] || '')}</small></a></li>`); // lastro-ignore xss-sinks: tudo escapado com h(); o link é uma aba do portal
+  }
+  sections.push('</ol></section>');
+
   const scopes = ST.scopes(report, { now }).sort((a, b) => num(b.grade) - num(a.grade) || a.pack.localeCompare(b.pack));
-  sections.push('<div class="cols" id="onde">');
-  sections.push('<section aria-labelledby="t-esc"><h2 id="t-esc">Nota por escopo</h2><div class="panel">', rankList(scopes.map((x) => ({
-    name: shortTitle(x.title), nameHtml: `<a href="escopos.html#esc-${h(x.pack)}">${h(shortTitle(x.title))}</a>`, value: x.grade, text: gradeText(x.grade),
+  sections.push('<section id="escopos" aria-labelledby="t-esc"><h2 id="t-esc">Nota por escopo</h2><div class="panel">', rankList(scopes.map((x) => ({
+    name: shortTitle(x.title), nameHtml: `<a href="diagnostico.html#esc-${h(x.pack)}">${h(shortTitle(x.title))}</a>`, value: x.grade, text: gradeText(x.grade),
     sub: `${x.failing.length} falhando · ${x.missing.length} sem prova`,
   })), 'Nota de cada escopo, de 0 a 10'), '</div></section>');
-  const links = [
-    ['analise.html', 'Análise completa', 'Sumário executivo, por que a nota está assim, controles que exigem ação e por que importam, e o que cabe ao dev e à segurança.'],
-    ['mapa.html', 'Mapa da aplicação', 'Quem usa, por quais áreas entra e que dados cada área toca: onde uma funcionalidade nova pode ter impacto.'],
-    ['escopos.html', 'Implementado por escopo', 'Cada controle com a situação, como foi provado e o próximo passo.'],
-    ['decisoes.html', 'Decisões', 'Atestações, riscos aceitos e decisões de ameaça, com quem e até quando.'],
-    ['playbook.html', 'Playbook', 'O roteiro de cada teste manual e a atestação pronta.'],
-    ['relatorio.html', 'Relatório atual', 'O relatório técnico completo: risco, achados, ASVS e legenda.'],
-    ['historico.html', 'Histórico', 'A evolução e o que mudou desde o registro anterior.'],
-  ];
-  sections.push('<section aria-labelledby="t-onde"><h2 id="t-onde">Onde ver os detalhes</h2><ul class="link-list">', ...links.map(([f, t, d]) => `<li><a href="${h(f)}"><strong>${h(t)}</strong></a><span>${h(d)}</span></li>`), '</ul></section>'); // lastro-ignore xss-sinks: lista fixa do próprio gerador, escapada com h()
-  sections.push('</div>');
 
-  // Por fim, o mapa conceitual: quem usa, as áreas e os dados. O detalhe de cada área e o impacto ficam em mapa.html.
+  // Por fim, o mapa conceitual. O detalhe de cada área e o impacto ficam na aba Desenho.
   const d = (report.threatModel && report.threatModel.discovery) || {};
   if (d.map && d.map.areas.length) {
     sections.push('<section id="mapa" aria-labelledby="t-mapa"><h2 id="t-mapa">Mapa da aplicação</h2>');
     sections.push('<p>Quem usa a aplicação, por quais áreas entra e que dados cada área toca, lido do código. Vermelho é área com ação sem autenticação vista.</p>');
-    sections.push(`<div class="panel map-wrap">${mapSvg(d.map, d.externalHosts || [], { hrefBase: 'mapa.html' })}</div>`);
+    sections.push(`<div class="panel map-wrap">${mapSvg(d.map, d.externalHosts || [], { hrefBase: 'desenho.html' })}</div>`);
     sections.push('<p class="why">Passe o mouse numa área ou num dado para ver só as ligações dele e as rotas; clique numa área para abrir o detalhe.</p>');
-    sections.push('<p class="decide-link"><a href="mapa.html">Ver cada área e o impacto de uma mudança →</a></p></section>');
+    sections.push('<p class="decide-link"><a href="desenho.html">Ver cada área e o impacto de uma mudança →</a></p></section>');
   }
 
-  return htmlShell({
-    title: report.profile.name, eyebrow: 'Portal LASTRO · Visão geral',
-    meta: [story1(report)],
-    filters: filtersOf(report),
-    nav: [['numeros', 'Os números'], ['decisoes-agora', 'Decisões para agora'], ['onde', 'Escopos e detalhes'], ...(d.map && d.map.areas.length ? [['mapa', 'Mapa da aplicação']] : [])],
-    sections, theme, siteNav: siteNav('index.html'),
+  return tabPage('index.html', {
+    report, theme, now, sections, title: report.profile.name, meta: [story1(report)],
+    nav: [['numeros', 'Os números'], ['decisoes-agora', 'Decisões para agora'], ['fases', 'As fases'], ['escopos', 'Nota por escopo'], ...(d.map && d.map.areas.length ? [['mapa', 'Mapa da aplicação']] : [])],
   });
 }
 
@@ -386,6 +425,106 @@ function story1(report) {
   const s = report.score;
   const b = report.controls.filter((c) => c.state !== 'not_applicable' && blockingOf(c)).length;
   return `Nota ${gradeText(s.grade)} de 10 (${s.gradeBand || '-'}). ${b ? `${b} controle(s) bloqueiam o portão.` : 'Nada bloqueia o portão.'} ${pctText(s.provenPct)} do peso tem prova.`;
+}
+
+// ---- As fases do ciclo: onde cada parte do LASTRO entra, e como está esta aplicação em cada uma ----
+
+const PROBE_GAP = /nada a testar|inconclusiva/i;
+
+/** Uma frase por fase com os números desta aplicação. Só lê o relatório; não decide nada. */
+function phaseFacts(report, now) {
+  const s = report.score;
+  const ctl = report.controls.filter((c) => c.state !== 'not_applicable').map((c) => ({ ...c, findings: c.findings || [], notes: c.notes || [] }));
+  const d = (report.threatModel && report.threatModel.discovery) || {};
+  const tm = report.threatModel;
+  const map = d.map || { areas: [], tables: [] };
+  const failing = ctl.filter((c) => c.state === 'failed');
+  const unproven = ctl.filter((c) => c.state === 'unverified');
+  const blockers = ctl.filter(blockingOf);
+  const fixable = failing.filter((c) => FIXABLE.includes(c.id));
+  const manualOpen = unproven.filter((c) => c.checkType === 'manual');
+  const partial = manualOpen.filter((c) => c.partial);
+  const gaps = PM.analyzeGaps({ ...report, controls: ctl });
+  const probeGaps = ctl.filter((c) => c.notes.some((n) => PROBE_GAP.test(n)));
+  const packs = ((s && s.byPack) || []).map((p) => shortTitle(p.title));
+  const ctx = report.context || {};
+  return {
+    0: 'Comece por aqui: a página de apresentação explica o LASTRO e os passos.',
+    1: `${map.areas.length} área(s), ${map.tables.length} conjunto(s) de dados e ${(d.externalHosts || []).length} serviço(s) externo(s) lidos do código; ${tm ? `${tm.counts.threats} ameaça(s) no ${tm.persisted ? 'modelo' : 'rascunho'}, ${tm.counts.pending} sem decisão` : 'sem modelo de ameaças'}.`,
+    2: `${packs.length} escopo(s) valem para esta aplicação${packs.length ? `: ${packs.join(', ')}` : ''}.`,
+    3: `Nota ${gradeText(s.grade)} de 10. ${ctl.filter((c) => c.state === 'verified').length} controle(s) provado(s), ${failing.length} falhando e ${unproven.length} sem prova, de ${ctl.length}.`,
+    4: `${priorityControls(report).length} controle(s) na lista de ação; ${blockers.length} bloqueiam o portão de CI.`,
+    5: fixable.length ? `${fixable.length} falha(s) com correção previsível (${fixable.map((c) => c.id).join(', ')}): lastro fix gera a branch para o PR.` : 'Nenhuma falha com correção previsível hoje; as demais pedem código e revisão.',
+    6: `${manualOpen.length} controle(s) manual(is) sem prova${partial.length ? `, ${partial.length} com prova parcial da máquina` : ''}; ${ST.decisions(report, { now }).length} decisão(ões) registrada(s).`,
+    7: `${gaps.automatedNotRun.length} verificação(ões) automática(s) não rodaram, ${probeGaps.length} sonda(s) sem o que testar e ${gaps.items.filter((i) => !i.runsToday && !i.likelyNA).length} controle(s) manual(is) que a máquina ainda não testa.`,
+    8: `Nota ${gradeText(s.grade)} (${s.gradeBand || '-'})${Number.isFinite(ctx.targetGrade) ? `, meta ${gradeText(ctx.targetGrade)}` : ''}; ${pctText(s.provenPct)} do peso tem prova.`,
+  };
+}
+
+/** O que o kit não mediu nesta aplicação, e por quê: a fila de evolução do LASTRO. */
+function limitsSection(report) {
+  const ctl = report.controls.filter((c) => c.state !== 'not_applicable').map((c) => ({ ...c, findings: c.findings || [], notes: c.notes || [] }));
+  const gaps = PM.analyzeGaps({ ...report, controls: ctl });
+  const probeGaps = ctl.filter((c) => c.notes.some((n) => PROBE_GAP.test(n)));
+  const notYet = gaps.items.filter((i) => !i.runsToday && !i.likelyNA);
+  const byVia = {};
+  for (const i of notYet) (byVia[i.via] = byVia[i.via] || []).push(i.id);
+  const EVOL = {
+    sonda: 'nova sonda HTTP do kit', 'sonda-auth': 'nova sonda com duas contas de teste', codigo: 'nova leitura do código',
+    plataforma: 'leitura da configuração da plataforma (API do GitHub ou da nuvem)', pessoa: 'continua com uma pessoa (processo ou documento)',
+  };
+  const out = ['<section id="limites" aria-labelledby="t-lim"><h2 id="t-lim">O que o LASTRO não mediu nesta execução</h2>'];
+  out.push('<p class="lead">Nada aqui conta como aprovado. Cada linha é algo que o kit não mediu, e o caminho para ele passar a medir. É a fila de evolução do LASTRO: as lições de cada aplicação alimentam o catálogo.</p>');
+  const rows = [
+    ...gaps.automatedNotRun.map((x) => [`<strong>${h(x.id)}</strong> ${h(x.title)}`, 'verificação automática que não rodou', h(clip(x.why || 'sem detalhe', 160)), 'rodar no ambiente certo (por exemplo --url, --active ou --auth)']),
+    ...probeGaps.map((c) => [`<strong>${h(c.id)}</strong> ${h(c.title)}`, 'sonda sem o que testar', h(clip(c.notes.find((n) => PROBE_GAP.test(n)), 160)), 'declarar as rotas no perfil, ou estender a sonda']),
+  ];
+  out.push(rows.length
+    ? table('Não medido nesta execução', ['Controle', 'Tipo de lacuna', 'Motivo', 'O que resolve'], rows)
+    : '<p class="empty">Toda verificação automática rodou e nenhuma sonda ficou sem o que testar.</p>');
+  out.push('</section><section id="ainda-nao" aria-labelledby="t-an"><h2 id="t-an">Controles que a máquina ainda não testa</h2>');
+  out.push('<p>Controles manuais sem prova, agrupados pelo caminho que poderia prová-los. Enquanto o kit não evolui, cada um passa por uma pessoa na aba Validação.</p>');
+  out.push(notYet.length
+    ? table('Controles manuais sem prova, pelo caminho que poderia prová-los', ['Caminho', 'Controles', 'Evolução do kit que resolveria'], Object.entries(byVia).sort((a, b) => b[1].length - a[1].length).map(([via, ids]) => [
+      h(PM.VIA[via] || via), h(`${ids.length}: ${ids.slice(0, 12).join(', ')}${ids.length > 12 ? '...' : ''}`), h(EVOL[via] || '-'),
+    ]))
+    : '<p class="empty">Nenhum.</p>');
+  out.push('</section>');
+  return out;
+}
+
+/** Fase 7: o que o kit não mediu nesta aplicação. */
+function limitsPage({ report, now, theme }) {
+  return tabPage('limites.html', { report, theme, now, sections: limitsSection(report), nav: [['limites', 'Não medido'], ['ainda-nao', 'A máquina ainda não testa']] });
+}
+
+/** Referências: as fases, as partes transversais, a legenda (glossário) e as fontes oficiais. */
+function referencesPage({ report, now, theme }) {
+  const tabOf = (n) => (TABS.find(([, , x]) => x === n) || ['index.html'])[0];
+  const sections = [];
+  sections.push('<section id="fases-resumo" aria-labelledby="t-fr"><h2 id="t-fr">As fases</h2>');
+  sections.push('<p>O LASTRO organiza o desenvolvimento seguro em fases. Cada fase responde uma pergunta e tem uma aba no portal.</p>');
+  sections.push(table('As fases do LASTRO', ['Fase', 'Pergunta que responde', 'Situação', 'Aba'], PHASES.map((p) => [
+    `<strong>${num(p.n)}. ${h(p.title)}</strong>`, h(p.question), h(p.status), `<a href="${h(tabOf(p.n))}">${h(p.n === 0 ? 'Início' : p.title)}</a>`,
+  ])));
+  sections.push('</section>');
+  sections.push('<section id="transversais" aria-labelledby="t-tr"><h2 id="t-tr">Valem para todas as fases</h2>');
+  sections.push(table('Partes transversais do LASTRO', ['Parte', 'O que já existe', 'O que falta'], CROSS.map((c) => [`<strong>${h(c.title)}</strong>`, h(c.does), h(c.missing || '-')])));
+  sections.push('</section>');
+  if (report.legend) sections.push(...ui.legendHtml(report).map((x) => x.replace('<details><summary>', '<details open><summary>')));
+  sections.push('<section id="fontes" aria-labelledby="t-fontes"><h2 id="t-fontes">Fontes oficiais</h2><ul class="link-list">');
+  for (const [url, name, what] of [
+    [L.ASVS_URL, 'OWASP ASVS', 'Os requisitos de verificação de segurança de aplicações. Cada controle do catálogo cita os requisitos que cobre, pelo ID.'],
+    ['https://cwe.mitre.org/', 'CWE', 'O catálogo de tipos de fraqueza. Cada CWE citado no relatório leva à página oficial.'],
+    ['https://nvd.nist.gov/', 'NVD (CVE)', 'A base de vulnerabilidades conhecidas, para as dependências.'],
+    [L.LGPD_URL, 'LGPD', 'A Lei Geral de Proteção de Dados (Lei 13.709/2018).'],
+  ]) sections.push(`<li>${ui.ext(url, name)}<span>${h(what)}</span></li>`); // lastro-ignore xss-sinks: endereços fixos da lista permitida (links.js); texto com h()
+  sections.push('</ul></section>');
+  return tabPage('referencias.html', {
+    report, theme, now, sections, filters: false, title: 'Referências', eyebrow: 'Portal LASTRO · vale para todas as fases',
+    meta: ['As fases, o glossário (siglas, termos, estados, classes de risco e identificadores) e as fontes oficiais citadas no portal e nos relatórios.'],
+    nav: [['fases-resumo', 'As fases'], ['transversais', 'Transversais'], ...(report.legend ? [['legenda', 'Glossário e legenda']] : []), ['fontes', 'Fontes oficiais']],
+  });
 }
 
 // ---- Mapa da aplicação: para produto, negócio e quem não é técnico ----
@@ -493,7 +632,8 @@ function mapSvg(map, external, { hrefBase = '' } = {}) {
   ].join('');
 }
 
-function mapPage({ report, theme }) {
+/** Fase 1, desenho: o mapa da aplicação, cada área, o impacto de uma mudança e o modelo de ameaças. */
+function designPage({ report, now, theme }) {
   const d = (report.threatModel && report.threatModel.discovery) || {};
   const map = d.map || { areas: [], tables: [], more: 0 };
   const external = d.externalHosts || [];
@@ -538,83 +678,162 @@ function mapPage({ report, theme }) {
     if (loose.length) sections.push(`<p class="empty">${h(`Dados sem área ligada no código das rotas (podem ser usados por serviços ou tarefas): ${loose.slice(0, 20).join(', ')}${loose.length > 20 ? '...' : ''}.`)}</p>`);
     sections.push('</section>');
   }
-  return htmlShell({
-    title: `Mapa da aplicação: ${report.profile.name}`, eyebrow: 'Portal LASTRO · Mapa da aplicação',
-    meta: [`${map.areas.length} área(s), ${map.tables.length} conjunto(s) de dados, ${external.length} serviço(s) externo(s), lidos do código`],
-    filters: filtersOf(report),
-    nav: [['como-ler', 'O mapa'], ['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']],
-    sections, theme, siteNav: siteNav('mapa.html'),
+  if (report.threatModel) sections.push(...ui.threatHtml(report));
+  return tabPage('desenho.html', {
+    report, theme, now, sections,
+    nav: [['como-ler', 'O mapa'], ...(map.areas.length ? [['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']] : []), ...(report.threatModel ? [['ameacas', 'Modelo de ameaças']] : [])],
   });
 }
 
-/** A análise completa: tudo o que explica a nota, no formato de relatório de maturidade. */
-function analysisPage({ report, history, current, tickets, now, theme, catalog }) {
-  const s = report.score;
-  const prev = history.length ? history[history.length - 1] : null;
-  // Comparar uma execução estática com uma que rodou as sondas HTTP mistura medidas diferentes: uma nota avisa.
-  const lostProbes = prev && prev.generatedAt !== current.generatedAt ? ST.probesLost(prev, current) : [];
-  const delta = (a, b) => (b === null || b === undefined ? '' : ` (${a - b >= 0 ? '+' : ''}${String(Math.round((a - b) * 10) / 10).replace('.', ',')} ponto(s) desde o último registro)`);
-  const story = ST.buildStory(report, { history, current, now });
-  const list = ST.scopes(report, { now });
-  const disc = (report.threatModel && report.threatModel.discovery) || null;
+/** Fase 2, construção: os requisitos de cada escopo aplicável, para fazer certo desde o início. */
+function buildPage({ report, now, theme, catalog }) {
   const sections = [];
+  const list = ST.scopes(report, { now });
+  sections.push('<section id="como-construir" aria-labelledby="t-cc"><h2 id="t-cc">Antes de escrever o código</h2>');
+  sections.push('<p class="lead">Cada escopo é um pacote de controles do catálogo. Ao criar ou refazer uma funcionalidade, leia os requisitos do escopo dela: o que fazer, por que importa e como a prova vai ser feita. Feito assim desde o início, o diagnóstico vira confirmação.</p>');
+  sections.push('<div class="cards">',
+    kpi('Escopos que valem aqui', String(num(list.length)), list.map((s) => shortTitle(s.title)).join(', '), 'info'),
+    kpi('No terminal', '<small>lastro scope &lt;escopo&gt;</small>', 'os requisitos de um assunto, com o estado de cada um', 'info'),
+    kpi('No Kiro', '<small>skill lastro-requisitos</small>', 'decisões, ameaças e testes antes do código; o steering orienta o agente', 'info'),
+    '</div></section>');
+  for (const s of list) {
+    const ctl = report.controls.filter((c) => c.pack === s.pack && c.state !== 'not_applicable').sort(bySevId);
+    sections.push(`<section id="req-${h(s.pack)}" aria-labelledby="t-req-${h(s.pack)}"><h2 id="t-req-${h(s.pack)}">${h(shortTitle(s.title))}</h2>`);
+    sections.push(`<p>${h(s.title)}. No terminal: <code>${h(`lastro scope ${s.pack}`)}</code>.</p>`);
+    sections.push(ctl.length ? table(`Requisitos de ${shortTitle(s.title)}`, ['Requisito', 'Gravidade', 'Como fazer certo', 'Como é provado', 'Hoje'], ctl.map((c) => {
+      const def = catalog.byId.get(c.id) || {};
+      return [
+        `<strong>${h(c.id)}</strong> ${h(c.title)}${def.summary ? `<p class="why">${h(clip(def.summary, 220))}</p>` : ''}`,
+        sevBadge(c.severity), h(clip(def.remediation || c.remediation || '-', 260)),
+        h(c.checkType === 'manual' ? 'por uma pessoa (playbook)' : 'pela máquina, a cada execução'),
+        `<span class="badge ${STATE_CLS[c.state] || 'info'}">${h(STATE_PT[c.state] || c.state)}</span>`,
+      ];
+    })) : '<p class="empty">Nenhum requisito aplicável.</p>');
+    sections.push('</section>');
+  }
+  return tabPage('construcao.html', { report, theme, now, sections, nav: [['como-construir', 'Antes do código'], ...list.map((s) => [`req-${s.pack}`, shortTitle(s.title)])] });
+}
 
-  // 1. Indicadores: a nota, o portão, a prova e o maior gap.
-  sections.push('<section id="indicadores" aria-labelledby="t-ind"><h2 id="t-ind">Indicadores</h2><div class="cards">');
-  const prevGrade = prev && Number.isFinite(prev.grade) && prev.generatedAt !== current.generatedAt ? prev.grade : null;
-  const gd = prevGrade === null ? '' : ` (${s.grade - prevGrade >= 0 ? '+' : ''}${gradeText(Math.round((s.grade - prevGrade) * 10) / 10)} desde o último registro)`;
-  const target = report.context && Number.isFinite(report.context.targetGrade) ? `; meta ${gradeText(report.context.targetGrade)}` : '';
-  sections.push(kpi('Nota geral', `${h(gradeText(s.grade))}<small> /10</small>`, `${s.gradeBand || '-'}${target}${s.grades ? `; postura ${gradeText(s.grades.posture)}, cobertura ${gradeText(s.grades.coverage)}` : ''}${gd}`, toneOf(s.grade)));
-  sections.push(kpi('Portão de CI', h(VERDICT_PT[report.verdict]), `${num(report.summary.blocking)} achado(s) bloqueante(s)`, report.verdict === 'pass' ? 'ok' : report.verdict === 'fail' ? 'bad' : 'warn'));
-  sections.push(kpi('Peso provado', h(pctText(s.provenPct)), `máquina ${pctText(s.machinePct)}, atestado ${pctText(s.attestedPct)}${s.partialPct ? `; mais ${pctText(s.partialPct)} com prova parcial (${num(s.partialControls)} controle(s))` : ''}${prev ? delta(s.provenPct, prev.provenPct) : ''}`, 'info'));
-  const worst = [...list].filter((x) => Number.isFinite(x.grade)).sort((a, b) => a.grade - b.grade)[0];
-  sections.push(worst
-    ? kpi('Maior gap', h(gradeText(worst.grade)), `escopo ${shortTitle(worst.title)}: ${worst.failing.length} falhando, ${worst.missing.length} sem prova`, toneOf(worst.grade))
-    : kpi('Maior gap', '-', 'nenhum escopo com nota', 'info'));
-  sections.push('</div>');
-  if (lostProbes.length) sections.push(`<p class="note">A execução anterior rodou ${h(lostProbes.join(' e '))} e esta não: a variação desde o último registro mistura medidas diferentes. Compare execuções do mesmo tipo.</p>`);
-  sections.push('<p class="empty">Como ler: a nota mede quanto já foi <strong>provado</strong>, não quão segura a aplicação é. Controle sem prova conta zero.</p></section>');
+/** Fase 5, correção automática: o que o kit corrige numa branch, e o que pede código e revisão. */
+function fixPage({ report, now, theme, catalog }) {
+  const ctl = report.controls.filter((c) => c.state === 'failed').map((c) => ({ ...c, findings: c.findings || [] })).sort(bySevId);
+  const auto = ctl.filter((c) => FIXABLE.includes(c.id));
+  const manual = ctl.filter((c) => !FIXABLE.includes(c.id));
+  const sections = [];
+  sections.push('<section id="como-funciona" aria-labelledby="t-cf"><h2 id="t-cf">Como funciona</h2><ol class="decide-grid">');
+  for (const [who, title, text] of [
+    ['O kit', 'Gera a correção numa branch própria', 'lastro fix --write cria a branch lastro/fix-... e aplica só as correções previsíveis. Na dúvida, não corrige e explica.'],
+    ['O kit', 'Roda os testes do projeto', 'Com --run-tests, roda os testes depois da mudança e desfaz tudo se algum falhar.'],
+    ['Quem desenvolve', 'Abre o PR', 'O kit prepara a descrição (--pr-body) e entrega os comandos. Ele nunca faz push nem abre o PR sozinho.'],
+    ['Responsável (CODEOWNERS)', 'Revisa e aceita', 'Quem é dono do código revisa o PR. A correção só vale depois de aceita e de uma nova verificação.'],
+  ]) sections.push(`<li class="decide"><p class="decide-who">${h(who)}</p><h3>${h(title)}</h3><p>${h(text)}</p></li>`); // lastro-ignore xss-sinks: textos fixos escapados com h()
+  sections.push('</ol></section>');
+  sections.push('<section id="previsiveis" aria-labelledby="t-prev"><h2 id="t-prev">Falhas que o kit corrige sozinho</h2>');
+  sections.push(auto.length
+    ? table('Correções previsíveis para esta aplicação', ['Controle', 'Gravidade', 'O que o kit viu', 'O que a correção faz'], auto.map((c) => [
+      `<strong>${h(c.id)}</strong> ${h(c.title)}`, sevBadge(c.severity), h(clip((c.findings[0] || {}).message || '-', 200)), h(clip(c.remediation || (catalog.byId.get(c.id) || {}).remediation || '-', 240)),
+    ]))
+    : `<p class="empty">${h(`Nenhuma falha com correção previsível hoje. O kit corrige sozinho: ${FIXABLE.join(', ')}.`)}</p>`);
+  sections.push('</section>');
+  sections.push('<section id="pedem-codigo" aria-labelledby="t-pc"><h2 id="t-pc">Falhas que pedem código e revisão</h2>');
+  sections.push('<p>Estas a máquina não corrige sozinha: a mudança depende do código e do contexto. Cada uma vira uma tarefa para quem desenvolve, com um teste que falha se o controle sumir.</p>');
+  sections.push(manual.length
+    ? table('Falhas em ordem de gravidade', ['Controle', 'Gravidade', 'O que o kit viu', 'Como corrigir'], manual.map((c) => [
+      `<strong>${h(c.id)}</strong> ${h(c.title)}${blockingOf(c) ? ' <span class="badge bad">bloqueia o portão</span>' : ''}`, sevBadge(c.severity),
+      h(clip((c.findings.find((f) => f.blocking) || c.findings[0] || {}).message || '-', 200)), h(clip(c.remediation || (catalog.byId.get(c.id) || {}).remediation || '-', 260)),
+    ]))
+    : '<p class="empty">Nenhuma outra falha.</p>');
+  sections.push('</section>');
+  sections.push('<section id="testes" aria-labelledby="t-tes"><h2 id="t-tes">Testes que provam a correção</h2>');
+  sections.push('<p>O que dá para automatizar vira teste no próprio projeto (testes integrados e os demais); o que ainda não dá fica no playbook, com uma pessoa, e com o tempo vai sendo automatizado. No Kiro, a skill <code>lastro-testes</code> transforma controles do playbook em testes, e um teste só vale se falhar quando o controle some.</p></section>');
+  return tabPage('correcao.html', { report, theme, now, sections, nav: [['como-funciona', 'Como funciona'], ['previsiveis', 'O kit corrige'], ['pedem-codigo', 'Pedem código'], ['testes', 'Testes']] });
+}
 
-  // 2. Sumário executivo, com o porquê da nota.
+/** Fase 6, validação humana: os testes manuais sem prova, o que provavelmente não se aplica e as decisões. */
+function validationPage({ report, now, theme, catalog, playbook }) {
+  const inPlaybook = new Set(((playbook && playbook.items) || []).map((i) => i.id));
+  const ctl = report.controls.filter((c) => c.state !== 'not_applicable').map((c) => ({ ...c, findings: c.findings || [], notes: c.notes || [] }));
+  const gaps = PM.analyzeGaps({ ...report, controls: ctl });
+  const na = new Set(gaps.likelyNA.map((x) => x.id));
+  const open = ctl.filter((c) => c.state === 'unverified' && c.checkType === 'manual' && !na.has(c.id)).sort(bySevId);
+  const sections = [];
+  sections.push('<section id="manuais" aria-labelledby="t-man"><h2 id="t-man">O que uma pessoa precisa testar</h2>');
+  sections.push(`<p class="lead">${h(`${open.length} controle(s) manual(is) sem prova, do mais grave ao menos grave.`)} Cada um tem o roteiro no playbook, com o que a máquina já testou e a atestação pronta. Quem testa registra a atestação, com prazo; quem escreveu o código não deve ser a única pessoa a atestar um controle de nível alto.</p>`);
+  sections.push(open.length
+    ? table('Testes manuais pendentes', ['Controle', 'Gravidade', 'Como verificar', 'Roteiro'], open.map((c) => [
+      `<strong>${h(c.id)}</strong> ${h(c.title)}${c.partial ? ' <span class="badge info">prova parcial da máquina</span>' : ''}`, sevBadge(c.severity),
+      h(clip((catalog.byId.get(c.id) || {}).howToVerify || '-', 240)),
+      inPlaybook.has(c.id) ? `<a href="playbook.html#pb-${h(c.id)}">abrir no playbook</a>` : '<span class="empty">-</span>',
+    ]))
+    : '<p class="empty">Nenhum teste manual pendente.</p>');
+  sections.push('</section>');
+  sections.push('<section id="nao-se-aplica" aria-labelledby="t-nsa"><h2 id="t-nsa">Provavelmente não se aplicam</h2>');
+  sections.push('<p>O kit não viu nesta aplicação o que estes controles protegem. Uma pessoa confirma e registra "não se aplica" com a justificativa (o trecho pronto sai em <code>lastro gaps</code>). Até lá, eles continuam sem prova.</p>');
+  sections.push(gaps.likelyNA.length
+    ? table('Para confirmar', ['Controle', 'Por que o kit acha que não se aplica'], gaps.likelyNA.map((x) => [`<strong>${h(x.id)}</strong> ${h(x.title || '')}`, h(clip(x.why || x.reason || '-', 220))]))
+    : '<p class="empty">Nenhum.</p>');
+  sections.push('</section>');
+  sections.push(...decisionSections(report, now));
+  return tabPage('validacao.html', { report, theme, now, sections, nav: [['manuais', 'Testes manuais'], ['nao-se-aplica', 'Não se aplica?'], ['registro', 'Decisões registradas'], ['pendentes', 'Decisões pendentes']] });
+}
+
+const deltaText = (a, b) => (b === null || b === undefined ? '' : ` (${a - b >= 0 ? '+' : ''}${String(Math.round((a - b) * 10) / 10).replace('.', ',')} ponto(s) desde o último registro)`);
+const prevOf = (history, current) => {
+  const prev = history.length ? history[history.length - 1] : null;
+  return prev && prev.generatedAt !== current.generatedAt ? prev : null;
+};
+
+/** Fase 3, diagnóstico: o sumário executivo, a nota por escopo e por fase, e cada controle por escopo. */
+function diagnosticPage({ report, now, theme }) {
+  const s = report.score;
+  const story = ST.buildStory(report, { now });
+  const list = ST.scopes(report, { now });
+  const sections = [];
   sections.push('<section id="sumario" aria-labelledby="t-sum"><h2 id="t-sum">Sumário executivo</h2><div class="panel">');
   sections.push(executiveSummary(report, list));
   if (story.why.length) sections.push('<h3>Por que a nota está assim</h3>', `<ul>${story.why.map((x) => `<li>${h(x)}</li>`).join('')}</ul>`);
+  sections.push('<p class="why">A nota mede quanto já foi provado, não quão segura a aplicação é. Controle sem prova conta zero. "Já implementado" quer dizer provado: pela máquina a cada execução, ou por uma pessoa com atestação que tem prazo.</p>');
   sections.push('</div></section>');
-
-  // 3. Nota por escopo e maturidade por fase do ciclo, lado a lado.
   const ranked = [...list].sort((a, b) => num(b.grade) - num(a.grade) || a.pack.localeCompare(b.pack));
   sections.push('<div class="cols" id="ranking">');
   sections.push('<section aria-labelledby="t-rank"><h2 id="t-rank">Nota por escopo</h2><div class="panel">', rankList(ranked.map((x) => ({
-    name: shortTitle(x.title), nameHtml: `<a href="escopos.html">${h(shortTitle(x.title))}</a>`, value: x.grade, text: gradeText(x.grade),
-    sub: `${x.done.length + x.failing.length + x.missing.length} controle(s) · provado ${pctText(x.provenPct)}`,
+    name: shortTitle(x.title), nameHtml: `<a href="#esc-${h(x.pack)}">${h(shortTitle(x.title))}</a>`, value: x.grade, text: gradeText(x.grade),
+    sub: `provado ${pctText(x.provenPct)} · ${x.done.length} implementado(s) · ${x.failing.length} falhando · ${x.missing.length} falta provar`,
   })), 'Nota de cada escopo, de 0 a 10'), '</div></section>');
   const phases = [...(s.byPhase || [])].sort((a, b) => num(a.grade) - num(b.grade));
   sections.push('<section aria-labelledby="t-fase"><h2 id="t-fase">Maturidade por fase do ciclo</h2><div class="panel">', phases.length ? rankList(phases.map((p) => ({
     name: p.name, nameHtml: h(p.name), value: p.grade, text: gradeText(p.grade), sub: `${num(p.controls)} controle(s) · falhando ${pctText(p.failedPct)}`,
   })), 'Nota de cada fase do ciclo de desenvolvimento, de 0 a 10') : '<p class="empty">Sem dados por fase.</p>', '</div></section>');
   sections.push('</div>');
+  const sc = scopeSections(report, now);
+  sections.push(...sc.sections);
+  return tabPage('diagnostico.html', { report, theme, now, sections, nav: [['sumario', 'Sumário executivo'], ['ranking', 'Escopos e fases'], ...sc.nav] });
+}
 
-  // 4. Evolução.
-  const points = [...history];
-  if (!prev || prev.generatedAt !== current.generatedAt) points.push(current);
-  sections.push('<section id="evolucao" aria-labelledby="t-evo"><h2 id="t-evo">Evolução</h2><div class="panel">', evolutionSvg(points), '</div></section>');
-
-  // 5. Controles que exigem ação: a lista curta, em ordem de prioridade.
-  const prio = priorityControls(report);
-  sections.push('<section id="acao" aria-labelledby="t-acao"><h2 id="t-acao">Controles que exigem ação</h2>');
-  sections.push(prio.length
-    ? table(`Em ordem de prioridade${prio.length > 12 ? ` (12 de ${prio.length}; a lista completa está em Implementado por escopo)` : ''}`, ['Controle', 'Escopo', 'Gravidade', 'Situação', 'Próximo passo'],
-      prio.slice(0, 12).map((c) => [`<strong>${h(c.id)}</strong> ${h(c.title)}`, h(c.pack), sevBadge(c.severity), badge(STATE_BADGE(c)), h(firstSentence(ST.nextOf({ ...c, findings: c.findings || [], notes: c.notes || [] }, disc)))]))
-    : '<p class="empty">Nenhum controle falhando nem controle alto ou crítico sem prova.</p>');
+/** Fase 4, priorização: as decisões para agora, a lista de ação, por que importam e o que cabe a cada papel. */
+function priorityPage({ report, history, current, tickets, now, theme, catalog }) {
+  const s = report.score;
+  const disc = (report.threatModel && report.threatModel.discovery) || null;
+  const sections = [];
+  const list = decisionsNow(report);
+  sections.push('<section id="decisoes-agora" aria-labelledby="t-dec-agora"><h2 id="t-dec-agora">Decisões para agora</h2>');
+  sections.push(list.length
+    ? ['<ol class="decide-grid">', ...list.map((d) => `<li class="decide d-${d.tone}"><p class="decide-who">${h(d.who)}</p><h3>${h(d.title)}</h3><p>${h(d.why)}</p><p class="decide-link"><a href="${h(d.href)}">${h(d.link)} →</a></p></li>`), '</ol>'].join('') // lastro-ignore xss-sinks: tone vem de lista fixa; textos e links escapados com h()
+    : '<p class="empty">Nenhuma decisão pendente.</p>');
   sections.push('</section>');
 
-  // 6. Por que importam: risco para o negócio e impacto dos prioritários.
+  const prio = priorityControls(report);
+  sections.push('<section id="acao" aria-labelledby="t-acao"><h2 id="t-acao">Controles que exigem ação</h2>');
+  sections.push('<p>A ordem: primeiro o que bloqueia o portão de CI, depois o que falha, depois o que é alto ou crítico e está sem prova. Dentro de cada grupo, pela gravidade.</p>');
+  sections.push(prio.length
+    ? table(`Em ordem de prioridade${prio.length > 15 ? ` (15 de ${prio.length}; a lista completa está no Diagnóstico)` : ''}`, ['Controle', 'Escopo', 'Gravidade', 'Situação', 'Próximo passo'],
+      prio.slice(0, 15).map((c) => [`<strong>${h(c.id)}</strong> ${h(c.title)}`, h(c.pack), sevBadge(c.severity), badge(STATE_BADGE(c)), h(firstSentence(ST.nextOf({ ...c, findings: c.findings || [], notes: c.notes || [] }, disc)))]))
+    : '<p class="empty">Nenhum controle falhando nem controle alto ou crítico sem prova.</p>');
+  sections.push('</section>');
   sections.push('<section id="por-que-importam" aria-labelledby="t-pqi"><h2 id="t-pqi">Controles prioritários: por que importam</h2>', whyCards(report, catalog, now), '</section>');
-
-  // 7. Em resumo: feito, atenção, fazer e decidir (sem repetir a manchete nem o porquê, que já estão acima).
+  const story = ST.buildStory(report, { history, current, now });
   sections.push(...ui.storySectionHtml({ ...story, headline: null, why: [] }));
 
-  // 8. Quem faz o quê: dev e time de segurança, lado a lado.
   const blockers = report.controls.filter((c) => (c.findings || []).some((f) => f.blocking));
   const al = attestationAlerts(report, now);
   const open = tickets.filter((t) => t.status === 'open' || t.status === 'in_progress');
@@ -625,7 +844,7 @@ function analysisPage({ report, history, current, tickets, now, theme, catalog }
     ? table('Bloqueiam o portão', ['Controle', 'Achados', 'Como corrigir'], blockers.map((c) => [`<strong>${h(c.id)}</strong> ${h(c.title)}`, String(c.findings.filter((f) => f.blocking).length), h(c.remediation || '-')]))
     : '<p>Nenhum achado novo bloqueia o portão.</p>');
   sections.push(`<p>Próximo passo para a maturidade: ${h(s.nextStep)}</p>`);
-  sections.push('<p>Correções previsíveis: <code>lastro fix</code>. Requisitos de uma funcionalidade nova: <code>lastro scope &lt;assunto&gt;</code> ou a skill <code>lastro-requisitos</code> no Kiro. Caminho de prova de cada controle: <code>lastro gaps</code>.</p></section>');
+  sections.push('<p>Correções previsíveis: aba <a href="correcao.html">Correção</a> (<code>lastro fix</code>). Requisitos de uma funcionalidade nova: aba <a href="construcao.html">Construção</a>. Caminho de prova de cada controle: <code>lastro gaps</code>.</p></section>');
   sections.push('<section class="panel" id="appsec" aria-labelledby="t-appsec"><h2 id="t-appsec">Para o time de segurança: decisões e prazos</h2>');
   sections.push(table('Pendências de governança e risco', ['Item', 'Situação'], [
     ['Atestações que vencem em até 30 dias', al.soon.length ? h(al.soon.map((a) => `${a.id} (${a.left < 0 ? 'vencida' : `${a.left} dia(s)`}, ${a.by})`).join('; ')) : 'nenhuma'],
@@ -639,17 +858,47 @@ function analysisPage({ report, history, current, tickets, now, theme, catalog }
     ['Tickets abertos (.lastro/backlog)', open.length ? h(`${open.length} (${byPri})`) : 'nenhum'],
   ]));
   sections.push('</section></div>');
-
-  return htmlShell({
-    title: `Análise completa: ${report.profile.name}`, eyebrow: 'Portal LASTRO · Relatório de maturidade em segurança',
-    meta: [`${history.length} registro(s) no histórico | ${num(s.applicableControls)} controle(s) aplicável(is)`],
-    filters: filtersOf(report),
-    nav: [['indicadores', 'Indicadores'], ['sumario', 'Sumário executivo'], ['ranking', 'Escopos e fases'], ['evolucao', 'Evolução'], ['acao', 'Exigem ação'], ['por-que-importam', 'Por que importam'], ['em-resumo', 'Em resumo'], ['papeis', 'Dev e segurança']],
-    sections, theme, siteNav: siteNav('analise.html'),
+  return tabPage('priorizacao.html', {
+    report, theme, now, sections,
+    nav: [['decisoes-agora', 'Decisões para agora'], ['acao', 'Exigem ação'], ['por-que-importam', 'Por que importam'], ['em-resumo', 'Em resumo'], ['papeis', 'Dev e segurança']],
   });
 }
 
-function historyPage({ report, history, current, theme }) {
+/** Fase 8, painel: os indicadores, a evolução, os registros do histórico e os documentos para exportar. */
+function panelPage({ report, history, current, now, theme }) {
+  const s = report.score;
+  const prev = prevOf(history, current);
+  const list = ST.scopes(report, { now });
+  const lostProbes = prev ? ST.probesLost(prev, current) : [];
+  const sections = [];
+  sections.push('<section id="indicadores" aria-labelledby="t-ind"><h2 id="t-ind">Indicadores</h2><div class="cards big">');
+  const gd = prev && Number.isFinite(prev.grade) ? ` (${s.grade - prev.grade >= 0 ? '+' : ''}${gradeText(Math.round((s.grade - prev.grade) * 10) / 10)} desde o último registro)` : '';
+  const target = report.context && Number.isFinite(report.context.targetGrade) ? `; meta ${gradeText(report.context.targetGrade)}` : '';
+  sections.push(kpi('Nota geral', `${h(gradeText(s.grade))}<small> /10</small>`, `${s.gradeBand || '-'}${target}${s.grades ? `; postura ${gradeText(s.grades.posture)}, cobertura ${gradeText(s.grades.coverage)}` : ''}${gd}`, toneOf(s.grade)));
+  sections.push(kpi('Portão de CI', h(VERDICT_PT[report.verdict]), `${num(report.summary.blocking)} achado(s) bloqueante(s)`, report.verdict === 'pass' ? 'ok' : report.verdict === 'fail' ? 'bad' : 'warn'));
+  sections.push(kpi('Peso provado', h(pctText(s.provenPct)), `máquina ${pctText(s.machinePct)}, atestado ${pctText(s.attestedPct)}${s.partialPct ? `; mais ${pctText(s.partialPct)} com prova parcial (${num(s.partialControls)} controle(s))` : ''}${prev ? deltaText(s.provenPct, prev.provenPct) : ''}`, 'info'));
+  const worst = [...list].filter((x) => Number.isFinite(x.grade)).sort((a, b) => a.grade - b.grade)[0];
+  sections.push(worst
+    ? kpi('Maior gap', h(gradeText(worst.grade)), `escopo ${shortTitle(worst.title)}: ${worst.failing.length} falhando, ${worst.missing.length} sem prova`, toneOf(worst.grade))
+    : kpi('Maior gap', '-', 'nenhum escopo com nota', 'info'));
+  sections.push('</div>');
+  if (lostProbes.length) sections.push(`<p class="note">A execução anterior rodou ${h(lostProbes.join(' e '))} e esta não: a variação desde o último registro mistura medidas diferentes. Compare execuções do mesmo tipo.</p>`);
+  sections.push('</section>');
+  const points = [...history];
+  const last = history[history.length - 1];
+  if (!last || last.generatedAt !== current.generatedAt) points.push(current);
+  sections.push('<section id="evolucao" aria-labelledby="t-evo"><h2 id="t-evo">Evolução</h2><div class="panel">', evolutionSvg(points), '</div></section>');
+  sections.push(...historySections(history, current));
+  sections.push('<section id="exportar" aria-labelledby="t-exp"><h2 id="t-exp">Para exportar e compartilhar</h2><ul class="link-list">');
+  sections.push('<li><a href="relatorio.html"><strong>Relatório técnico</strong></a><span>O relatório completo desta execução: risco, achados, ASVS, limites e legenda. Imprime bem em PDF pelo navegador.</span></li>');
+  sections.push('<li><a href="playbook.html"><strong>Playbook</strong></a><span>O roteiro de cada teste manual, para quem vai testar.</span></li>');
+  sections.push('<li><strong>No terminal</strong><span><code>lastro report --out relatorio.html</code>, <code>lastro check --out resultado.json</code> e <code>lastro history --write</code> (a cada versão ou no CI).</span></li>');
+  sections.push('</ul></section>');
+  return tabPage('painel.html', { report, theme, now, sections, nav: [['indicadores', 'Indicadores'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']] });
+}
+
+/** Os registros do histórico e o que mudou desde o anterior. */
+function historySections(history, current) {
   const all = [...history];
   if (!all.length || all[all.length - 1].generatedAt !== current.generatedAt) all.push({ ...current, _current: true });
   const sections = ['<section id="registros" aria-labelledby="t-reg"><h2 id="t-reg">Registros</h2>'];
@@ -668,24 +917,25 @@ function historyPage({ report, history, current, theme }) {
     if (prev.catalog !== all[all.length - 1].catalog) sections.push('<p>Atenção: a versão do catálogo mudou entre os dois registros. Controles novos podem mudar os números sem que nada mude na aplicação.</p>');
   }
   sections.push('</section>');
-  return htmlShell({
-    title: `Histórico: ${report.profile.name}`, eyebrow: 'Portal LASTRO',
-    meta: [`${history.length} registro(s) gravado(s) em .lastro/history`],
-    nav: [['registros', 'Registros'], ['mudancas', 'Mudanças']], sections, theme, siteNav: siteNav('historico.html'), filters: filtersOf(report),
-  });
+  return sections;
 }
 
 /** Monta as páginas. Devolve { 'index.html': ..., ... }. */
 function buildSite({ report, history, current, playbook, tickets = [], coverage = null, now = new Date(), theme = null, catalog = null }) {
+  const cat = catalogOf(catalog);
   return {
-    'index.html': overviewPage({ report, history, current, now, theme }),
-    'analise.html': analysisPage({ report, history, current, tickets, now, theme, catalog: catalogOf(catalog) }),
-    'mapa.html': mapPage({ report, theme }),
-    'escopos.html': scopesPage({ report, now, theme }),
-    'decisoes.html': decisionsPage({ report, now, theme }),
+    'index.html': indexPage({ report, history, current, now, theme }),
+    'desenho.html': designPage({ report, now, theme }),
+    'construcao.html': buildPage({ report, now, theme, catalog: cat }),
+    'diagnostico.html': diagnosticPage({ report, now, theme }),
+    'priorizacao.html': priorityPage({ report, history, current, tickets, now, theme, catalog: cat }),
+    'correcao.html': fixPage({ report, now, theme, catalog: cat }),
+    'validacao.html': validationPage({ report, now, theme, catalog: cat, playbook }),
+    'limites.html': limitsPage({ report, now, theme }),
+    'painel.html': panelPage({ report, history, current, now, theme }),
+    'referencias.html': referencesPage({ report, now, theme }),
     'relatorio.html': withNav(formatHtml(report, { coverage, theme }), 'relatorio.html'),
     'playbook.html': withNav(formatPlaybookHtml(playbook, { theme }), 'playbook.html'),
-    'historico.html': historyPage({ report, history, current, theme }),
   };
 }
 
@@ -699,16 +949,19 @@ function writeSite(dir, pages) {
     if (!fs.statSync(target).isDirectory()) throw new Error(`${target} existe e não é uma pasta.`);
     const entries = fs.readdirSync(target);
     if (entries.length && !entries.includes(MARKER)) throw new Error(`${target} não está vazia e não é um portal do LASTRO: escolha uma pasta nova.`);
-    const foreign = entries.filter((e) => e !== MARKER && !PAGE_NAMES.has(e));
+    const foreign = entries.filter((e) => e !== MARKER && !PAGE_NAMES.has(e) && !LEGACY.includes(e));
     if (foreign.length) throw new Error(`${target} tem arquivos que não são do portal (${foreign.slice(0, 3).join(', ')}): escolha uma pasta nova.`);
   }
+  for (const name of Object.keys(pages)) if (!PAGE_NAMES.has(name)) throw new Error(`página desconhecida: ${name}`);
   fs.mkdirSync(target, { recursive: true });
   fs.writeFileSync(path.join(target, MARKER), 'Pasta gerada por "lastro site". Pode ser apagada e gerada de novo.\n');
-  for (const [name, html] of Object.entries(pages)) {
-    if (!PAGE_NAMES.has(name)) throw new Error(`página desconhecida: ${name}`);
-    fs.writeFileSync(path.join(target, name), html);
+  for (const [name, html] of Object.entries(pages)) fs.writeFileSync(path.join(target, name), html);
+  // Páginas de uma versão anterior do portal: só chegam aqui numa pasta que já é portal (tem o marcador).
+  for (const old of LEGACY) {
+    const f = path.join(target, old);
+    if (fs.existsSync(f) && fs.lstatSync(f).isFile()) fs.unlinkSync(f);
   }
   return target;
 }
 
-module.exports = { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGES, PAGE_NAMES, MARKER };
+module.exports = { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGES, PAGE_NAMES, LEGACY, MARKER };

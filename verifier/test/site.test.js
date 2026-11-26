@@ -70,30 +70,51 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
       // "javascript:alert(1)" como texto de teste, e esse texto sai escapado: não é link.
       assert.doesNotMatch(html, /<script|<[^>]*\son[a-z]+\s*=|<[^>]*\b(?:href|src)\s*=\s*["']?\s*javascript:/i, name);
       assert.match(html, /Content-Security-Policy" content="default-src 'none'/, name);
-      // Entre páginas, só as do portal, com ou sem âncora (analise.html#acao).
-      const bad = badHrefs(html).filter((u) => !(PAGE_NAMES.has(u.split('#')[0]) && /^[a-z]+\.html(#[a-z0-9-]+)?$/.test(u)));
+      // Entre páginas, só as do portal, com ou sem âncora (priorizacao.html#acao, playbook.html#pb-AUTH-001).
+      const bad = badHrefs(html).filter((u) => !(PAGE_NAMES.has(u.split('#')[0]) && /^[a-z]+\.html(#[A-Za-z0-9-]+)?$/.test(u)));
       assert.deepEqual(bad, [], `${name}: link fora da lista`);
       assert.ok(!html.includes('<b>x</b>'), `${name}: nome do perfil escapado`);
       for (const other of PAGE_NAMES) if (other !== name) assert.ok(html.includes(`href="${other}"`), `${name}: navega para ${other}`);
+      assert.match(html, new RegExp(`<strong aria-current="page" title="[^"]+">(<span class="tab-n">\\d</span>)?[^<]+</strong>`), `${name}: aba atual marcada`);
     }
-    // Visão geral: os números grandes, as decisões para agora (com quem decide e o link) e os links para o detalhe.
+    // Abas: Início, uma por fase (1 a 8, numeradas na faixa do topo), Referências; e a paginação entre fases.
+    for (let n = 1; n <= 8; n += 1) assert.match(pages['index.html'], new RegExp(`<span class="tab-n">${n}</span>`));
+    assert.match(pages['diagnostico.html'], /<a class="prev" href="construcao\.html">← Fase 2: Construção<\/a><a class="next" href="priorizacao\.html">Fase 4: Priorização →<\/a>/);
+    assert.match(pages['diagnostico.html'], /<p class="eyebrow">Fase 3 de 8 · App &lt;b&gt;x&lt;\/b&gt;<\/p>\s*<h1>Diagnóstico<\/h1>/);
+    for (const f of ['desenho.html', 'construcao.html', 'diagnostico.html', 'priorizacao.html', 'correcao.html', 'validacao.html', 'limites.html', 'painel.html']) {
+      assert.match(pages[f], /<section id="nesta-fase"[^>]*><h2 id="t-nf">O LASTRO na fase \d<\/h2>/, `${f}: o que o kit faz e o que falta na fase`);
+    }
+    // Início: os números grandes, as decisões para agora (com quem decide e o link) e um cartão por fase.
     const ov = pages['index.html'];
-    for (const re of [/Os números/, /Nota geral/, /Portão de CI/, /Bloqueiam/, /Sem prova/, /ponto\(s\) desde o último registro/, /Decisões para agora/, /Onde ver os detalhes/, /class="filters"/]) assert.match(ov, re);
+    for (const re of [/Os números/, /Nota geral/, /Portão de CI/, /Bloqueiam/, /Sem prova/, /ponto\(s\) desde o último registro/, /Decisões para agora/, /O ciclo, fase por fase/, /class="filters"/]) assert.match(ov, re);
     assert.match(ov, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3>/);
-    assert.match(ov, /<a href="analise\.html#acao">Ver o que corrigir →<\/a>/);
-    assert.doesNotMatch(ov, /por que importam<\/h2>|id="em-resumo"/, 'o detalhe fica na análise completa');
-    const idx = pages['analise.html'];
-    for (const re of [/Para quem desenvolve/, /Para o time de segurança/, /\[CORE-007\]|CORE-007/, /<svg role="img"/, /Atestações que vencem/, /ponto\(s\) desde o último registro/]) assert.match(idx, re);
-    assert.match(pages['historico.html'], /<td>piorou<\/td><td>CORE-007<\/td><td>verificado<\/td><td>falhando<\/td>/);
-    for (const re of [/Nota geral/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que fazer agora/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/]) assert.match(idx, re);
-    // Formato de relatório de maturidade: indicadores, sumário executivo, rankings, lista de ação e "por que importam".
-    for (const re of [/Maior gap/, /Sumário executivo/, /Foram avaliados <strong>\d+ controles<\/strong>/, /Nota por escopo/, /Maturidade por fase do ciclo/, /Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /class="filters"/, /class="topbar"/]) assert.match(idx, re);
-    assert.match(idx, /<article class="why-card w-bad"><h3>CORE-007 ·/);
-    assert.match(idx, /class="rank-track" role="img" aria-label="[^"]+"><span class="f-(ok|info|warn|bad)" style="width:\d+%"><\/span>/);
-    for (const re of [/Resumo por escopo/, /Como foi provado/, /Próximo passo/, /href="#esc-core"/]) assert.match(pages['escopos.html'], re);
-    for (const re of [/Registro de decisões/, /Decisões pendentes/]) assert.match(pages['decisoes.html'], re);
-    // O projeto de teste não tem rotas: o mapa diz isso em vez de desenhar um mapa vazio.
-    for (const re of [/Como a aplicação funciona/, /não encontrou rotas/]) assert.match(pages['mapa.html'], re);
+    assert.match(ov, /<a href="priorizacao\.html#acao">Ver o que corrigir →<\/a>/);
+    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="diagnostico\.html"><span>Fase 3<\/span><b>Diagnóstico<\/b><span>[^<]+<\/span><small>Nota [\d,]+ de 10\. \d+ controle\(s\) provado\(s\), \d+ falhando e \d+ sem prova/);
+    assert.doesNotMatch(ov, /por que importam<\/h2>|id="em-resumo"/, 'o detalhe fica na priorização');
+    // Diagnóstico: sumário executivo, rankings e cada controle por escopo.
+    const dg = pages['diagnostico.html'];
+    for (const re of [/Sumário executivo/, /Foram avaliados <strong>\d+ controles<\/strong>/, /Nota por escopo/, /Maturidade por fase do ciclo/, /Como foi provado/, /Próximo passo/, /href="#esc-core"/, /id="esc-core"/]) assert.match(dg, re);
+    assert.match(dg, /class="rank-track" role="img" aria-label="[^"]+"><span class="f-(ok|info|warn|bad)" style="width:\d+%"><\/span>/);
+    // Priorização: lista de ação, "por que importam", em resumo e os papéis.
+    const pr = pages['priorizacao.html'];
+    for (const re of [/Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/, /Para quem desenvolve/, /Para o time de segurança/, /Atestações que vencem/]) assert.match(pr, re);
+    assert.match(pr, /<article class="why-card w-bad"><h3>CORE-007 ·/);
+    // Painel: indicadores, evolução e histórico.
+    const pn = pages['painel.html'];
+    for (const re of [/Maior gap/, /Nota geral/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/]) assert.match(pn, re);
+    assert.match(pn, /<td>piorou<\/td><td>CORE-007<\/td><td>verificado<\/td><td>falhando<\/td>/);
+    // Construção: os requisitos de cada escopo, com o que fazer e como é provado.
+    for (const re of [/Antes de escrever o código/, /id="req-core"/, /lastro scope core/, /Como fazer certo/, /pela máquina, a cada execução/, /por uma pessoa \(playbook\)/]) assert.match(pages['construcao.html'], re);
+    // Correção: a falha que pede código aparece com o que o kit viu; o kit nunca faz push.
+    for (const re of [/lastro\/fix-/, /nunca faz push/, /Falhas que pedem código e revisão/, /<strong>CORE-007<\/strong>/]) assert.match(pages['correcao.html'], re);
+    // Validação: testes manuais ligados ao playbook e as decisões.
+    for (const re of [/O que uma pessoa precisa testar/, /href="playbook\.html#pb-[A-Z]+-\d{3}"/, /Registro de decisões/, /Decisões pendentes/, /Provavelmente não se aplicam/]) assert.match(pages['validacao.html'], re);
+    // Limites (fase 7): sem --url, as sondas HTTP aparecem como lacuna, nunca como aprovadas.
+    for (const re of [/O que o LASTRO não mediu nesta execução/, /verificação automática que não rodou/, /Controles que a máquina ainda não testa/]) assert.match(pages['limites.html'], re);
+    // Referências: as fases, as partes transversais, o glossário e as fontes oficiais.
+    for (const re of [/<strong>Sonda<\/strong>/, /<strong>CODEOWNERS<\/strong>/, /<strong>Prova parcial da máquina<\/strong>/, /Pacotes do catálogo/, /<strong>7\. Limites do LASTRO<\/strong>/, /Valem para todas as fases/, /Fontes oficiais/]) assert.match(pages['referencias.html'], re);
+    // O projeto de teste não tem rotas: o desenho diz isso em vez de desenhar um mapa vazio, e traz o modelo de ameaças.
+    for (const re of [/Como a aplicação funciona/, /não encontrou rotas/, /id="ameacas"/]) assert.match(pages['desenho.html'], re);
   } finally { cleanup(root); }
 });
 
@@ -108,13 +129,13 @@ test('portal: mapa da aplicação em faixas, com balão das rotas, destaque sem 
   try {
     const report = await runCheck({ root, now: NOW });
     const pages = buildSite({ report, history: [], current: H.snapshot(report), playbook: buildPlaybook(report, loadCatalog(), {}), now: NOW });
-    const mapa = pages['mapa.html'];
+    const mapa = pages['desenho.html'];
     assert.match(mapa, /<rect class="lane lane-publico"/, 'o visitante aparece porque há ação sem autenticação vista');
     assert.match(mapa, /<g class="grp"><path class="me"[^>]*\/>.*<a href="#area-api-admin"><title>Admin \(\/api\/admin\): 1 rota\(s\)\nPOST \/api\/admin\/limpar \(sem autenticação vista\)/s);
     assert.match(mapa, /<article id="area-api-admin" class="why-card area-card w-bad">/);
     assert.match(mapa, /<details class="routes"><summary>As 1 rota\(s\) da área<\/summary><ul><li class="r-nao-vista"><code>POST \/api\/admin\/limpar<\/code>/);
     assert.match(mapa, /<g class="grp grp-data"><path class="me me-data me-hl"/);
-    assert.match(pages['index.html'], /<a href="mapa\.html#area-api-contas">/, 'na visão geral, o clique leva à página do mapa');
+    assert.match(pages['index.html'], /<a href="desenho\.html#area-api-contas">/, 'no Início, o clique leva à aba Desenho');
   } finally { cleanup(root); }
 });
 
@@ -148,7 +169,19 @@ test('portal: só grava em pasta nova, vazia ou que já seja portal; nunca mistu
     fs.writeFileSync(path.join(nova, 'extra.txt'), 'x');
     assert.throws(() => writeSite(nova, pages), /arquivos que não são do portal/);
     assert.throws(() => writeSite(path.join(base, 'p2'), { 'outra.html': 'x' }), /página desconhecida/);
+    assert.ok(!fs.existsSync(path.join(base, 'p2')), 'página desconhecida: nada é gravado');
     assert.equal(fs.readFileSync(path.join(alheia, 'meu.txt'), 'utf8'), 'meu');
+    // Portal de uma versão anterior: as páginas antigas saem; numa pasta sem o marcador, nada é apagado.
+    const velho = path.join(base, 'velho');
+    writeSite(velho, pages);
+    fs.writeFileSync(path.join(velho, 'analise.html'), 'antigo');
+    writeSite(velho, pages);
+    assert.ok(!fs.existsSync(path.join(velho, 'analise.html')), 'página antiga removida');
+    const semMarca = path.join(base, 'sem-marca');
+    fs.mkdirSync(semMarca);
+    fs.writeFileSync(path.join(semMarca, 'analise.html'), 'meu');
+    assert.throws(() => writeSite(semMarca, pages), /não está vazia e não é um portal/);
+    assert.equal(fs.readFileSync(path.join(semMarca, 'analise.html'), 'utf8'), 'meu');
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
