@@ -246,6 +246,7 @@ async function runCheck(opts = {}) {
     if (!profile.authProbes) throw new ConfigError('--auth exige o bloco "authProbes" no perfil (veja docs/SONDAS-AUTENTICADAS.md).');
     const read = readAccounts(profile.authProbes, opts.env || process.env);
     if (read.missing.length) throw new ConfigError(`Defina as variáveis de ambiente das contas de teste (só os nomes são mostrados): ${read.missing.join(', ')}.`);
+    if (read.invalid.length) throw new ConfigError(`O segredo TOTP guardado em ${read.invalid.join(', ')} não é um Base32 válido (só os nomes das variáveis são mostrados).`);
     if (read.sameUser) throw new ConfigError('As duas contas de teste têm o mesmo usuário: a sonda de acesso por objeto precisa de duas contas diferentes.');
     authAccounts = read.accounts;
   }

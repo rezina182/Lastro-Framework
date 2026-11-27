@@ -8,8 +8,9 @@ const path = require('node:path');
 const U = require('../util');
 const { findUnpinned, pinActions, addPermissions } = require('./workflow');
 const { SECURITY_TEMPLATE } = require('./security-md');
+const { GITIGNORE_BLOCK, GITIGNORE_MARK, dependabotConfig } = require('./templates');
 
-const FIXABLE = ['CORE-006', 'CORE-010', 'CORE-011'];
+const FIXABLE = ['CORE-001', 'CORE-005', 'CORE-006', 'CORE-010', 'CORE-011'];
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const SECURITY_FILES = ['SECURITY.md', '.github/SECURITY.md', 'docs/SECURITY.md'];
 
@@ -76,6 +77,32 @@ async function planFixes({ root, report, only = null, allowNetwork = false, reso
     }
 
     if (cur !== before) edits.push({ file, kind: 'modify', before, after: cur, controls, summary });
+  }
+
+  // CORE-001: o .gitignore da raiz passa a ignorar arquivos de ambiente e chaves. Isso só impede arquivos NOVOS: o que já
+  // está no repositório (ou no histórico) continua lá, e tirar do índice e trocar o segredo é com uma pessoa.
+  if (want('CORE-001')) {
+    const found = (report.controls.find((c) => c.id === 'CORE-001') || {}).findings || [];
+    for (const f of found.filter((x) => /^(env|key):/.test(x.key || '') || /^(Arquivo de ambiente|Possível chave)/.test(x.message || ''))) {
+      manual.push({ control: 'CORE-001', file: f.location || '(arquivo)', reason: 'o arquivo está no repositório e o .gitignore não o remove. Tire-o do índice (git rm --cached), troque o segredo que ele contém (já está no histórico) e só então commite.' });
+    }
+    if (found.some((x) => x.key === 'gitignore-env' || /não está no \.gitignore/.test(x.message || ''))) {
+      const existing = files.includes('.gitignore');
+      const before = existing ? readPlain(root, '.gitignore') : null;
+      if (existing && before === null) manual.push({ control: 'CORE-001', file: '.gitignore', reason: 'o .gitignore é um link simbólico ou não pôde ser lido: o kit não o reescreve. Acrescente você os padrões de .env e de chaves.' });
+      else if (before !== null && before.includes(GITIGNORE_MARK)) manual.push({ control: 'CORE-001', file: '.gitignore', reason: 'o bloco do LASTRO já está no .gitignore e o .env ainda não é ignorado: confira se alguma regra posterior o reabilita (uma linha com "!").' });
+      else {
+        const after = before === null ? GITIGNORE_BLOCK : `${before.replace(/\s*$/, '')}\n\n${GITIGNORE_BLOCK}`;
+        edits.push({ file: '.gitignore', kind: before === null ? 'create' : 'modify', before, after, controls: ['CORE-001'], summary: [{ control: 'CORE-001', text: `${before === null ? 'criado' : 'acrescentado ao final'} o bloco que ignora .env, .env.* (menos os exemplos) e chaves privadas (.pem, .key, .p12, .pfx, id_rsa).` }] });
+      }
+    }
+  }
+
+  // CORE-005: configuração do Dependabot pelos gerenciadores de pacotes que o repositório tem.
+  if (want('CORE-005')) {
+    const cfg = dependabotConfig(files);
+    if (!cfg) manual.push({ control: 'CORE-005', file: '.github/dependabot.yml', reason: 'nenhum gerenciador de pacotes reconhecido (npm, pip, Docker, Go, Cargo, workflows): configure o Dependabot ou o Renovate à mão.' });
+    else edits.push({ file: '.github/dependabot.yml', kind: 'create', before: null, after: cfg.text, controls: ['CORE-005'], summary: [{ control: 'CORE-005', text: `criada a configuração do Dependabot para ${cfg.entries.map((e) => `${e.eco} (${e.dir})`).join(', ')}, com atualizações menores e correções agrupadas e cada atualização maior em PR próprio.` }] });
   }
 
   if (want('CORE-011')) {

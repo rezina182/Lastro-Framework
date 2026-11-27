@@ -210,3 +210,94 @@ test('funções puras: caminho de página, limpeza de link e serviços do compos
   assert.deepEqual(D.composeServices('version: "3"\nservices:\n  api:\n    build: .\n  cache:\n    image: redis\nvolumes:\n  dados:\n'), ['api', 'cache']);
   assert.deepEqual(D.composeServices('sem servicos'), []);
 });
+
+// --- Angular, json-server e HttpClient (visto no Project_Angular, um app real) ---
+
+const ANGULAR = {
+  'package.json': JSON.stringify({ name: 'a', version: '1.0.0', dependencies: { '@angular/core': '15.0.0', '@angular/fire': '7.0.0' } }),
+  'src/app/app-routing.module.ts': [
+    "import { RouterModule, Routes } from '@angular/router';",
+    "import { HomeComponent } from './views/home/home.component';",
+    "import { ProductsComponent } from './views/products/products.component';",
+    "import { ContaComponent } from './views/conta/conta.component';",
+    "import { AuthGuard } from './auth.guard';",
+    'const routes: Routes = [',
+    '  { path: "", component: HomeComponent },',
+    '  { path: "products", component: ProductsComponent },',
+    '  { path: "conta", component: ContaComponent, canActivate: [AuthGuard] },',
+    '  { path: "login/:redirectURL", component: HomeComponent },',
+    "  { path: 'admin', loadChildren: () => import('./views/admin/admin.module').then( m => m.AdminModule ), canLoad: [AuthGuard] },",
+    '  { path: "antiga", redirectTo: "products" },',
+    '  { path: "**", redirectTo: "" },',
+    '];',
+    '@NgModule({ imports: [RouterModule.forRoot(routes)] }) export class AppRoutingModule { }',
+  ].join('\n'),
+  'src/app/views/home/home.component.ts': "@Component({ selector: 'a', templateUrl: './home.component.html' }) export class HomeComponent {}",
+  'src/app/views/home/home.component.html': '<a routerLink="/products">Produtos</a> <a [routerLink]="[\'/conta\']">Conta</a> <a routerLink="https://externo.example">fora</a>',
+  'src/app/views/products/products.component.ts': "export class ProductsComponent { constructor(private router: Router) {} voltar() { this.router.navigateByUrl('login/admin') } }",
+  'src/app/views/conta/conta.component.ts': 'export class ContaComponent {}',
+  'src/app/views/admin/admin.module.ts': 'export class AdminModule {}',
+  'src/app/auth.guard.ts': 'export class AuthGuard {}',
+};
+
+test('jornada (Angular Router): caminho sem barra, component, loadChildren e guarda; redirecionamento e "**" não são páginas', () => {
+  const root = makeProject(ANGULAR);
+  try {
+    const j = D.discoverJourney(ctxFor(root));
+    const pg = (p) => j.pages.find((x) => x.path === p);
+    assert.deepEqual(j.pages.map((p) => p.path).sort(), ['/', '/admin', '/conta', '/login/:redirectURL', '/products']);
+    assert.deepEqual(j.kinds, ['Angular Router']);
+    assert.equal(pg('/products').file, 'src/app/views/products/products.component.ts', 'o componente importado com chaves');
+    assert.equal(pg('/admin').file, 'src/app/views/admin/admin.module.ts', 'loadChildren aponta para o módulo');
+    assert.equal(pg('/conta').who, 'logado', 'canActivate é guarda (só no navegador)');
+    assert.equal(pg('/admin').who, 'admin');
+    assert.equal(pg('/').who, 'publico');
+    assert.equal(pg('/products').who, 'nao-visto', 'sem guarda nem checagem de sessão vista');
+    // O modelo .html do componente conta: routerLink com e sem lista; link externo não é página.
+    assert.deepEqual([...pg('/').links].sort(), ['/conta', '/products']);
+    // navigateByUrl sem a barra inicial casa com a rota de parâmetro.
+    assert.deepEqual(pg('/products').links, ['/login/:redirectURL']);
+    assert.equal(pg('/').depth, 0);
+    assert.equal(pg('/products').depth, 1);
+    assert.equal(pg('/admin').depth, null, 'nada leva até ela: pode ser menu que o kit não lê, ou página esquecida');
+  } finally { cleanup(root); }
+});
+
+test('descoberta: json-server vira API sem autenticação (só os nomes das coleções), e o achado diz que é ferramenta de desenvolvimento', () => {
+  const root = makeProject({
+    'Backend/package.json': JSON.stringify({ name: 'b', scripts: { start: 'json-server --watch db.json --port 3001' }, dependencies: { 'json-server': '^0.17.0' } }),
+    'Backend/db.json': JSON.stringify({ products: [{ id: 1, name: 'SEGREDO-NAO-APARECE', price: 3 }], profile: { email: 'x@y.z' } }),
+  });
+  try {
+    const d = discover(ctxFor(root));
+    assert.equal(d.routes.total, 9, 'coleção: 2 + 4 rotas; recurso único: 3');
+    assert.equal(d.routes.byAuth['nao-vista'], 9);
+    assert.ok(d.routes.unauthWrites.some((r) => r.method === 'DELETE' && r.path === '/products/:id' && r.via === 'json-server' && r.location === 'Backend/db.json:1'));
+    assert.deepEqual(d.stores, ['json-server (arquivo db.json)']);
+    assert.deepEqual(d.tables.map((t) => t.name).sort(), ['products', 'profile']);
+    assert.ok(d.tables.find((t) => t.name === 'profile').categories.includes('contato'), 'categoria pelo NOME do campo (email)');
+    assert.doesNotMatch(JSON.stringify(d), /SEGREDO-NAO-APARECE|x@y\.z/, 'nenhum valor do db.json é guardado');
+    const f = require('../src/assist').unauthWriteRoutes(d).findings[0];
+    assert.equal(f.severity, 'high');
+    assert.match(f.message, /vem do db\.json do json-server, que não tem autenticação e serve só para desenvolvimento/);
+    assert.match(f.message, /risco aceito/);
+  } finally { cleanup(root); }
+});
+
+test('descoberta: db.json sem a dependência json-server não vira rota, e arquivo que não é objeto é ignorado', () => {
+  const sem = makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: {} }), 'db.json': JSON.stringify({ products: [] }) });
+  const lista = makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: { 'json-server': '1.0.0' } }), 'db.json': '[1,2,3]' });
+  try {
+    assert.equal(discover(ctxFor(sem)).routes.total, 0);
+    assert.equal(discover(ctxFor(lista)).routes.total, 0);
+  } finally { cleanup(sem); cleanup(lista); }
+});
+
+test('descoberta: chamada por HttpClient a um serviço de fora entra nos hosts externos; localhost não', () => {
+  const root = makeProject({
+    'src/app/cep.service.ts': 'export class CepService {\n  buscar(cep) { return this.httpClient.get(`https://viacep.com.br/ws/${cep}/json`) }\n  local() { return this.http.get<Product[]>(\'http://localhost:3001/products\') }\n  texto() { return \'https://nao-e-chamada.example/\' }\n}\n',
+  });
+  try {
+    assert.deepEqual(discover(ctxFor(root)).externalHosts, ['viacep.com.br']);
+  } finally { cleanup(root); }
+});

@@ -29,6 +29,7 @@ const STORE_DEPS = {
   pg: 'PostgreSQL', mysql: 'MySQL', mysql2: 'MySQL', sqlite3: 'SQLite', 'better-sqlite3': 'SQLite', mongoose: 'MongoDB', mongodb: 'MongoDB',
   redis: 'Redis', ioredis: 'Redis', sequelize: 'ORM (Sequelize)', prisma: 'ORM (Prisma)', '@prisma/client': 'ORM (Prisma)', typeorm: 'ORM (TypeORM)', knex: 'Knex',
   psycopg2: 'PostgreSQL', 'psycopg2-binary': 'PostgreSQL', sqlalchemy: 'ORM (SQLAlchemy)', pymongo: 'MongoDB',
+  'json-server': 'json-server (arquivo db.json)', '@angular/fire': 'Firebase (Auth e Firestore)', firebase: 'Firebase', 'firebase-admin': 'Firebase (servidor)',
 };
 const REALTIME_DEPS = { ws: 'WebSocket (ws)', 'socket.io': 'Socket.IO', websocket: 'WebSocket', sockjs: 'SockJS' };
 const UPLOAD_DEPS = { multer: 'multer', formidable: 'formidable', busboy: 'busboy', 'express-fileupload': 'express-fileupload', 'multer-s3': 'multer-s3' };
@@ -313,13 +314,53 @@ function discoverEnv(ctx, files) {
   return { total: all.length, credentials: all.filter((n) => /(SECRET|KEY|TOKEN|PASS|PASSWORD|DATABASE_URL|PRIVATE|CREDENTIAL)/.test(n)).slice(0, 30) };
 }
 
+/**
+ * json-server: um arquivo JSON vira uma API REST completa, SEM autenticação. Cada chave do db.json é uma coleção
+ * (lista: consultar, criar, e por id consultar, alterar, apagar) ou um recurso único. Só os NOMES das chaves e dos
+ * campos são lidos; nenhum valor é guardado. É ferramenta de desenvolvimento, e o kit diz isso na mensagem do achado.
+ */
+function jsonServerSurface(ctx, deps) {
+  const out = { routes: [], tables: [] };
+  if (!deps.has('json-server')) return out;
+  const dbs = new Set();
+  for (const pf of ctx.files.filter((f) => /(^|\/)package\.json$/.test(f) && f.split('/').length <= 3)) {
+    let pkg = null;
+    try { pkg = JSON.parse(ctx.read(pf) || 'null'); } catch (e) { pkg = null; }
+    if (!pkg || !((pkg.dependencies || {})['json-server'] || (pkg.devDependencies || {})['json-server'])) continue;
+    const dir = path.posix.dirname(pf) === '.' ? '' : path.posix.dirname(pf);
+    // O arquivo que o script passa ao json-server; sem script, o db.json ao lado do package.json.
+    for (const s of Object.values(pkg.scripts || {})) {
+      const m = /json-server\b[^&|;]*?\s([\w./-]+\.json5?)\b/.exec(String(s));
+      if (m && !m[1].startsWith('..')) dbs.add(path.posix.normalize(path.posix.join(dir, m[1])));
+    }
+    if (!dbs.size) for (const c of ['db.json', 'db.json5']) if (ctx.files.includes(path.posix.join(dir, c))) dbs.add(path.posix.join(dir, c));
+  }
+  for (const f of [...dbs].filter((x) => ctx.files.includes(x)).slice(0, 3)) {
+    let j = null;
+    try { j = JSON.parse(ctx.read(f) || 'null'); } catch (e) { j = null; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) continue;
+    for (const key of Object.keys(j).slice(0, 30)) {
+      if (!/^[A-Za-z_][\w-]{0,60}$/.test(key)) continue;
+      const list = Array.isArray(j[key]);
+      const add = (method, p) => out.routes.push({ method, path: p, file: f, line: 1, auth: 'nao-vista', via: 'json-server' });
+      if (list) { add('GET', `/${key}`); add('POST', `/${key}`); for (const m of ['GET', 'PUT', 'PATCH', 'DELETE']) add(m, `/${key}/:id`); } else { add('GET', `/${key}`); add('PUT', `/${key}`); add('PATCH', `/${key}`); }
+      // Categorias de dado pelos NOMES dos campos do primeiro registro.
+      const sample = list ? (j[key][0] && typeof j[key][0] === 'object' ? j[key][0] : {}) : (j[key] && typeof j[key] === 'object' ? j[key] : {});
+      const names = Object.keys(sample).join(' ');
+      out.tables.push({ name: key.toLowerCase(), categories: DATA_CATEGORIES.filter((c) => new RegExp(c.re.source, 'i').test(`${key} ${names}`)).map((c) => c.id), file: f });
+    }
+  }
+  return out;
+}
+
 function discoverExternal(ctx, files) {
   const hosts = new Set();
   for (const f of files) {
     const text = ctx.read(f);
     if (!text) continue;
     for (const line of text.split(/\r?\n/)) {
-      if (!/(fetch|axios|request|http\.get|https\.get|got\(|urlopen|requests\.)/i.test(line)) continue;
+      // Inclui o HttpClient do Angular (this.http.get, httpClient.post): é por onde a interface chama serviços de fora.
+      if (!/(fetch|axios|request|http\.get|https\.get|got\(|urlopen|requests\.|http(?:Client)?\s*\.\s*(?:get|post|put|patch|delete)\s*[<(])/i.test(line)) continue;
       for (const m of line.matchAll(/https?:\/\/([a-z0-9][a-z0-9.-]*\.[a-z]{2,})/gi)) {
         const h = m[1].toLowerCase();
         if (!/^(localhost|127\.|www\.w3\.org|example\.)/.test(h)) hosts.add(h);
@@ -354,6 +395,8 @@ function discover(ctx) {
   const files = codeFiles(ctx);
   const deps = depNames(ctx);
   const routes = discoverRoutes(ctx, files);
+  const jsonServer = jsonServerSurface(ctx, deps);
+  for (const r of jsonServer.routes) if (routes.length < MAX_ROUTES) routes.push(r);
   const withoutAuth = routes.filter((r) => r.auth === 'nao-vista');
   const byAuth = { visivel: 0, global: 0, montagem: 0, 'publica-esperada': 0, 'nao-vista': 0 };
   for (const r of routes) byAuth[r.auth] += 1;
@@ -366,7 +409,8 @@ function discover(ctx) {
   const uploads = [...pick(UPLOAD_DEPS), ...(pyUploads ? ['request.files (Python)'] : [])];
   const workflows = ctx.files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).length;
   const prefixOf = S.mountPrefixes(ctx, files, targetResolver(ctx));
-  const tables = S.discoverTables(ctx, DATA_CATEGORIES);
+  const found = S.discoverTables(ctx, DATA_CATEGORIES);
+  const tables = [...found, ...jsonServer.tables.filter((t) => !found.some((x) => x.name === t.name))].slice(0, 40);
   return {
     modules: S.routeModules(routes, prefixOf),
     map: S.appMap(ctx, routes, prefixOf, tables),
@@ -380,7 +424,7 @@ function discover(ctx) {
       authMounts: countAuthMounts(ctx, files),
       examples: withoutAuth.slice(0, MAX_EXAMPLES).map((r) => ({ method: r.method, path: r.path, location: `${r.file}:${r.line}` })),
       // Rotas de escrita sem autenticação vista (AUTH-044), todas, até 60.
-      unauthWrites: withoutAuth.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE', 'ALL'].includes(r.method)).slice(0, 60).map((r) => ({ method: r.method, path: r.path, location: `${r.file}:${r.line}` })),
+      unauthWrites: withoutAuth.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE', 'ALL'].includes(r.method)).slice(0, 60).map((r) => ({ method: r.method, path: r.path, location: `${r.file}:${r.line}`, ...(r.via ? { via: r.via } : {}) })),
       uploadRoutes: routes.filter((r) => /(upload|import|attach|arquivo|file|media|foto|imagem|avatar)/i.test(r.path) && r.method !== 'GET').slice(0, 6).map((r) => `${r.method} ${r.path}`),
       // GET da própria aplicação com cara de métrica, diagnóstico ou documentação, sem parâmetro (a sonda WEB-022 testa).
       diag: [...new Set(routes.filter((r) => r.method === 'GET' && /(metric|debug|diagn|swagger|openapi|api-?docs|actuator|stats|internal|interno|monitor)/i.test(r.path) && !/[:{*]/.test(r.path)).map((r) => r.path))].slice(0, 10),

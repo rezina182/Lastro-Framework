@@ -73,7 +73,7 @@ Uso:
                                              validação, limites, painel e referências, mais o relatório e o
                                              playbook. Só grava em pasta vazia, nova ou num portal gerado antes
                                              (nele, as páginas de versões anteriores são apagadas).
-  lastro fix [--root DIR] [--only CORE-006,CORE-010,CORE-011] [--write] [--allow-network] [--run-tests]
+  lastro fix [--root DIR] [--only CORE-001,CORE-005,CORE-006,CORE-010,CORE-011] [--write] [--allow-network] [--run-tests]
              [--test-cmd "npm test"] [--branch lastro/nome] [--commit --commit-name N --commit-email E] [--pr-body ARQ.md]
                                              correções determinísticas numa BRANCH nova, para um PR que uma pessoa revisa.
                                              Sem --write só mostra o plano. Corrige: Actions por tag (CORE-006, com

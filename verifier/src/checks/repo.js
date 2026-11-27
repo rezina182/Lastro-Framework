@@ -322,12 +322,14 @@ function isCommentLine(line, ext) {
 function scanPatterns(ctx, ruleName, patterns, defaultSeverity) {
   const findings = [];
   const suppressed = [];
+  const skippedNotes = new Set();
   for (const f of codeFiles(ctx)) {
     const ext = path.extname(f).toLowerCase();
     const t = ctx.read(f);
     if (t === null) continue;
     const testFile = isTestPath(f);
-    t.split(/\r?\n/).forEach((line, i) => {
+    const lines = t.split(/\r?\n/);
+    lines.forEach((line, i) => {
       if (line.length > 2000) return;
       const comment = isCommentLine(line, ext);
       for (const p of patterns) {
@@ -336,6 +338,11 @@ function scanPatterns(ctx, ruleName, patterns, defaultSeverity) {
         const m = p.re.exec(line);
         if (!m) continue;
         if (p.skip && p.skip(line, m)) continue;
+        // Dispensa com aviso: não vira achado, mas a nota fica no relatório para alguém confirmar.
+        if (p.noteIf && p.noteIf(line, m, { lines, i })) {
+          skippedNotes.add(`${f}:${i + 1} (${ruleName}): ${p.noteText}`);
+          continue;
+        }
         const sup = SUPPRESS.exec(line);
         if (sup && sup[1] === ruleName) {
           if (sup[2].trim().length >= 4) {
@@ -353,6 +360,7 @@ function scanPatterns(ctx, ruleName, patterns, defaultSeverity) {
     });
   }
   const notes = suppressed.length ? [`${suppressed.length} supressão(ões) justificada(s):`, ...suppressed] : [];
+  notes.push(...skippedNotes);
   return failed(findings, notes);
 }
 
@@ -631,13 +639,28 @@ function weakHash(ctx) {
 }
 
 const SECRET_PLACEHOLDER = /example|changeme|change-me|placeholder|your[_-]?|xxx|\*{3}|dummy|sample|todo|fake|test|<|>|\$\{|%\(|\{\{/i;
+const FIREBASE_KEYS = ['projectId', 'appId', 'storageBucket', 'authDomain', 'messagingSenderId', 'measurementId', 'databaseURL'];
+function firebaseWebConfigNear(lines, i) {
+  const window = lines.slice(Math.max(0, i - 8), i + 9).join('\n');
+  return FIREBASE_KEYS.filter((k) => new RegExp('\\b' + k + '\\b["\']?\\s*[:=]').test(window)).length >= 3;
+}
+
 const SECRET_FORMATS = [
   { id: 'private-key', re: new RegExp('-----BEGIN ' + '(?:[A-Z]+ )*PRIVATE KEY-----'), severity: 'high', message: 'Bloco de chave privada no código-fonte.' },
   { id: 'aws-key', re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, severity: 'high', message: 'Padrão de chave de acesso da AWS no código-fonte.' },
   { id: 'github-token', re: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/, severity: 'high', message: 'Padrão de token do GitHub no código-fonte.' },
   { id: 'slack-token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/, severity: 'high', message: 'Padrão de token do Slack no código-fonte.' },
   { id: 'stripe-live', re: /\bsk_live_[0-9A-Za-z]{16,}\b/, severity: 'high', message: 'Padrão de chave secreta de produção do Stripe no código-fonte.' },
-  { id: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}\b/, severity: 'high', message: 'Padrão de chave de API do Google no código-fonte.' },
+  {
+    id: 'google-api-key',
+    re: /\bAIza[0-9A-Za-z_-]{35}\b/,
+    severity: 'high',
+    // A chave do app web do Firebase é pública por desenho. Só é dispensada quando está dentro de uma configuração
+    // do Firebase (3 ou mais campos típicos por perto); o aviso diz o que a pessoa ainda precisa conferir.
+    noteIf: (line, m, at) => firebaseWebConfigNear(at.lines, at.i),
+    noteText: 'chave de API do Google dentro de uma configuração web do Firebase (pública por desenho). Confirme que ela só permite as APIs do Firebase (sem Generative Language API, por exemplo) e que as regras de segurança e o App Check estão ligados.',
+    message: 'Padrão de chave de API do Google no código-fonte.',
+  },
   {
     id: 'generic-assignment',
     re: /\b(?:password|passwd|pwd|senha|secret|api[_-]?key|apikey|access[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key)\w*\s*[:=]\s*(["'`])([^"'`\s]{8,})\1/i,
@@ -871,8 +894,39 @@ function hooksOffline(ctx) {
   return failed(findings, [`${files.length} arquivo(s) de hook analisado(s).`]);
 }
 
+// Pastas de dependência instalada. O trecho com "/" no começo evita casar "meu_node_modules".
+const INSTALLED_DEPS = /(?:^|\/)(node_modules|\.venv|venv|site-packages)\//;
+
+function vendoredDeps(ctx) {
+  if (!ctx.isGit) return unverified('Pasta sem repositório Git: não há como saber o que está versionado.');
+  let out;
+  try {
+    out = execFileSync('git', ['ls-files', '-z'], { cwd: ctx.root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) {
+    return unverified('Não foi possível listar os arquivos versionados (git ls-files falhou).');
+  }
+  const byDir = new Map();
+  let total = 0;
+  for (const f of out.split('\0')) {
+    const m = INSTALLED_DEPS.exec(f);
+    if (!m) continue;
+    total++;
+    const dir = f.slice(0, m.index + m[0].length - 1);
+    byDir.set(dir, (byDir.get(dir) || 0) + 1);
+  }
+  if (total === 0) return verified(['Nenhuma pasta de dependência instalada está versionada.']);
+  const findings = [...byDir.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([dir, n]) => ({
+    severity: 'medium',
+    key: `vendored:${dir}`,
+    location: dir,
+    message: `${n} arquivo(s) de dependência instalada estão versionados em "${dir}". Remova do índice (git rm -r --cached) e ignore a pasta em qualquer nível (ex.: "node_modules/" sem a barra inicial).`,
+  }));
+  return failed(findings, [`${total} arquivo(s) de dependência instalada versionados em ${byDir.size} pasta(s).`]);
+}
+
 module.exports = {
   checks: {
+    'repo.deps.vendored': vendoredDeps,
     'repo.secrets.env-ignored': envIgnored,
     'repo.deps.lockfile-exact': lockfileExact,
     'repo.ci.actions-pinned': actionsPinned,

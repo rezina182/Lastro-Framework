@@ -4,6 +4,7 @@
 // mínimo e o teto de requisições. Cookies e senhas nunca são copiados para resultados, avisos ou mensagens.
 
 const { makeJar } = require('./cookiejar');
+const { stepOf, codeForStep, STEP_SECONDS } = require('./totp');
 
 function encodeBody(format, obj) {
   if (format === 'form') return new URLSearchParams(Object.entries(obj).map(([k, v]) => [k, String(v)])).toString();
@@ -38,16 +39,75 @@ function makeClient(ctx) {
   return { send };
 }
 
-/** Entra com uma conta. Devolve { ok, jar } ou { ok: false, reason }. A razão nunca traz usuário, senha ou cookie. */
+// Relógio das sondas. Fica num objeto para os testes trocarem por um relógio falso (sem esperar 30 s de verdade).
+const clock = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+function setClock(c) { clock.now = c.now; clock.sleep = c.sleep; }
+
+// Margem para o código não vencer no meio da requisição, e pausa extra depois da virada do passo (relógios próximos).
+const EDGE_MS = 3000;
+const AFTER_MS = 1500;
+
+/**
+ * Código TOTP da conta, sempre de um passo novo. Servidores sérios gravam o último passo aceito e recusam reuso
+ * (o RFC 6238 manda), então um segundo login da mesma conta dentro dos mesmos 30 s espera a virada do passo.
+ * Também espera quando o passo atual está acabando. Nunca gera mais de um código por passo.
+ */
+async function freshTotp(account) {
+  const stepMs = STEP_SECONDS * 1000;
+  let now = clock.now();
+  let step = stepOf(now);
+  const endsIn = (step + 1) * stepMs - now;
+  const reused = account.lastStep !== undefined && step <= account.lastStep;
+  if (reused || endsIn < EDGE_MS) {
+    await clock.sleep(endsIn + AFTER_MS);
+    now = clock.now();
+    step = stepOf(now);
+  }
+  account.lastStep = step;
+  return codeForStep(account.totp, step);
+}
+
+/**
+ * Entra com uma conta. Devolve { ok, jar, token, sameSite, mfa } ou { ok: false, reason }.
+ * A razão nunca traz usuário, senha, código TOTP, segredo ou cookie.
+ *
+ * Com `login.mfa` no perfil, o login tem dois passos: senha (e os campos fixos de `login.extra`, como o token de
+ * teste do anti-robô) e depois o código TOTP. Entre os dois, confere que só a senha NÃO abre a sessão
+ * (`mfa.passwordOnly`: 'closed' é o esperado; 'open' quer dizer que o MFA não é exigido nesta conta).
+ */
 async function login(client, cfg, account, label, legit, startJar = null) {
   const l = cfg.login;
+  const mfa = l.mfa || null;
   const format = l.format || 'json';
-  const body = encodeBody(format, { [l.userField || 'username']: account.user, [l.passwordField || 'password']: account.password });
+  const body = encodeBody(format, { ...(l.extra || {}), [l.userField || 'username']: account.user, [l.passwordField || 'password']: account.password });
   // startJar: cookies que o cliente já tinha antes do login (teste de fixação de sessão).
   const jar = startJar || makeJar();
-  const res = await client.send('POST', l.path, { jar, headers: { ...legit, 'content-type': contentType(format) }, body });
+  let res = await client.send('POST', l.path, { jar, headers: { ...legit, 'content-type': contentType(format) }, body });
   if (!res.ok) return { ok: false, reason: `login da conta ${label} sem resposta (${res.error})` };
   if (res.status >= 400) return { ok: false, reason: `login da conta ${label} recusado (HTTP ${res.status})` };
+
+  let mfaInfo = null;
+  if (mfa) {
+    if (!account.totp) return { ok: false, reason: `a conta ${label} não tem o segredo TOTP, mas o perfil declara login.mfa` };
+    // Prova de que o MFA é exigido: com só a senha, a rota protegida não pode abrir.
+    const only = await client.send('GET', cfg.protected, { jar });
+    mfaInfo = { passwordOnly: is2xx(only) ? 'open' : 'closed' };
+    if (mfaInfo.passwordOnly === 'closed') {
+      let challenge = null;
+      if (mfa.challenge) {
+        try { challenge = JSON.parse(res.body)[mfa.challenge.from]; } catch (e) { challenge = null; }
+        if (typeof challenge !== 'string' || challenge.length === 0 || challenge.length > 512) {
+          return { ok: false, reason: `o login da conta ${label} não devolveu o desafio do MFA no campo "${mfa.challenge.from}"` };
+        }
+      }
+      const code = await freshTotp(account);
+      const stepBody = encodeBody(mfa.format || format, { ...(mfa.challenge ? { [mfa.challenge.field]: challenge } : {}), [mfa.codeField || 'code']: code });
+      res = await client.send('POST', mfa.path, { jar, headers: { ...legit, 'content-type': contentType(mfa.format || format) }, body: stepBody });
+      if (!res.ok) return { ok: false, reason: `o segundo passo do login da conta ${label} ficou sem resposta (${res.error})` };
+      if (res.status >= 400) return { ok: false, reason: `o segundo passo do login da conta ${label} foi recusado (HTTP ${res.status}): confira o segredo TOTP, o relógio da máquina e os nomes dos campos em login.mfa` };
+    }
+  }
+
   if (jar.size() === 0) return { ok: false, reason: `o login da conta ${label} não devolveu cookie de sessão` };
   let token = null;
   if (cfg.csrfToken) {
@@ -58,7 +118,7 @@ async function login(client, cfg, account, label, legit, startJar = null) {
   }
   const me = await client.send('GET', cfg.protected, { jar });
   if (!is2xx(me)) return { ok: false, reason: `a conta ${label} entrou, mas ${cfg.protected} não aceitou a sessão (HTTP ${me.status || 0})` };
-  return { ok: true, jar, token, sameSite: sameSiteOf(res.setCookie) };
+  return { ok: true, jar, token, sameSite: sameSiteOf(res.setCookie), mfa: mfaInfo };
 }
 
 /** SameSite do cookie de sessão emitido no login ('strict', 'lax', 'none' ou null). Só o atributo, nunca o valor. */
@@ -75,4 +135,4 @@ function tokenHeader(cfg, token) {
   return cfg.csrfToken && token ? { [cfg.csrfToken.header.toLowerCase()]: token } : {};
 }
 
-module.exports = { makeClient, login, tokenHeader, encodeBody, contentType, is2xx, granted, looksDenied };
+module.exports = { makeClient, login, tokenHeader, encodeBody, contentType, is2xx, granted, looksDenied, clock, setClock, freshTotp };

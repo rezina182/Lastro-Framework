@@ -18,6 +18,23 @@ function defaultTestCommand(root) {
   return pkg.ok && pkg.value && pkg.value.scripts && pkg.value.scripts.test ? 'npm test' : null;
 }
 
+/**
+ * Onde rodar os testes do projeto. Com script "test" no package.json da raiz, é lá. Sem ele, procura nas subpastas
+ * (até duas de profundidade, fora de node_modules): com exatamente um package.json que tem o script, roda nele; com
+ * mais de um, não escolhe por você (devolve os candidatos para a mensagem pedir --test-cmd).
+ */
+function testPlan(root) {
+  const here = defaultTestCommand(root);
+  if (here) return { command: here, cwd: root, label: null, candidates: [] };
+  const dirs = [];
+  for (const f of U.listFiles(root).filter((x) => /(^|\/)package\.json$/.test(x) && x.includes('/') && x.split('/').length <= 3)) {
+    const pkg = U.readJson(root, f);
+    if (pkg.ok && pkg.value && pkg.value.scripts && pkg.value.scripts.test) dirs.push(path.posix.dirname(f));
+  }
+  if (dirs.length === 1) return { command: 'npm test', cwd: path.join(root, dirs[0]), label: dirs[0], candidates: dirs };
+  return { command: null, cwd: root, label: null, candidates: dirs };
+}
+
 function writeEdit(root, e) {
   const full = path.join(root, e.file);
   fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -67,10 +84,12 @@ async function runFix(o) {
   result.applied = true;
 
   if (o.runTests) {
-    const cmd = o.testCmd || defaultTestCommand(root);
-    if (!cmd) result.tests = { status: 'no-command', command: null, tail: 'O projeto não tem script "test" e nenhum --test-cmd foi informado.' };
-    else {
-      const t = G.runTests(root, cmd);
+    const tp = o.testCmd ? { command: o.testCmd, cwd: root, label: null, candidates: [] } : testPlan(root);
+    if (!tp.command) {
+      result.tests = { status: 'no-command', command: null, tail: tp.candidates.length > 1 ? `Há mais de um package.json com script "test" (${tp.candidates.join(', ')}): informe qual rodar com --test-cmd.` : 'O projeto não tem script "test" e nenhum --test-cmd foi informado.' };
+    } else {
+      const cmd = tp.label ? `${tp.command} (em ${tp.label})` : tp.command;
+      const t = G.runTests(tp.cwd, tp.command);
       result.tests = { status: t.ok ? 'passed' : 'failed', command: cmd, tail: t.tail, timedOut: t.timedOut };
       if (!t.ok) {
         undoEdits(root, plan.edits);
@@ -92,4 +111,4 @@ async function runFix(o) {
   return result;
 }
 
-module.exports = { runFix, defaultTestCommand, FixError: G.FixError };
+module.exports = { runFix, defaultTestCommand, testPlan, FixError: G.FixError };

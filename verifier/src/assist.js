@@ -272,7 +272,10 @@ function unauthWriteRoutes(disc) {
   const admin = list.filter((x) => ADMIN_PATH.test(x.path));
   const rest = list.filter((x) => !ADMIN_PATH.test(x.path));
   const fmt = (xs) => xs.slice(0, 8).map((x) => `${x.method} ${x.path} (${x.location})`).join('; ');
-  const tail = unsure ? ' Há montagem de roteador com autenticação que o kit não ligou a estas rotas: confira se ela as cobre.' : '';
+  const viaJson = list.some((x) => x.via === 'json-server');
+  const tail = (unsure ? ' Há montagem de roteador com autenticação que o kit não ligou a estas rotas: confira se ela as cobre.' : '')
+    // json-server: o JSON vira uma API REST completa e sem autenticação. É ferramenta de desenvolvimento; o db.json não aceita o comentário de justificativa.
+    + (viaJson ? ' Parte destas rotas vem do db.json do json-server, que não tem autenticação e serve só para desenvolvimento: se ele nunca roda fora da máquina de desenvolvimento, registre isso como risco aceito (com dono e validade); se roda, a API precisa de autenticação.' : '');
   if (admin.length) {
     r.findings.push({ severity: unsure ? 'medium' : 'high', key: `unauth-admin:${admin.map((x) => `${x.method} ${x.path}`).join(',')}`, location: admin[0].location, message: `${admin.length} rota(s) administrativa(s) de escrita sem autenticação vista no código: ${fmt(admin)}${admin.length > 8 ? ' ...' : ''}. Qualquer pessoa que alcance a aplicação pode executá-las.${tail}` });
   }

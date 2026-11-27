@@ -37,7 +37,12 @@ function currentBranch(root) {
 
 function assertClean(root) {
   const status = git(root, ['status', '--porcelain']).trim();
-  if (status) throw new FixError('A árvore de trabalho tem mudanças não commitadas ou arquivos novos. Commite ou guarde (stash) antes: o PR deve conter só as correções do LASTRO.');
+  if (!status) return;
+  // O caso mais comum de quem acabou de adotar o kit: só o perfil criado pelo "lastro init" está sem commit.
+  if (status.split(/\r?\n/).every((l) => /^\?\? \.lastro\//.test(l))) {
+    throw new FixError('O perfil do LASTRO (.lastro/) ainda não foi commitado, e o modo corrigir exige a árvore limpa para o PR conter só as correções. Revise o perfil e commite-o numa mudança separada, ou deixe-o fora do Git só neste clone (acrescente ".lastro/" a .git/info/exclude).');
+  }
+  throw new FixError('A árvore de trabalho tem mudanças não commitadas ou arquivos novos. Commite ou guarde (stash) antes: o PR deve conter só as correções do LASTRO.');
 }
 
 function branchExists(root, name) {

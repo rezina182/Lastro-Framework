@@ -13,10 +13,11 @@
 
 const { makeClient, login, tokenHeader, encodeBody, contentType, is2xx, granted } = require('./authclient');
 const { makeJar } = require('./cookiejar');
+const { validSecret } = require('./totp');
 
 const EVIL_ORIGIN = 'https://lastro-probe.invalid';
 const NOTE = 'Sonda autenticada:';
-const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028'];
+const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'AUTH-014'];
 
 const fill = (tpl, id) => tpl.replace('{id}', encodeURIComponent(id));
 
@@ -302,6 +303,15 @@ async function runAuthProbes(ctx, cfg, accounts) {
   const jars = { a: a.jar, b: b.jar, tokens: { a: a.token, b: b.token }, sameSite: a.sameSite };
 
   const results = emptyResults();
+  // AUTH-014: com MFA declarado no perfil, só a senha não pode abrir a sessão. Vale só para os dois primeiros logins
+  // (o login da renovação de sessão parte de um cookie antigo e não serve para esta prova).
+  for (const [label, who] of [['a', a], ['b', b]]) {
+    if (!who.mfa) continue;
+    results['AUTH-014'].tested += 1;
+    if (who.mfa.passwordOnly === 'open') {
+      results['AUTH-014'].findings.push({ severity: 'high', key: `mfa-password-only:${label}`, location: cfg.login.path, message: `A conta ${label}, que tem MFA configurado, abriu sessão só com a senha em ${cfg.login.path}: ${cfg.protected} respondeu 2xx sem o segundo fator. O servidor não pode dar sessão antes do código.` });
+    }
+  }
   await probeObjects(client, cfg, jars, legit, results['AUTH-027']);
   await probeObjectWrites(client, cfg, jars, legit, results['AUTH-027']);
   await probeCsrf(client, cfg, jars, legit, results['WEB-013']);
@@ -320,6 +330,7 @@ async function runAuthProbes(ctx, cfg, accounts) {
     'AUTH-027': 'leituras e escritas entre contas e leitura sem login', 'WEB-013': 'requisições de origem estranha', 'AUTH-023': 'replay do cookie após o logout',
     'AUTH-022': 'cookie adulterado e renovação no login', 'WEB-010': 'Cache-Control da rota autenticada',
     'CORE-056': 'campos secretos nas respostas e atribuição em massa', 'AUTH-028': 'campos extras gravados numa edição',
+    'AUTH-014': 'a senha sozinha não abre sessão em conta com MFA',
   };
   for (const id of CONTROLS) {
     const r = results[id];
@@ -338,6 +349,7 @@ async function runAuthProbes(ctx, cfg, accounts) {
 function readAccounts(cfg, env) {
   const accounts = {};
   const missing = [];
+  const invalid = [];
   for (const k of ['a', 'b']) {
     const acc = cfg.accounts[k];
     const user = env[acc.userEnv];
@@ -345,8 +357,15 @@ function readAccounts(cfg, env) {
     if (!user) missing.push(acc.userEnv);
     if (!password) missing.push(acc.passwordEnv);
     accounts[k] = { user, password };
+    // Segredo TOTP da conta de teste (só quando o perfil declara totpEnv): em variável de ambiente, nunca no perfil.
+    if (acc.totpEnv) {
+      const secret = env[acc.totpEnv];
+      if (!secret) missing.push(acc.totpEnv);
+      else if (!validSecret(secret)) invalid.push(acc.totpEnv);
+      else accounts[k].totp = secret;
+    }
   }
-  return { accounts, missing, sameUser: !!accounts.a.user && accounts.a.user === accounts.b.user };
+  return { accounts, missing, invalid, sameUser: !!accounts.a.user && accounts.a.user === accounts.b.user };
 }
 
 module.exports = { runAuthProbes, readAccounts, NOTE, CONTROLS, EVIL_ORIGIN };

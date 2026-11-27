@@ -124,6 +124,7 @@
     "CORE-060": { "kind": "security", "pillars": "CA", "cwe": [330, 338] },
     "CORE-061": { "kind": "security", "pillars": "C", "cwe": [328, 327], "reach": "internal" },
     "CORE-062": { "kind": "security", "pillars": "C", "cwe": [798], "reach": "pipeline" },
+    "CORE-063": { "kind": "practice", "pillars": "I", "cwe": [1104], "reach": "pipeline" },
     "PII-001": { "kind": "practice", "pillars": "PL", "cwe": [], "lgpd": "Art. 6º, III (necessidade)" },
     "PII-002": { "kind": "practice", "pillars": "PL", "cwe": [], "lgpd": "Art. 15 e 16 (término do tratamento) e Art. 18, VI (eliminação)" },
     "PII-003": { "kind": "security", "pillars": "CP", "cwe": [532], "lgpd": "Art. 46 (medidas de segurança)" },

@@ -40,6 +40,29 @@ Cuidados, porque esta sonda **muda dados**:
 - o `body` do `PUT` e do `PATCH` deve ser uma edição inofensiva do próprio objeto (um campo de texto livre), nunca um campo de permissão;
 - passar **não verifica o controle**: só vale para os objetos e métodos declarados. O `AUTH-027` segue dependendo de atestação.
 
+### Login com segundo fator e anti-robô
+
+Quando o login tem duas etapas (senha e depois um código de 6 dígitos do aplicativo autenticador), o perfil declara a segunda etapa e o nome da variável com o segredo de cada conta de teste:
+
+```json
+"login": {
+  "path": "/api/auth/login", "userField": "email", "passwordField": "senha",
+  "extra": { "turnstile": "XXXX.DUMMY.TOKEN.XXXX" },
+  "mfa": { "path": "/api/auth/mfa", "codeField": "codigo", "challenge": { "from": "desafio", "field": "desafio" } }
+},
+"accounts": {
+  "a": { "userEnv": "LASTRO_A_USER", "passwordEnv": "LASTRO_A_PASS", "totpEnv": "LASTRO_A_TOTP" },
+  "b": { "userEnv": "LASTRO_B_USER", "passwordEnv": "LASTRO_B_PASS", "totpEnv": "LASTRO_B_TOTP" }
+}
+```
+
+- `login.extra` leva campos fixos de 1 a 5 itens, como o token de **teste** do anti-robô. O token que o fornecedor publica para teste só vale se o staging usar a chave de teste dele; nunca ponha segredo de verdade aqui.
+- `login.mfa.challenge` liga o campo devolvido pela primeira etapa (`from`) ao campo da segunda (`field`), para as aplicações que não guardam o desafio em cookie.
+- O segredo TOTP fica **só em variável de ambiente** (o perfil guarda o nome). Cada conta cadastra o seu segredo; os dois precisam ser diferentes. Um segredo que não é Base32 válido interrompe a execução, citando só o nome da variável.
+- Isto **não contorna o MFA**. O kit confere antes que a senha sozinha não abre sessão (achado `mfa-password-only` no AUTH-014 se abrir). Não há código de recuperação, tentativa de adivinhar código nem modo sem MFA.
+- O relógio da máquina precisa estar sincronizado (NTP). Se faltam menos de 3 s para o fim do passo de 30 s, o kit espera a virada. Se o servidor recusa reuso de código, o segundo login da mesma conta espera o próximo passo, então conte até uns 30 s a mais por login repetido.
+- Só em local ou staging com banco próprio, como o resto da sonda. Contas de teste, nunca contas reais.
+
 A atribuição em massa grava na conta de teste a: depois de um achado, a conta pode ter ficado com `role: "admin"`. Recrie a conta antes de outros testes. Exemplo de configuração:
 
 ```json

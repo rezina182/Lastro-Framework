@@ -20,7 +20,7 @@ const pct = (n, d) => (d === 0 ? 0 : Math.round((n / d) * 1000) / 10);
 // A evolução do kit que provaria cada grupo de controles manuais.
 const EVOLUTION = {
   sonda: { title: 'Sondas HTTP novas', what: 'Sondas que testam pela aplicação rodando o que hoje uma pessoa confere (limites de requisição, respostas de erro, cabeçalhos de rotas específicas).' },
-  'sonda-auth': { title: 'Sondas com duas contas de teste', what: 'Sondas autenticadas que entram com duas contas e testam permissão por função, isolamento entre inquilinos e outras regras de negócio. Hoje elas cobrem leitura e escrita por objeto, CSRF, logout, cookie de sessão e atribuição em massa.' },
+  'sonda-auth': { title: 'Sondas com duas contas de teste', what: 'Sondas autenticadas que entram com duas contas e testam permissão por função, isolamento entre inquilinos e outras regras de negócio. Hoje elas cobrem leitura e escrita por objeto, CSRF, logout, cookie de sessão e atribuição em massa, e entram também em login com segundo fator por TOTP e token anti-robô de teste.' },
   codigo: { title: 'Leituras novas do código', what: 'Verificações que leem o repositório e acham o padrão no código (configuração, uso de biblioteca, ausência de proteção), sempre com confirmação de uma pessoa quando é indício.' },
   plataforma: { title: 'Leitura da configuração da plataforma', what: 'Leitura das configurações do GitHub ou da nuvem pela API (proteção de branch, revisão obrigatória, segredos), com um token de leitura.' },
 };

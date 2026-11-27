@@ -19,7 +19,9 @@ const ID = ['-c', 'user.name=base', '-c', 'user.email=base@exemplo.invalid'];
 
 /** Repositório git temporário com um commit inicial (árvore limpa). */
 function repo(extra = {}) {
-  const root = makeProject({ '.lastro/profile.json': profileJson({ webApp: false }), '.github/workflows/ci.yml': WORKFLOW, 'package.json': '{"name":"x","version":"1.0.0","scripts":{"test":"node -e \\"process.exit(0)\\""}}\n', ...extra });
+  // O .gitignore (com .env) e o renovate.json já existem: estes testes cobrem os conversores de workflow e do SECURITY.md.
+  // Os conversores do .gitignore e do Dependabot têm os seus testes em fix-templates.test.js.
+  const root = makeProject({ '.lastro/profile.json': profileJson({ webApp: false }), '.github/workflows/ci.yml': WORKFLOW, 'package.json': '{"name":"x","version":"1.0.0","scripts":{"test":"node -e \\"process.exit(0)\\""}}\n', '.gitignore': '.env\nnode_modules/\n', 'renovate.json': '{}\n', ...extra });
   sh(root, ['init', '-q', '-b', 'main']);
   sh(root, ['add', '-A']);
   sh(root, [...ID, 'commit', '-q', '-m', 'base']);

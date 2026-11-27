@@ -4,6 +4,14 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (lote de ajustes do App D: MFA, Angular, correções e catálogo)
+- **Login com segundo fator na sonda autenticada**: `login.extra` (campos fixos, como o token de teste do anti-robô), `login.mfa` (etapa do código, com o desafio devolvido pela primeira etapa) e `accounts.*.totpEnv` (nome da variável de ambiente com o segredo TOTP da conta de teste; o valor nunca vai ao perfil nem ao relatório). TOTP próprio, sem dependência (RFC 6238). Não contorna o MFA: o kit confere que a senha sozinha não abre sessão (AUTH-014) e espera o próximo passo de 30 s se o código já foi usado.
+- **Descoberta**: json-server (`db.json`) vira superfície sem autenticação vista em AUTH-044 (só nomes de coleção e campo, nunca valores), roteador do Angular, `HttpClient` como chamada externa e SDKs do Firebase como serviço externo.
+- **`lastro fix`** passa a corrigir também CORE-001 (bloco no `.gitignore` da raiz) e CORE-005 (Dependabot agrupando minor e patch, com major separado), orienta quando só `.lastro/` está sem rastreio e roda o teste em subpasta com um único `package.json`.
+- **CORE-063** (automático, `repo.deps.vendored`): `node_modules`, `.venv`, `venv` ou `site-packages` versionados em qualquer nível. Usa `git ls-files`; sem Git ou com erro, fica sem prova. Relata contagem e pastas, nunca arquivo por arquivo.
+- **CORE-062 calibrado**: a chave de API do Google dentro de uma configuração web do Firebase (3 ou mais campos típicos a até 8 linhas) vira aviso, não achado, com o lembrete de conferir as APIs permitidas, as regras de segurança e o App Check.
+- Cinco lições novas (L-B15, L-D01 a L-D04, a fonte `app-d` entra no esquema). Catálogo com 163 controles, 54 lições e 42 verificações automáticas.
+
 ### Adicionado (sonda de escrita entre contas)
 - A sonda de acesso por objeto (AUTH-027) passa a tentar também `PUT`, `PATCH` e `DELETE` no objeto da outra conta, quando o item de `authProbes.objects` declara `writes`. Achado crítico se a escrita for aceita, nos dois sentidos, com a releitura pela dona para dizer se o valor foi gravado. Foi a lacuna que o App C mostrou: as rotas por id só têm `PUT` e `DELETE`, e a sonda só lia.
 - Travas, porque a sonda muda dados no ambiente de teste: a dona precisa conseguir a mesma edição no próprio objeto antes da tentativa entre contas (senão fica inconclusiva, nunca aprovada); `DELETE` só roda com `"allowDelete": true` no perfil e é validado pelo esquema; `DELETE` não leva corpo; passar não verifica o controle. Nenhum resultado carrega cookie, senha, usuário nem o corpo enviado.

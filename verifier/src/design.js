@@ -58,10 +58,10 @@ function resolveRel(fileSet, from, spec) {
 function findPages(ctx, ui, fileSet, isNext) {
   const pages = [];
   const seen = new Set();
-  const add = (p, file, kind) => {
+  const add = (p, file, kind, extra = {}) => {
     if (!p || seen.has(p) || pages.length >= MAX_PAGES * 2) return;
     seen.add(p);
-    pages.push({ path: p, file, kind });
+    pages.push({ path: p, file, kind, ...extra });
   };
   // Primeiro as rotas declaradas (React Router e Vue Router), depois o Next.js e por fim o HTML: numa SPA, o
   // index.html da raiz é só a casca, e a rota "/" de verdade é a do roteador.
@@ -77,10 +77,44 @@ function findPages(ctx, ui, fileSet, isNext) {
   return pages;
 }
 
-/** React Router e Vue Router: <Route path="/x" element={<X />}> e { path: '/x', component: X }, nos arquivos de rotas. */
+/** Imports com chaves (import { A, B as C } from './x'), que o Angular usa: nome local -> arquivo resolvido. */
+function namedImports(fileSet, from, text) {
+  const map = new Map();
+  for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    const target = resolveRel(fileSet, from, m[2]);
+    if (!target) continue;
+    for (const part of m[1].split(',')) { const name = part.split(/\s+as\s+/).pop().trim(); if (/^[A-Za-z_$][\w$]*$/.test(name)) map.set(name, target); }
+  }
+  return map;
+}
+
+/**
+ * Angular Router: const routes: Routes = [{ path: 'produtos', component: ProdutosComponent, canActivate: [Guarda] }, ...].
+ * O caminho vem SEM a barra inicial; "component" aponta para o arquivo importado; "loadChildren" para o módulo carregado
+ * sob demanda; guarda (canActivate, canLoad, canMatch) marca a página como protegida no navegador. Rotas filhas
+ * (children) não são aninhadas: entram pelo próprio caminho, sem o prefixo do pai. "**" e redirecionamentos não são páginas.
+ */
+function angularRoutes(fileSet, file, text, add) {
+  const imports = namedImports(fileSet, file, text);
+  const marks = [...text.matchAll(/\bpath\s*:\s*(['"`])([^'"`]*)\1/g)];
+  marks.forEach((m, i) => {
+    const seg = text.slice(m.index + m[0].length, marks[i + 1] ? marks[i + 1].index : m.index + m[0].length + 600);
+    const body = seg.split('}')[0];
+    if (/\bredirectTo\s*:/.test(body) || m[2] === '**') return;
+    const p = cleanLink(`/${m[2].replace(/^\/+/, '')}`) || '/';
+    const comp = /\bcomponent\s*:\s*([A-Za-z_$][\w$]*)/.exec(body);
+    const lazy = /\bloadChildren\s*:\s*\(\)\s*=>\s*import\s*\(\s*['"]([^'"]+)['"]/.exec(body);
+    const guarded = /\b(?:canActivate|canActivateChild|canLoad|canMatch)\s*:\s*\[[^\]]*[A-Za-z]/.test(body);
+    const target = (comp && imports.get(comp[1])) || (lazy && resolveRel(fileSet, file, lazy[1])) || file;
+    add(p, target, 'Angular Router', { guard: guarded });
+  });
+}
+
+/** React Router, Vue Router e Angular Router: as rotas declaradas nos arquivos de rotas. */
 function routerPages(ctx, ui, fileSet, add) {
   for (const f of ui.filter((x) => /rout/i.test(path.posix.basename(x)) || /(^|\/)(App|main)\.(?:tsx|jsx|js|ts)$/.test(x))) {
     const text = ctx.read(f) || '';
+    if (/\bRoutes\b|RouterModule\s*\.\s*for(?:Root|Child)/.test(text) && /\.ts$/.test(f) && /\bpath\s*:\s*['"`]/.test(text)) { angularRoutes(fileSet, f, text, add); continue; }
     if (!/<Route\b|\bpath\s*:\s*['"`]\//.test(text)) continue;
     const imports = new Map();
     for (const im of [...text.matchAll(IMPORT_RE), ...text.matchAll(LAZY_RE)]) {
@@ -105,6 +139,14 @@ const LINK_RES = [
   /\blocation\s*\.\s*(?:assign|replace)\s*\(\s*['"`]([^'"`]+)['"`]/g,
   /\bto\s*=\s*\{?\s*['"`](\/[^'"`]*)['"`]/g,
 ];
+// Angular: o destino costuma vir SEM a barra inicial (routerLink="produtos") e dentro de uma lista ([routerLink]="['/x']").
+const ANGULAR_LINKS = [
+  /\brouterLink\s*=\s*['"]([^'"]+)['"]/g,
+  /\[routerLink\]\s*=\s*"\s*\[\s*'([^']+)'/g,
+  /\bnavigateByUrl\s*\(\s*['"`]([^'"`]+)['"`]/g,
+  /\bnavigate\s*\(\s*\[\s*['"`]([^'"`]+)['"`]/g,
+];
+
 const CALL_RES = [
   /\bfetch\s*\(\s*['"`]([^'"`]+)['"`]/g,
   /\b(?:axios|api|http|client)\s*\.\s*(?:get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]/g,
@@ -127,6 +169,16 @@ function linksOf(text, file, isHtml) {
       if (!l) continue;
       if (/^\/api(\/|$)/.test(l)) calls.add(l);
       else links.add(isHtml ? l.replace(/(^|\/)index\.html?$/i, '$1').replace(/\/$/, '') || '/' : l);
+    }
+  }
+  for (const re of ANGULAR_LINKS) {
+    for (const m of text.matchAll(re)) {
+      let raw = m[1].trim();
+      if (!raw || /^[a-z]+:/i.test(raw) || raw.startsWith('#') || raw.startsWith('..')) continue;
+      raw = raw.replace(/^\.\//, '');
+      const l = cleanLink(raw.startsWith('/') ? raw : `/${raw}`);
+      if (!l) continue;
+      if (/^\/api(\/|$)/.test(l)) calls.add(l); else links.add(l);
     }
   }
   for (const re of CALL_RES) {
@@ -168,6 +220,16 @@ function serverAliases(ctx) {
     }
   }
   return { byFile, redirects };
+}
+
+/** Componente Angular: o código mais o modelo (.html) apontado por templateUrl, ou o de mesmo nome ao lado. */
+function angularPageText(ctx, fileSet, file) {
+  const ts = ctx.read(file) || '';
+  const m = /\btemplateUrl\s*:\s*['"]([^'"]+)['"]/.exec(ts);
+  const guess = file.replace(/\.ts$/, '.html');
+  const rel = m ? resolveRel(fileSet, file, m[1].startsWith('.') ? m[1] : `./${m[1]}`) : null;
+  const tpl = rel || (fileSet.has(guess) ? guess : null);
+  return tpl ? `${ts}\n${ctx.read(tpl) || ''}` : ts;
 }
 
 const WEB_ROOT = /^(public|static|www|client|frontend|web)\//i;
@@ -222,6 +284,8 @@ const SESSION_CHECK = /\b(getServerSession|useSession|getSession|currentUser|get
 /** Quem vê a página: administração, visitante, pessoa logada, ou "não visto" (o kit não sabe). */
 function whoOf(page, text, covers) {
   if (ADMIN_PATH.test(page.path)) return 'admin';
+  // Rota com guarda do Angular (canActivate, canLoad...): protegida só no navegador, mas é a checagem que a página tem.
+  if (page.guard) return 'logado';
   const code = text.split(/\r?\n/).filter((l) => !/^\s*(import|\/\/|\*)/.test(l)).join('\n');
   // A raiz de uma aplicação de página única costuma ser o próprio sistema: se ela confere a sessão, é logada.
   if (page.path === '/' && SESSION_CHECK.test(code)) return 'logado';
@@ -241,7 +305,9 @@ function discoverJourney(ctx) {
   const covers = middlewareCovers(ctx);
   const pages = all.slice(0, MAX_PAGES).map((p) => {
     // Página HTML: a navegação e a checagem de sessão costumam estar nos scripts locais que ela carrega.
-    const text = p.kind === 'HTML' ? [ctx.read(p.file) || '', ...localScripts(ctx, fileSet, p.file).map((f) => ctx.read(f) || '')].join('\n') : ctx.read(p.file) || '';
+    const text = p.kind === 'HTML' ? [ctx.read(p.file) || '', ...localScripts(ctx, fileSet, p.file).map((f) => ctx.read(f) || '')].join('\n')
+      : p.kind === 'Angular Router' ? angularPageText(ctx, fileSet, p.file)
+        : ctx.read(p.file) || '';
     const { links, calls } = linksOf(text, p.file, p.kind === 'HTML');
     return { ...p, who: whoOf(p, text, covers), rawLinks: links, calls };
   });

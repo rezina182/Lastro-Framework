@@ -219,6 +219,13 @@
       "controls": ["RT-002"]
     },
     {
+      "id": "L-B15",
+      "source": "app-b",
+      "title": "Login em duas etapas e com token anti-robô deixa a sonda autenticada sem entrar",
+      "summary": "No App B, o login tem duas etapas (senha, depois código de 6 dígitos do aplicativo autenticador) e um token anti-robô no primeiro passo. A sonda autenticada do kit só sabia enviar usuário e senha, então não conseguia abrir sessão e as verificações por conta ficavam sem prova. Lição: a sonda precisa percorrer o segundo fator com um código gerado a partir de um segredo de conta de teste (guardado só em variável de ambiente) e conferir que a senha sozinha não abre sessão. Não existe modo de desligar o MFA para testar.",
+      "controls": ["AUTH-014"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",
@@ -259,6 +266,34 @@
       "title": "Cookie de sessão que carrega a sessão inteira sobrevive ao logout",
       "summary": "No teste dinâmico do App C, a sonda autenticada saiu pelo logout e reutilizou o cookie antigo: a aplicação respondeu 200. A sessão vive só dentro do cookie (cifrado e assinado, sem registro no servidor), então o logout apenas pede ao navegador que o apague, e uma cópia do cookie continua válida até expirar. Lição: sessão com cookie autocontido precisa de um mecanismo de revogação (identificador de sessão no servidor, data de corte por usuário ou rotação de chave) e de prazo curto. O kit acha isso na sonda de logout (AUTH-023).",
       "controls": ["AUTH-023"]
+    },
+    {
+      "id": "L-D01",
+      "source": "app-d",
+      "title": "Chave web do Firebase apontada como segredo vazado",
+      "summary": "No App D (Angular), a varredura de segredos marcou como gravidade alta a chave de API do Google que fica na configuração web do Firebase. Essa chave é pública por desenho (a documentação do Firebase diz que pode ficar no código do cliente), então o achado gerava ruído e treinava a equipe a ignorar o alerta. Lição: dispensar a chave só quando ela está dentro de uma configuração do Firebase (vários campos típicos por perto) e registrar um aviso para confirmar que a chave só permite as APIs do Firebase e que as regras de segurança e o App Check estão ligados.",
+      "controls": ["CORE-062"]
+    },
+    {
+      "id": "L-D02",
+      "source": "app-d",
+      "title": "API de desenvolvimento sem autenticação e rotas do Angular fora da descoberta",
+      "summary": "No App D, o backend era um json-server servindo um db.json: toda coleção ficava aberta para leitura e escrita, sem sessão. A descoberta do kit não via essa superfície (não há chamada app.post no código) e também não lia o roteador do Angular, então o modelo de ameaças saía sem páginas nem rotas. Lição: a descoberta precisa reconhecer ferramentas de API gerada, o roteador do framework do cliente e o HttpClient. O kit passou a ler as coleções do db.json (só nomes, nunca valores) e a apontá-las em AUTH-044, com a orientação de registrar risco aceito se for só ambiente de desenvolvimento.",
+      "controls": ["AUTH-044"]
+    },
+    {
+      "id": "L-D03",
+      "source": "app-d",
+      "title": "node_modules versionado por um .gitignore que só vale na raiz",
+      "summary": "No App D, a pasta node_modules do backend tinha 2.409 arquivos versionados, porque o .gitignore citava /node_modules (âncora na raiz) e a pasta ficava numa subpasta. Dependência instalada no repositório escapa do lockfile, da auditoria e do Dependabot. Lição: ignorar a pasta em qualquer nível e verificar o que o Git realmente rastreia, em vez de olhar só o arquivo .gitignore.",
+      "controls": ["CORE-063"]
+    },
+    {
+      "id": "L-D04",
+      "source": "app-d",
+      "title": "Correção automática cobria 1 de 9 falhas",
+      "summary": "No ciclo completo do App D, o comando de correção automática resolvia apenas uma das nove falhas encontradas (o SECURITY.md). Faltavam o bloco do .gitignore para arquivos de ambiente e a configuração do Dependabot, que são previsíveis e seguros de gerar. Lição: automatizar o que não depende de decisão humana (CORE-001, CORE-005), deixar claro o que vai para uma pessoa (arquivo já rastreado, segredo a rotacionar) e nunca preencher contato ou política no lugar do responsável.",
+      "controls": ["CORE-001", "CORE-005"]
     },
     {
       "id": "L-R01",

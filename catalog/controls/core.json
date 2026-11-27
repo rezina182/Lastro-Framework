@@ -18,7 +18,7 @@
         { "std": "ASVS", "id": "V13.3.1", "covers": "partial", "note": "só arquivos de ambiente e chaves no repositório; ver CORE-022" },
         { "std": "SSDF", "id": "PW.9.1", "note": "o exemplo sobre segredos embutidos aparece no rascunho da v1.2" }
       ],
-      "origin": ["L-A05", "L-R04", "L-C04"]
+      "origin": ["L-A05", "L-R04", "L-C04", "L-D04"]
     },
     {
       "id": "CORE-002",
@@ -88,7 +88,7 @@
       "rationale": "Sem atualização contínua a dependência envelhece e acumula vulnerabilidades. Muitos majors juntos viram um PR impossível de revisar com segurança.",
       "remediation": "Configure .github/dependabot.yml (ou Renovate) com grupo para minor e patch e PRs individuais para major, e revise cada PR com o CI verde.",
       "refs": [{ "std": "SSDF", "id": "RV.1.1" }],
-      "origin": ["L-A06"]
+      "origin": ["L-A06", "L-D04"]
     },
     {
       "id": "CORE-006",
@@ -1166,7 +1166,25 @@
         { "std": "ASVS", "id": "V13.3.1", "covers": "partial", "note": "só código-fonte, com formatos conhecidos e atribuições literais; o escopo completo está em CORE-022 e CORE-003" },
         { "std": "SSDF", "id": "PW.5.1" }
       ],
-      "origin": ["L-R12"]
+      "origin": ["L-R12", "L-D01"]
+    },
+    {
+      "id": "CORE-063",
+      "title": "Dependências instaladas fora do repositório",
+      "summary": "Nenhuma pasta de dependência instalada (node_modules, .venv, venv, site-packages) está versionada no Git, em qualquer nível do projeto.",
+      "pack": "core",
+      "tier": 1,
+      "severity": "medium",
+      "phase": ["build"],
+      "check": { "type": "automated", "id": "repo.deps.vendored" },
+      "enforcement": "soft",
+      "rationale": "Dependência instalada no repositório escapa do lockfile, da auditoria e do Dependabot: o código que roda deixa de ser o que foi revisado, e um pacote alterado entra sem aparecer na revisão. Um .gitignore que cita a pasta só na raiz (/node_modules) não protege as subpastas, como a de um backend.",
+      "remediation": "Tire as pastas do índice (git rm -r --cached <pasta>) e ignore-as em qualquer nível (node_modules/, sem a barra inicial). Instale pelo lockfile com npm ci. Se algum pacote estava com segredo ou foi alterado à mão, trate como incidente.",
+      "refs": [
+        { "std": "ASVS", "id": "V15.2.4", "covers": "partial", "note": "garante que o código de terceiros vem do gerenciador e do lockfile, não de cópia no repositório; o risco de confusão de dependência está em CORE-002" },
+        { "std": "SSDF", "id": "PW.4.4" }
+      ],
+      "origin": ["L-D03"]
     }
   ]
 }

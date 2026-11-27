@@ -10,9 +10,17 @@
 // Contas: alice/pa e bob/pb. Pedido 1 é de alice e pedido 2 é de bob.
 
 const { serve } = require('./helpers');
+const { stepOf, codeForStep } = require('../src/totp');
+const { clock } = require('../src/authclient');
 
 const OWNER = { 1: 'alice', 2: 'bob' };
-const ACCOUNTS = { a: { user: 'alice', password: 'pa' }, b: { user: 'bob', password: 'pb' } };
+// Segredos TOTP de TESTE (Base32). Cada conta tem o seu; só a conta de teste e o servidor de teste os conhecem.
+const SECRETS = { alice: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', bob: 'JBSWY3DPEHPK3PXP' };
+const ACCOUNTS = { a: { user: 'alice', password: 'pa', totp: SECRETS.alice }, b: { user: 'bob', password: 'pb', totp: SECRETS.bob } };
+// opt.mfa: o login tem dois passos (como em muitas aplicações): POST /login devolve um desafio e NENHUM cookie, e
+// POST /mfa com { desafio, codigo } abre a sessão. Como o RFC 6238 manda, um código já usado é recusado (opt.stats.reuse).
+//   mfaBug: o primeiro passo já abre a sessão (o MFA não é exigido); extra: o login exige o campo fixo "turnstile".
+const TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 
 function app(opt = {}) {
   const sessions = new Map();
@@ -20,6 +28,10 @@ function app(opt = {}) {
   const profiles = new Map();
   const orders = new Map();
   const deleted = new Set();
+  const pending = new Map();
+  const lastStep = new Map();
+  const stats = opt.stats || {};
+  Object.assign(stats, { mfaOk: 0, reuse: 0, badCode: 0 });
   let counter = 0;
   // opt.token: como muitas aplicações reais, exige o cabeçalho X-CSRF-Token (devolvido no login) em toda escrita.
   const tokenOk = (req, sid) => !opt.token || (sid && req.headers['x-csrf-token'] === tokens.get(sid));
@@ -37,12 +49,37 @@ function app(opt = {}) {
         const j = JSON.parse(raw || '{}');
         const ok = (j.username === 'alice' && j.password === 'pa') || (j.username === 'bob' && j.password === 'pb');
         if (!ok) return send(401, { error: 'credenciais' });
+        if (opt.extra && j.turnstile !== TEST_TOKEN) return send(400, { error: 'anti-robo' });
         counter += 1;
+        if (opt.mfa && !opt.mfaBug) {
+          const d = `d${counter}x${String(counter * 104729).padStart(12, '0')}`;
+          pending.set(d, j.username);
+          return send(200, { mfa: 'codigo', desafio: d });
+        }
         // fixation: reaproveita o id que o cliente já mandava, em vez de emitir um novo.
         const t = opt.fixation && sid ? sid : `t${counter}x${String(counter * 7919).padStart(10, '0')}a`;
         sessions.set(t, j.username);
         tokens.set(t, `csrf${counter}`);
         if (!(opt.fixation && sid)) res.setHeader('Set-Cookie', `sid=${t}; Path=/; HttpOnly${opt.sameSite ? `; SameSite=${opt.sameSite}` : ''}`);
+        return send(200, opt.token ? { ok: true, csrfToken: `csrf${counter}` } : { ok: true });
+      }
+      if (url === '/mfa' && req.method === 'POST') {
+        const j = JSON.parse(raw || '{}');
+        const who = pending.get(j.desafio);
+        if (!who) return send(401, { error: 'desafio' });
+        // Janela de um passo para cada lado (relógios próximos) e recusa de reuso do mesmo passo, como o RFC 6238 manda.
+        const now = stepOf(clock.now());
+        const step = [now - 1, now, now + 1].find((s) => codeForStep(SECRETS[who], s) === String(j.codigo));
+        if (step === undefined) { stats.badCode += 1; return send(401, { error: 'codigo' }); }
+        if (step <= (lastStep.get(who) || 0)) { stats.reuse += 1; return send(401, { error: 'codigo ja usado' }); }
+        lastStep.set(who, step);
+        pending.delete(j.desafio);
+        stats.mfaOk += 1;
+        counter += 1;
+        const t = `t${counter}x${String(counter * 7919).padStart(10, '0')}a`;
+        sessions.set(t, who);
+        tokens.set(t, `csrf${counter}`);
+        res.setHeader('Set-Cookie', `sid=${t}; Path=/; HttpOnly`);
         return send(200, opt.token ? { ok: true, csrfToken: `csrf${counter}` } : { ok: true });
       }
       if (url === '/api/me') {
@@ -101,4 +138,4 @@ function app(opt = {}) {
   });
 }
 
-module.exports = { app, ACCOUNTS };
+module.exports = { app, ACCOUNTS, SECRETS, TEST_TOKEN };

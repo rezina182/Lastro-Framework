@@ -526,3 +526,81 @@ test('arquivo de teste: chave real num teste continua sendo achado de gravidade 
     assert.ok(!r.findings[0].message.includes('arquivo de teste'));
   });
 });
+
+// --- chave web do Firebase (CORE-062) -----------------------------------------------------------
+
+const GKEY = P('AIza', 'Sy'.repeat(17), 'a');
+
+test('hardcoded-secrets: chave do Google dentro de configuração web do Firebase vira aviso, não achado', () =>
+  withProject({
+    'src/environments/environment.ts': [
+      'export const firebase = {',
+      `  apiKey: "${GKEY}",`,
+      '  authDomain: "app.firebaseapp.com",',
+      '  projectId: "app",',
+      '  appId: "1:1:web:1",',
+      '};',
+    ].join('\n'),
+  }, 'repo.code.hardcoded-secrets', (r) => {
+    assert.equal(r.state, 'verified');
+    assert.ok(r.notes.some((n) => /Firebase/.test(n) && /App Check/.test(n)), JSON.stringify(r.notes));
+    assert.ok(!JSON.stringify(r).includes(GKEY), 'a chave não pode aparecer no relatório');
+  }));
+
+test('hardcoded-secrets: chave do Google fora de configuração do Firebase continua sendo achado alto', async () => {
+  await withProject({ 'a.js': `const k = "${GKEY}";\n` }, 'repo.code.hardcoded-secrets', (r) => {
+    assert.equal(r.state, 'failed');
+    assert.equal(r.findings[0].severity, 'high');
+  });
+  // dois campos do Firebase não bastam: o limite é de três
+  await withProject({ 'a.js': `const c = {\n  apiKey: "${GKEY}",\n  projectId: "x",\n  appId: "y",\n};\n` }, 'repo.code.hardcoded-secrets', (r) => assert.equal(r.state, 'failed'));
+  // campos do Firebase longe da chave (mais de 8 linhas) não dispensam
+  const longe = [`const k = "${GKEY}";`, ...Array(12).fill('//'), 'const c = { projectId: "x", appId: "y", authDomain: "z" };'].join('\n');
+  await withProject({ 'a.js': longe }, 'repo.code.hardcoded-secrets', (r) => assert.equal(r.state, 'failed'));
+});
+
+// --- dependências instaladas versionadas (CORE-063) ---------------------------------------------
+
+function gitProject(files, tracked) {
+  const { execFileSync } = require('node:child_process');
+  const root = makeProject(files);
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, stdio: 'ignore' });
+  git('init', '-q');
+  git('add', '-f', ...tracked);
+  return root;
+}
+
+test('vendored: node_modules de subpasta versionado falha, com contagem e sem listar arquivo por arquivo', async () => {
+  const files = { 'Backend/node_modules/a/index.js': 'x', 'Backend/node_modules/b/index.js': 'y', 'src/app.js': 'z' };
+  const root = gitProject(files, Object.keys(files));
+  try {
+    const r = await runOne('repo.deps.vendored', ctxFor(root));
+    assert.equal(r.state, 'failed');
+    assert.equal(r.findings.length, 1);
+    assert.equal(r.findings[0].location, 'Backend/node_modules');
+    assert.match(r.findings[0].message, /2 arquivo/);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('vendored: sem pasta de dependência no índice passa; nome parecido não conta', async () => {
+  const files = { 'src/app.js': 'z', 'meu_node_modules/a.js': 'x', 'docs/venv-guia.md': 'y' };
+  const root = gitProject(files, Object.keys(files));
+  try {
+    const r = await runOne('repo.deps.vendored', ctxFor(root));
+    assert.equal(r.state, 'verified', JSON.stringify(r.findings));
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('vendored: pasta ignorada e não rastreada passa; sem Git fica sem prova', async () => {
+  const root = gitProject({ 'src/app.js': 'z', 'node_modules/a/i.js': 'x' }, ['src/app.js']);
+  try {
+    assert.equal((await runOne('repo.deps.vendored', ctxFor(root))).state, 'verified');
+  } finally {
+    cleanup(root);
+  }
+  await withProject({ 'node_modules/a/i.js': 'x' }, 'repo.deps.vendored', (r) => assert.equal(r.state, 'unverified'));
+});
