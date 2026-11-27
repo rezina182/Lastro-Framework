@@ -64,7 +64,8 @@ test('lacunas: explica o porquê com números, separa os automáticos sem --url 
     const why = PM.explainGaps(g);
     assert.match(why[0], new RegExp(`^${g.manualOpen} de ${g.applicable} controles aplicáveis dependem`));
     assert.ok(why.some((l) => /provavelmente não se aplicam/.test(l)));
-    assert.ok(why.some((l) => /não rodaram .*--url/.test(l)));
+    // o motivo vem da verificação: aqui, as sondas HTTP pedem --url
+    assert.ok(why.some((l) => /ficaram sem prova: .*\([^)]*--url/.test(l)), why.join('\n'));
     const txt = PM.formatGaps(g, { now: NOW, name: 'x' });
     assert.match(txt, /"state": "not_applicable"/);
     assert.match(txt, /Pedem sonda com duas contas de teste/);

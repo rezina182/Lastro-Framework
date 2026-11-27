@@ -88,15 +88,17 @@ test('WEB-016 e WEB-018: documentação e listagem expostas, Content-Type ausent
 });
 
 const LOGIN = { path: '/login' };
-function loginServer({ limitAfter = null, defaultAdmin = false } = {}) {
+function loginServer({ limitAfter = null, defaultAdmin = false, antiBot = null } = {}) {
   let n = 0;
   return (req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
     req.on('end', () => {
       if (req.url !== '/login') { res.statusCode = 404; return res.end('{}'); }
-      n += 1;
       const j = JSON.parse(raw || '{}');
+      // Como o App B: o anti-robô recusa antes de conferir a senha, e a falha não conta no limitador.
+      if (antiBot && j.turnstile !== antiBot) { res.statusCode = 400; return res.end('{"erro":"anti-robô"}'); }
+      n += 1;
       if (limitAfter && n > limitAfter) { res.statusCode = 429; return res.end('{"erro":"muitas tentativas"}'); }
       if (defaultAdmin && j.username === 'admin' && j.password === 'admin') { res.setHeader('Set-Cookie', 'sid=abc123456789; HttpOnly'); return res.end('{"ok":true}'); }
       res.statusCode = 401;
@@ -205,6 +207,27 @@ test('controles automáticos novos: AUTH-040 e AUTH-041 provam por inteiro com -
   assert.match(semLogin.dc.notes[0], /authProbes\.login/);
 });
 
+test('AUTH-040 e AUTH-041: login recusado antes da senha (anti-robô) fica sem prova; com login.extra, o limitador é alcançado', async () => {
+  const { checks } = require('../src/checks/assisted');
+  const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+  const run = async (login) => {
+    const srv = await serve(loginServer({ limitAfter: 5, antiBot: TOKEN }));
+    const root = makeProject({});
+    try {
+      const ctx = ctxFor(root, { url: srv.url, active: true, profile: { schemaVersion: 1, name: 't', flags: { hasAuth: true }, authProbes: { login } } });
+      return { bf: await checks['http.login.bruteforce'](ctx), dc: await checks['http.login.default-creds'](ctx) };
+    } finally { await srv.close(); cleanup(root); }
+  };
+  // ruim: sem o token, todo login volta 400. Nem "falhou" (não houve 25 tentativas de senha) nem "verificado".
+  const sem = await run(LOGIN);
+  assert.equal(sem.bf.state, 'unverified', JSON.stringify(sem.bf));
+  assert.equal(sem.dc.state, 'unverified', JSON.stringify(sem.dc));
+  assert.match(sem.bf.notes.join(' '), /HTTP 400.*login\.extra/);
+  // bom: com o token fixo do perfil, a senha é conferida e o limite aparece
+  const com = await run({ ...LOGIN, extra: { turnstile: TOKEN } });
+  assert.equal(com.bf.state, 'verified', JSON.stringify(com.bf));
+});
+
 test('controles automáticos novos: AUTH-042 lê o hash do código; WEB-022 e WEB-023 precisam de --url', async () => {
   const { checks } = require('../src/checks/assisted');
   withCtx({ 'src/senha.js': "const bcrypt = require('bcrypt');\nexports.h = (s) => bcrypt.hash(s, 13);\n" }, (ctx) => assert.equal(checks['repo.code.password-hash'](ctx).state, 'verified'));
@@ -228,6 +251,18 @@ test('AUTH-043: conta semeada ou redefinida com senha fixa é achada, sem copiar
   withCtx({ 'server.js': "const bcrypt = require('bcrypt');\nconst h = bcrypt.hash('segredo-fixo', 12);\n" }, (ctx) => assert.match(checks['repo.code.default-password'](ctx).findings[0].message, /texto literal/));
   withCtx({ 'server.js': "const bcrypt = require('bcrypt');\nconst c = require('node:crypto');\nconst h = bcrypt.hash(c.randomBytes(12).toString('hex'), 12);\n" }, (ctx) => assert.equal(checks['repo.code.default-password'](ctx).state, 'verified'));
   withCtx({ 'x.js': '1;\n' }, (ctx) => assert.equal(checks['repo.code.default-password'](ctx).state, 'unverified'));
+});
+
+test('AUTH-043: hash de enganação para igualar o tempo de resposta não é conta com senha fixa', () => {
+  const { checks } = require('../src/checks/assisted');
+  const decoy = "let hashFalso;\nasync function f() {\n  if (!hashFalso) hashFalso = await hashSenha('texto-qualquer-1');\n  const dummyHash = bcrypt.hashSync('outro-texto-2', 10);\n}\n";
+  withCtx({ 'a.js': decoy }, (ctx) => {
+    const r = checks['repo.code.default-password'](ctx);
+    assert.equal(r.state, 'verified', JSON.stringify(r.findings));
+  });
+  // o nome do destino só dispensa texto solto: o mesmo texto num nome comum, ou uma constante de senha padrão, continua achado
+  withCtx({ 'a.js': "const adminHash = await hashSenha('texto-qualquer-1');\n" }, (ctx) => assert.equal(checks['repo.code.default-password'](ctx).state, 'failed'));
+  withCtx({ 'a.js': 'const SENHA_PADRAO = "Troca@123";\nconst fakeHash = bcrypt.hashSync(SENHA_PADRAO, 10);\n' }, (ctx) => assert.equal(checks['repo.code.default-password'](ctx).state, 'failed'));
 });
 
 test('WEB-022: testa também as rotas de métrica e diagnóstico que o próprio código declara', async () => {
@@ -277,6 +312,18 @@ test('AUTH-044: rota de escrita sem autenticação vista (administrativa e comum
     assert.match(r.findings[0].message, /montagem de roteador com autenticação/);
   });
   withCtx({ 'src/a.js': 'const x = 1;\n' }, (ctx) => assert.equal(A.unauthWriteRoutes(discover(ctx)).tested, 0));
+});
+
+test('AUTH-044: redefinir a senha, segunda etapa do MFA e convite são públicos por natureza; rota comum ao lado continua achado', () => {
+  withCtx({ 'src/rotas.js': "router.post('/redefinir', a);\nrouter.post('/redefinir/verificar', b);\nrouter.post('/mfa', d);\nrouter.post('/convite/verificar', e);\nrouter.post('/mfa-config', f);\nrouter.post('/convites', g);\nrouter.post('/pedidos', c);\n" }, (ctx) => {
+    const r = A.unauthWriteRoutes(discover(ctx));
+    // /mfa-config não é a etapa do login: continua precisando de autenticação vista
+    const all = r.findings.map((f) => f.message).join(' ');
+    assert.match(all, /POST \/pedidos/);
+    assert.match(all, /POST \/mfa-config/);
+    assert.match(all, /POST \/convites/, 'criar convite é ação de quem já entrou: não é público');
+    assert.doesNotMatch(all, /POST \/(redefinir|mfa |mfa\b(?!-)|convite\/)/);
+  });
 });
 
 test('AUTH-045: corpo cru gravado no ORM acusa; corpo validado por esquema e campos escolhidos não', () => {

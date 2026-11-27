@@ -92,6 +92,7 @@ function passwordHash(ctx) {
 // Senha fixa no código usada para criar ou redefinir conta (AUTH-043): uma constante com nome de senha padrão, ou um
 // texto literal, passada para a função de hash de senha. O valor NUNCA é copiado para o achado.
 const PW_CONST = /\b(?:const|let|var)\s+([A-Z_]*(?:SENHA|PASSWORD|PASSWD|PASS|PWD)[A-Z_]*(?:PADRAO|DEFAULT|INICIAL|INITIAL|TEMP|PROVISORIA)[A-Z_]*|DEFAULT_?(?:PASSWORD|PASS|PWD|SENHA)|SENHA_?(?:PADRAO|INICIAL))\s*=\s*(['"`])[^'"`]{1,200}\2/g;
+const DECOY_TARGET = /\b\w*(?:fals[oa]|fake|dummy|decoy)\w*\s*(?:\|\||\?\?)?=\s*(?:await\s+)?[\w.]*$/i;
 const HASH_CALL = /\b(?:bcrypt\w*\.(?:hash|hashSync)|argon2\.hash|hashPassword|hashSenha|gerarHash|scrypt(?:Sync)?)\s*\(\s*([^,)]+)/g;
 
 function defaultPasswords(ctx) {
@@ -106,10 +107,14 @@ function defaultPasswords(ctx) {
     const uses = [];
     lines.forEach((line, i) => {
       for (const m of line.matchAll(HASH_CALL)) {
+        // Hash de enganação para igualar o tempo de resposta quando o e-mail não existe: não cria conta. Só vale se o
+        // nome que recebe o hash diz isso (hashFalso, fakeHash, dummyHash); o texto da senha não conta como prova.
+        const decoy = DECOY_TARGET.test(line.slice(0, m.index));
         const arg = m[1].trim();
         // senha || SENHA_PADRAO também conta: sem senha informada, a conta nasce com a fixa.
         const hit = [...consts].find((c) => new RegExp(`\\b${c}\\b`).test(arg)) || (/^(['"`])[^'"`]{4,}\1$/.test(arg) ? 'texto literal' : null);
-        if (hit) uses.push({ line: i + 1, what: hit });
+        // O nome do destino só dispensa um texto solto; uma constante de senha padrão continua sendo achado.
+        if (hit && !(decoy && hit === 'texto literal')) uses.push({ line: i + 1, what: hit });
       }
     });
     if (uses.length) {
@@ -188,9 +193,14 @@ async function contentTypes(ctx) {
 const DEFAULT_CREDS = [['admin', 'admin'], ['admin', 'password'], ['admin', '123456'], ['root', 'root'], ['test', 'test'], ['admin@admin.com', 'admin'], ['admin@example.com', 'admin123'], ['user', 'user']];
 const LIMITED = (res) => res.status === 429 || res.status === 423 || /too many|muitas tentativas|tente (novamente )?mais tarde|bloquead|limite de tentativas|rate limit/i.test(res.body || '');
 
+// Recusa da requisição antes de conferir a senha (campo faltando, anti-robô, formato): a tentativa não testou nada.
+const NOT_CHECKED = (res) => res.status === 400 || res.status === 415 || res.status === 422;
+const notChecked = (login, res) => `${NOTE} inconclusiva: ${login.path} recusou a requisição antes de conferir a senha (HTTP ${res.status}). Confira o formato do login e os campos fixos (authProbes.login.extra, por exemplo o token de teste do anti-robô).`;
+
 async function tryLogin(ctx, login, user, password) {
   const format = login.format || 'json';
-  const body = encodeBody(format, { [login.userField || 'username']: user, [login.passwordField || 'password']: password });
+  // Os campos fixos (login.extra) vão primeiro: usuário e senha nunca são sobrescritos por eles.
+  const body = encodeBody(format, { ...(login.extra || {}), [login.userField || 'username']: user, [login.passwordField || 'password']: password });
   const origin = new URL(ctx.url).origin;
   return ctx.fetch(login.path, { method: 'POST', headers: { 'content-type': contentType(format), origin, 'sec-fetch-site': 'same-origin' }, body, cacheKey: `assist-login:${crypto.randomBytes(6).toString('hex')}` });
 }
@@ -201,6 +211,7 @@ async function defaultCreds(ctx, login) {
   for (const [u, p] of DEFAULT_CREDS) {
     const res = await tryLogin(ctx, login, u, p);
     if (!res.ok) continue;
+    if (NOT_CHECKED(res)) { r.notes.push(notChecked(login, res)); return r; }
     r.tested += 1;
     if (LIMITED(res)) { r.notes.push(`${NOTE} o login começou a limitar durante o teste de contas padrão; ${r.tested} tentativa(s) recusadas.`); break; }
     if (res.status >= 200 && res.status < 300 && (res.setCookie || []).length) {
@@ -220,6 +231,7 @@ async function bruteForce(ctx, login, { prior = 0, priorLimited = false } = {}) 
   for (let i = 1; i <= BRUTE_ATTEMPTS; i += 1) {
     const res = await tryLogin(ctx, login, user, `errada-${i}-${crypto.randomBytes(3).toString('hex')}`);
     if (!res.ok) { r.notes.push(`${NOTE} força bruta inconclusiva: ${login.path} parou de responder (${res.error}).`); return r; }
+    if (NOT_CHECKED(res) && !LIMITED(res)) { r.notes.push(notChecked(login, res)); return r; }
     r.tested = i;
     if (LIMITED(res)) {
       // As tentativas do teste de contas padrão contam no mesmo limitador. Se ele já limitava na primeira daqui, o

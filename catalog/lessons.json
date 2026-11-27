@@ -226,6 +226,13 @@
       "controls": ["AUTH-014"]
     },
     {
+      "id": "L-B16",
+      "source": "app-b",
+      "title": "Sonda de login errado sem o token anti-robô acusou falta de limite que existia",
+      "summary": "No teste completo do App B, a sonda de força bruta mandou 25 logins errados sem o token de teste do anti-robô. O servidor recusou todos com 400 antes de conferir a senha, então o limitador (que bloqueia após 5 falhas) nunca foi acionado e o kit acusou falta de limite. A mesma recusa fez o teste de credenciais padrão parecer aprovado. Lição: a recusa da requisição antes da senha não é tentativa de senha. O kit passou a mandar os campos fixos do perfil também nessas sondas e a tratar 400, 415 e 422 como inconclusivo, nunca como falha nem como aprovação.",
+      "controls": ["AUTH-040", "AUTH-041"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",

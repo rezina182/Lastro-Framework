@@ -12,6 +12,12 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 - **CORE-062 calibrado**: a chave de API do Google dentro de uma configuração web do Firebase (3 ou mais campos típicos a até 8 linhas) vira aviso, não achado, com o lembrete de conferir as APIs permitidas, as regras de segurança e o App Check.
 - Cinco lições novas (L-B15, L-D01 a L-D04, a fonte `app-d` entra no esquema). Catálogo com 163 controles, 54 lições e 42 verificações automáticas.
 
+### Corrigido (teste completo no App B)
+- As sondas de login errado (AUTH-040 e AUTH-041) passam a mandar os campos fixos de `login.extra`, como o token de teste do anti-robô. Recusa antes de conferir a senha (HTTP 400, 415 ou 422) fica **inconclusiva**: antes, virava "sem limite" na força bruta e "aprovado" nas credenciais padrão (L-B16).
+- AUTH-044 trata como públicas por natureza a redefinição de senha (`/redefinir`), a segunda etapa do login com MFA (`/mfa`, `/2fa`, `/otp`, `/totp`) e a verificação ou o aceite de convite (`/convite/verificar`, `/invite/accept`). Criar convite (`/convites`) e rotas como `/mfa-config` continuam precisando de autenticação vista.
+- O relatório diz o motivo real de um automático sem prova (por exemplo, "o limitador cortou o teste"), em vez de sempre pedir `--url`.
+- AUTH-043 não acusa mais o hash de enganação que iguala o tempo de resposta quando o e-mail não existe (`hashFalso = await hashSenha('...')`). Só o nome do destino dispensa, e só para texto solto: uma constante de senha padrão continua sendo achado.
+
 ### Adicionado (sonda de escrita entre contas)
 - A sonda de acesso por objeto (AUTH-027) passa a tentar também `PUT`, `PATCH` e `DELETE` no objeto da outra conta, quando o item de `authProbes.objects` declara `writes`. Achado crítico se a escrita for aceita, nos dois sentidos, com a releitura pela dona para dizer se o valor foi gravado. Foi a lacuna que o App C mostrou: as rotas por id só têm `PUT` e `DELETE`, e a sonda só lia.
 - Travas, porque a sonda muda dados no ambiente de teste: a dona precisa conseguir a mesma edição no próprio objeto antes da tentativa entre contas (senão fica inconclusiva, nunca aprovada); `DELETE` só roda com `"allowDelete": true` no perfil e é validado pelo esquema; `DELETE` não leva corpo; passar não verifica o controle. Nenhum resultado carrega cookie, senha, usuário nem o corpo enviado.

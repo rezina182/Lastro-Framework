@@ -42,7 +42,7 @@ function proofOf(c, now, disc = null) {
   if (c.state === 'unverified') {
     if (c.controlRiskAccepted) return `sem prova, com risco aceito (${c.controlRiskAccepted})`;
     if ((c.notes || []).some((x) => /Atestação expirada/.test(x))) return 'atestação vencida: o teste precisa ser repetido';
-    if (c.checkType === 'automated') return 'verificação automática não rodou (por exemplo, sonda HTTP sem --url)';
+    if (c.checkType === 'automated') return (c.notes || [])[0] ? `verificação automática sem prova: ${String(c.notes[0]).slice(0, 160)}` : 'verificação automática não rodou (por exemplo, sonda HTTP sem --url)';
     if (probePassed(c)) return 'sem prova; a sonda autenticada passou nas rotas do perfil, o que ajuda a atestação mas não verifica';
     if (!disc) return 'sem prova: teste manual e atestação';
     const p = PM.proofFor(c, disc);
@@ -57,7 +57,7 @@ function nextOf(c, disc = null) {
   if (c.state === 'verified') return isAttested(c) ? 'manter: repetir o teste antes do vencimento' : 'manter: o kit confere a cada execução';
   if (c.state === 'failed') return c.remediation || 'corrigir e rodar o kit de novo';
   if (c.state === 'unverified') {
-    if (c.checkType === 'automated') return 'rodar o kit com --url num ambiente local ou de staging';
+    if (c.checkType === 'automated') return /limit/i.test((c.notes || [])[0] || '') ? 'o limitador da aplicação cortou o teste: confira à mão as tentativas que faltaram, ou rode de novo depois do bloqueio' : 'rodar o kit com --url num ambiente local ou de staging';
     const p = disc ? PM.proofFor(c, disc) : null;
     if (p && p.likelyNA) return 'confirmar e registrar "não se aplica" com a justificativa (lastro gaps traz o trecho)';
     if (p && p.via === 'sonda-auth' && p.runsToday) return 'rodar lastro check --url ... --auth com duas contas de teste, e atestar o que a sonda não cobre';

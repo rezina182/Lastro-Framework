@@ -42,7 +42,7 @@ function codeForStep(secretBase32, step, digits = DIGITS) {
   if (!key) throw new Error('segredo TOTP inválido');
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(step));
-  const mac = crypto.createHmac('sha1', key).update(counter).digest();
+  const mac = crypto.createHmac('sha1', key).update(counter).digest(); // lastro-ignore weak-hash: HMAC-SHA1 é o padrão da RFC 6238 que os apps autenticadores usam; HMAC com chave, não hash de senha
   const offset = mac[mac.length - 1] & 0x0f;
   const bin = ((mac[offset] & 0x7f) << 24) | (mac[offset + 1] << 16) | (mac[offset + 2] << 8) | mac[offset + 3];
   return String(bin % 10 ** digits).padStart(digits, '0');

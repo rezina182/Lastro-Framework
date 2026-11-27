@@ -78,6 +78,13 @@ function proofFor(control, disc) {
  * Diagnóstico das lacunas: o que está sem prova e por quê, o que falha e de que tipo, e quanto dá para automatizar.
  * `report` é o resultado de runCheck.
  */
+/** Motivo curto de um automático sem prova, para a frase do relatório. Sem nota, a causa mais comum. */
+function notRunWhy(why) {
+  const w = String(why || '').trim();
+  if (!w) return 'rode com --url num ambiente local ou de staging';
+  return w.length > 140 ? `${w.slice(0, 137)}...` : w;
+}
+
 function analyzeGaps(report) {
   const disc = report.threatModel && report.threatModel.discovery;
   const applicable = report.controls.filter((c) => c.state !== 'not_applicable');
@@ -117,7 +124,8 @@ function explainGaps(g) {
     out.push(`Dos demais: ${v.sonda} uma sonda do kit pode provar, ${v['sonda-auth']} pedem sonda com duas contas de teste, ${v.codigo} se confirmam lendo o código, ${v.plataforma} pela configuração da plataforma e ${v.pessoa} só por processo ou documento.`);
     if (g.withHints.length) out.push(`${g.withHints.length} já têm indício no código (por exemplo, ${g.withHints.slice(0, 3).map((x) => `${x.id}: ${x.hints[0]}`).join('; ')}). Indício não é prova, mas encurta a atestação.`);
   }
-  if (g.automatedNotRun.length) out.push(`${g.automatedNotRun.length} controle(s) automáticos não rodaram (${g.automatedNotRun.slice(0, 6).map((x) => x.id).join(', ')}${g.automatedNotRun.length > 6 ? '...' : ''}): precisam do endereço de um ambiente local ou de staging (--url).`);
+  // O motivo vem da própria verificação: falta de --url é só um deles (limitador que cortou o teste, rota sem resposta...).
+  if (g.automatedNotRun.length) out.push(`${g.automatedNotRun.length} controle(s) automáticos ficaram sem prova: ${g.automatedNotRun.slice(0, 6).map((x) => `${x.id} (${notRunWhy(x.why)})`).join('; ')}${g.automatedNotRun.length > 6 ? '...' : ''}.`);
   const f = g.failing;
   const nf = f.blocking.length + f.testOnly.length + f.review.length;
   // Só as partes que têm controle entram na frase (nada de "0 ... (-)").
@@ -155,7 +163,7 @@ function formatGaps(g, { now = new Date(), name = '' } = {}) {
   group('codigo', 'Se confirmam lendo o código');
   group('plataforma', 'Pela configuração da plataforma');
   group('pessoa', 'Só por processo, documento ou teste de uma pessoa');
-  if (g.automatedNotRun.length) out.push('', `Automáticos que não rodaram: ${g.automatedNotRun.map((x) => x.id).join(', ')}. Rode "lastro check --url http://localhost:PORTA" num ambiente local ou de staging.`);
+  if (g.automatedNotRun.length) out.push('', `Automáticos sem prova: ${g.automatedNotRun.map((x) => `${x.id} (${notRunWhy(x.why)})`).join('; ')}.`);
   out.push('', 'Indício não é prova e "provavelmente não se aplica" não é decisão: nada aqui muda a nota até uma pessoa testar ou registrar a justificativa.');
   return out.join('\n');
 }
