@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const H = require('../src/history');
-const { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGE_NAMES, MARKER } = require('../src/site');
+const { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGE_NAMES, EXPORTS, MARKER } = require('../src/site');
 const { runCheck } = require('../src/engine');
 const { buildPlaybook } = require('../src/playbook');
 const { loadCatalog } = require('../src/catalog');
@@ -64,14 +64,14 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     // Registro antigo em que o CORE-007 estava verificado: a página de histórico precisa mostrar que ele piorou.
     const older = { ...current, generatedAt: '2026-11-10T12:00:00.000Z', provenPct: 1, failedPct: 50, controls: { ...current.controls, 'CORE-007': 'verified' } };
     const pages = buildSite({ report, history: [older], current, playbook: buildPlaybook(report, loadCatalog(), {}), now: NOW });
-    assert.deepEqual(Object.keys(pages).sort(), [...PAGE_NAMES].sort());
-    for (const [name, html] of Object.entries(pages)) {
+    assert.deepEqual(Object.keys(pages).sort(), [...PAGE_NAMES, ...EXPORTS].sort());
+    for (const [name, html] of Object.entries(pages).filter(([n]) => PAGE_NAMES.has(n))) {
       // Tag <script>, atributo de evento (onclick=...) dentro de uma tag, ou javascript: num href/src. O catálogo cita
       // "javascript:alert(1)" como texto de teste, e esse texto sai escapado: não é link.
       assert.doesNotMatch(html, /<script|<[^>]*\son[a-z]+\s*=|<[^>]*\b(?:href|src)\s*=\s*["']?\s*javascript:/i, name);
       assert.match(html, /Content-Security-Policy" content="default-src 'none'/, name);
       // Entre páginas, só as do portal, com ou sem âncora (priorizacao.html#acao, playbook.html#pb-AUTH-001).
-      const bad = badHrefs(html).filter((u) => !(PAGE_NAMES.has(u.split('#')[0]) && /^[a-z]+\.html(#[A-Za-z0-9-]+)?$/.test(u)));
+      const bad = badHrefs(html).filter((u) => !((PAGE_NAMES.has(u.split('#')[0]) && /^[a-z]+\.html(#[A-Za-z0-9-]+)?$/.test(u)) || EXPORTS.has(u)));
       assert.deepEqual(bad, [], `${name}: link fora da lista`);
       assert.ok(!html.includes('<b>x</b>'), `${name}: nome do perfil escapado`);
       for (const other of PAGE_NAMES) if (other !== name) assert.ok(html.includes(`href="${other}"`), `${name}: navega para ${other}`);
@@ -99,9 +99,12 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const pr = pages['priorizacao.html'];
     for (const re of [/Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/, /Para quem desenvolve/, /Para o time de segurança/, /Atestações que vencem/]) assert.match(pr, re);
     assert.match(pr, /<article class="why-card w-bad"><h3>CORE-007 ·/);
-    // Painel: indicadores, evolução e histórico.
+    // Painel: indicadores, as notas por dimensão, evolução, histórico e as exportações.
     const pn = pages['painel.html'];
-    for (const re of [/Maior gap/, /Nota geral/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/]) assert.match(pn, re);
+    for (const re of [/Maior gap/, /Nota geral/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
+    assert.match(pages['controles.csv'], /^controle;titulo;escopo;natureza;gravidade;verificacao;estado;bloqueia_portao;prova;achado\r\n/);
+    assert.match(pages['controles.csv'], /\r\nCORE-007;[^\r\n]*;falhando;sim;/, 'o controle que bloqueia aparece como falhando e bloqueante');
+    assert.match(pages['notas.csv'], /^dimensao;nota_0_a_10;detalhe\r\nSegurança;/);
     assert.match(pn, /<td>piorou<\/td><td>CORE-007<\/td><td>verificado<\/td><td>falhando<\/td>/);
     // Construção: os requisitos de cada escopo, com o que fazer e como é provado.
     for (const re of [/Antes de escrever o código/, /id="req-core"/, /lastro scope core/, /Como fazer certo/, /pela máquina, a cada execução/, /por uma pessoa \(playbook\)/]) assert.match(pages['construcao.html'], re);
@@ -200,7 +203,7 @@ test('CLI: history sem --write não grava; com --write grava; site exige --out e
     assert.equal(cli(root, 'site').status, 3);
     r = cli(root, 'site', '--out', out, '--redact', 'Secreta');
     assert.equal(r.status, 0, r.stderr);
-    for (const p of PAGE_NAMES) {
+    for (const p of [...PAGE_NAMES, ...EXPORTS]) {
       const html = fs.readFileSync(path.join(out, p), 'utf8');
       assert.ok(!/Secreta/.test(html), `${p}: termo redigido`);
     }

@@ -173,6 +173,18 @@ p{margin:0 0 10px}
 .appmap:has(.grp:hover) .grp:not(:hover),.appmap:has(.grp:focus-within) .grp:not(:focus-within){opacity:.16}
 .appmap a:focus{outline:none}.appmap a:focus rect{stroke:var(--accent);stroke-width:3}
 .area-card:target{outline:3px solid var(--highlight);outline-offset:3px}
+.appmap .mn-admin rect{stroke:var(--brand);stroke-width:2.5;fill:color-mix(in srgb,var(--brand) 7%,var(--surface))}
+.appmap .mn-unk rect{stroke:var(--none-fill);stroke-width:1.5;stroke-dasharray:5 3}
+.appmap .mn-more rect{fill:var(--surface-2);stroke:var(--border-2);stroke-dasharray:3 3}
+.appmap .lane-col{fill:var(--surface-2);stroke:var(--border)}
+.layers{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.layer{margin:0;display:grid;grid-template-columns:minmax(150px,210px) 1fr;gap:6px 18px;align-items:start;background:var(--surface);border:1px solid var(--border);border-left:6px solid var(--brand);border-radius:var(--radius);padding:14px 18px;box-shadow:var(--shadow)}
+.layer.l-empty{border-left-color:var(--none-fill);opacity:.85}
+.layer h3{margin:0;font-size:1rem}
+.layer .layer-q{margin:2px 0 0;color:var(--muted);font-size:.84rem}
+.layer .tags{margin:0}
+.layer .why{grid-column:2}
+@media (max-width:640px){.layer{grid-template-columns:1fr}.layer .why{grid-column:1}}
 details.routes{margin-top:12px;border-radius:8px;padding:0 10px}
 details.routes summary{padding:6px 0;font-size:.88rem}
 details.routes ul{list-style:none;padding:0;margin:0 0 8px}

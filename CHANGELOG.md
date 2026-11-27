@@ -4,6 +4,16 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (fase 8: notas por dimensão e exportação)
+- No Painel, a nota separada em cinco dimensões: segurança, qualidade (QA) e boas práticas (a mesma conta da nota geral, só com os controles daquela natureza e o teto dos bloqueantes dela), maturidade do SSDLC (média das fases do ciclo, mostrando a mais fraca) e conformidade com o catálogo (controles verificados sobre os aplicáveis, e os requisitos do ASVS nível 2 verificados). Natureza sem controle aplicável fica "n/d", nunca 10.
+- `lastro report --format csv` (ou `--out arquivo.csv`): um controle por linha, separado por ponto e vírgula, com proteção contra injeção de fórmula nas células. O portal grava junto `controles.csv` e `notas.csv`, também redigidos pelo `--redact`. PDF pela impressão do navegador, já preparada no CSS.
+
+### Adicionado (fase 1: jornada do usuário e camadas)
+- **Jornada do usuário** na aba Desenho: as páginas (Next.js App e Pages Router, HTML estático com os scripts locais que cada página carrega, React Router e Vue Router), para onde cada uma leva (links, `router.push`, `location.href`, `href` em objeto), que áreas da API ela chama, a navegação global (layouts e menus) e quem vê cada página. Reconhece a página servida em outro endereço pelo Express (`sendFile`) e os redirecionamentos. Desenho em colunas por cliques a partir de uma entrada, com destaque no hover e sem script, e a lista das páginas que nenhum caminho alcança.
+- **A aplicação em camadas**: interface, API, serviços, dados, infraestrutura (Dockerfile, serviços do Compose só pelo nome, tipos de recurso do Terraform e do Kubernetes, plataformas de hospedagem), CI e serviços externos (SDKs e hosts), cada uma com os arquivos onde aparece.
+- Consulta e âncora dos links saem antes de guardar, para um token na URL nunca chegar ao relatório; do Compose, só o nome dos serviços. Calculadas uma vez por execução, fora da assinatura da superfície; erro nelas não derruba a verificação.
+- Testadas nos três apps (clones): App C com 38 páginas e 109 ligações, e a constatação de que as páginas do Next.js não conferem a sessão (quem confere é a API); App B com `/login` servindo o painel; App A como página única.
+
 ### Alterado (portal com uma aba por fase)
 - O portal foi refeito em abas: Início, uma aba por fase (1 Desenho, 2 Construção, 3 Diagnóstico, 4 Priorização, 5 Correção, 6 Validação, 7 Limites, 8 Painel) e Referências, com o visual da página de apresentação (cabeçalho roxo em degradê, abas numeradas, link para a fase anterior e a próxima). O relatório técnico e o playbook ficam à direita na faixa do topo.
 - Cada aba de fase abre com a pergunta da fase e o número desta aplicação, e termina com o que o kit faz na fase, os comandos e o que ainda falta construir.

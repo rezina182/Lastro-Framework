@@ -130,3 +130,13 @@ Para a conversa sobre qualidade de desenvolvimento, o relatório lista fatos obj
 A cobertura depende de muita prova manual e por isso separa pouco duas aplicações que ainda não têm atestações. O relatório mostra também, à parte, o que a **máquina rodou**: quantos controles automáticos passaram, quantos falharam e a taxa de aprovação entre os que rodaram. Os que não rodaram (por exemplo, as sondas HTTP sem `--url`) ficam fora da taxa e nunca contam como aprovados. Sem nenhum controle automático rodado, não há taxa (nem 0%, nem 100%).
 
 Esta taxa não é nota de segurança: um controle automático cobre um ponto estreito, e passar em todos não prova que a aplicação é segura.
+
+## Notas por dimensão (Painel)
+
+O Painel do portal separa a nota em cinco dimensões, todas a partir dos mesmos estados dos controles:
+
+- **Segurança, Qualidade (QA) e Boas práticas:** a mesma conta da nota geral (postura e cobertura, pelo peso da gravidade, com o teto dos bloqueantes), só com os controles daquela natureza no `riskMap` do catálogo. Natureza sem controle aplicável fica "n/d".
+- **Maturidade do SSDLC:** a média simples das notas de cada fase do ciclo que tem controle. Média simples, e não pelo peso, para uma fase fraca não se esconder atrás de uma forte.
+- **Conformidade com o catálogo:** controles verificados sobre os aplicáveis, em contagem simples (nota = 10 x verificados / aplicáveis), e os requisitos do ASVS nível 2 verificados, quando o relatório traz o estado deles.
+
+Nenhuma dimensão cria prova. O código está em `verifier/src/dimensions.js`.

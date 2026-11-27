@@ -15,6 +15,7 @@ const R = require('./risk');
 const PM = require('./proofmap');
 const { PHASES, CROSS, byN } = require('./phases');
 const { FIXABLE } = require('./fix/plan');
+const DIM = require('./dimensions');
 const { loadCatalog } = require('./catalog');
 const L = require('./links');
 
@@ -41,6 +42,8 @@ const DOCS = [
 ];
 const PAGES = [...TABS.map(([f, t, , tip]) => [f, t, tip]), ...DOCS];
 const PAGE_NAMES = new Set(PAGES.map(([f]) => f));
+// Arquivos de exportação gravados junto com as páginas (fase 8): planilhas, sem HTML.
+const EXPORTS = new Set(['controles.csv', 'notas.csv']);
 // Páginas de versões anteriores do portal: numa pasta que já é portal (tem o marcador), são apagadas ao gravar.
 const LEGACY = ['fases.html', 'mapa.html', 'analise.html', 'escopos.html', 'decisoes.html', 'historico.html', 'glossario.html'];
 const MARKER = '.lastro-site';
@@ -450,7 +453,7 @@ function phaseFacts(report, now) {
   const ctx = report.context || {};
   return {
     0: 'Comece por aqui: a página de apresentação explica o LASTRO e os passos.',
-    1: `${map.areas.length} área(s), ${map.tables.length} conjunto(s) de dados e ${(d.externalHosts || []).length} serviço(s) externo(s) lidos do código; ${tm ? `${tm.counts.threats} ameaça(s) no ${tm.persisted ? 'modelo' : 'rascunho'}, ${tm.counts.pending} sem decisão` : 'sem modelo de ameaças'}.`,
+    1: `${((d.journey && d.journey.pages) || []).length} página(s), ${map.areas.length} área(s) da API, ${map.tables.length} conjunto(s) de dados e ${(d.externalHosts || []).length} serviço(s) externo(s) lidos do código; ${tm ? `${tm.counts.threats} ameaça(s) no ${tm.persisted ? 'modelo' : 'rascunho'}, ${tm.counts.pending} sem decisão` : 'sem modelo de ameaças'}.`,
     2: `${packs.length} escopo(s) valem para esta aplicação${packs.length ? `: ${packs.join(', ')}` : ''}.`,
     3: `Nota ${gradeText(s.grade)} de 10. ${ctl.filter((c) => c.state === 'verified').length} controle(s) provado(s), ${failing.length} falhando e ${unproven.length} sem prova, de ${ctl.length}.`,
     4: `${priorityControls(report).length} controle(s) na lista de ação; ${blockers.length} bloqueiam o portão de CI.`,
@@ -632,6 +635,110 @@ function mapSvg(map, external, { hrefBase = '' } = {}) {
   ].join('');
 }
 
+// ---- Jornada do usuário e visão em camadas (fase 1) ----
+
+const PAGE_WHO = { publico: ['visitante', 'mn-info', 'info'], logado: ['pessoa logada', 'mn-ok', 'ok'], admin: ['administração', 'mn-admin', 'info'], 'nao-visto': ['não visto', 'mn-unk', 'warn'] };
+const MAX_COL_ROWS = 12;
+
+/**
+ * A jornada em SVG estático: colunas pela quantidade de cliques a partir de uma entrada (0, 1, 2, 3 ou mais) e uma
+ * coluna para as páginas que nenhum caminho alcança. Cada página leva às da direita por uma linha; passar o mouse
+ * destaca só as ligações dela (o mesmo CSS do mapa). Texto com h(); coordenadas com num().
+ */
+function journeySvg(journey) {
+  const cols = [[], [], [], [], []];
+  for (const p of journey.pages) cols[p.depth === null ? 4 : Math.min(p.depth, 3)].push(p);
+  const titles = ['Entrada', '1 clique', '2 cliques', '3 ou mais', 'Sem caminho até ela'];
+  const used = cols.map((c, i) => ({ i, list: c.sort((a, b) => a.path.localeCompare(b.path)) })).filter((c) => c.list.length);
+  const W = 1120;
+  const ROW = 48;
+  const TOP = 50;
+  const BW = Math.min(230, Math.floor((W - 20) / used.length) - 30);
+  const gap = used.length > 1 ? (W - 20 - BW * used.length) / (used.length - 1) : 0;
+  const N = (v) => num(Number(v).toFixed(0));
+  const pos = new Map();
+  used.forEach((c, ci) => c.list.slice(0, MAX_COL_ROWS).forEach((p, ri) => pos.set(p.path, { x: 10 + ci * (BW + gap), y: TOP + ri * ROW, ci })));
+  const rows = Math.max(...used.map((c) => Math.min(c.list.length, MAX_COL_ROWS) + (c.list.length > MAX_COL_ROWS ? 1 : 0)));
+  const H = TOP + rows * ROW + 16;
+  const curve = (a, b, cls) => `<path class="${cls}" d="M${N(a.x + BW)},${N(a.y + 19)} C${N((a.x + BW + b.x) / 2)},${N(a.y + 19)} ${N((a.x + BW + b.x) / 2)},${N(b.y + 19)} ${N(b.x)},${N(b.y + 19)}"/>`; // lastro-ignore xss-sinks: cls de constantes; números com num()
+  const box = (x, y, title, sub, cls, tip) => `<g class="${cls}"><title>${h(tip)}</title><rect x="${N(x)}" y="${N(y)}" width="${N(BW)}" height="38" rx="9"/><text x="${N(x + 10)}" y="${N(y + 16)}" class="mt">${h(clip(title, 30))}</text><text x="${N(x + 10)}" y="${N(y + 31)}" class="ms">${h(clip(sub, 36))}</text></g>`; // lastro-ignore xss-sinks: textos com h(), números com num(), cls de constantes
+  const out = [];
+  used.forEach((c, ci) => {
+    const x = 10 + ci * (BW + gap);
+    out.push(`<rect class="lane-col" x="${N(x - 6)}" y="${N(TOP - 12)}" width="${N(BW + 12)}" height="${N(H - TOP + 4)}" rx="10"/>`, `<text x="${N(x)}" y="28" class="mh">${h(titles[c.i])}</text>`); // lastro-ignore xss-sinks: rótulos fixos com h(); números com num()
+  });
+  for (const c of used) {
+    for (const p of c.list.slice(0, MAX_COL_ROWS)) {
+      const a = pos.get(p.path);
+      const edges = p.links.map((l) => pos.get(l)).filter((b) => b && b.ci > a.ci).map((b) => curve(a, b, 'me'));
+      const [whoTxt, cls] = PAGE_WHO[p.who] || PAGE_WHO['nao-visto'];
+      const tip = [`${p.path} (${whoTxt})`, (p.aliases || []).length ? `Também em: ${p.aliases.join(', ')}` : '', `Arquivo: ${p.file}`, p.links.length ? `Leva a: ${p.links.join(', ')}` : 'Não leva a outra página lida', p.areas.length ? `Chama da API: ${p.areas.join(', ')}` : ''].filter(Boolean).join('\n');
+      out.push(`<g class="grp">${edges.join('')}${box(a.x, a.y, p.path, `${whoTxt} · ${p.links.length} saída(s)`, `mn ${cls}`, tip)}</g>`); // lastro-ignore xss-sinks: partes montadas com h() e num()
+    }
+    if (c.list.length > MAX_COL_ROWS) {
+      const x = 10 + used.indexOf(c) * (BW + gap);
+      out.push(box(x, TOP + MAX_COL_ROWS * ROW, `e mais ${c.list.length - MAX_COL_ROWS}`, 'veja a tabela abaixo', 'mn mn-more', c.list.slice(MAX_COL_ROWS).map((p) => p.path).join('\n')));
+    }
+  }
+  return [
+    `<svg role="img" aria-labelledby="jr-t jr-d" viewBox="0 0 ${N(W)} ${N(H)}" class="appmap">`,
+    '<title id="jr-t">Jornada do usuário</title>',
+    `<desc id="jr-d">${h(`${journey.pages.length} página(s) e ${journey.edges} ligação(ões) entre elas, em colunas pela quantidade de cliques a partir de uma entrada.`)}</desc>`,
+    ...out, '</svg>',
+  ].join('');
+}
+
+function journeySections(d) {
+  const j = d.journey;
+  const out = ['<section id="jornada" aria-labelledby="t-jor"><h2 id="t-jor">A jornada do usuário</h2>'];
+  if (!j || !j.pages.length) {
+    out.push('<p class="empty">O kit não encontrou páginas de interface neste repositório. Ele lê páginas do Next.js (App e Pages Router), HTML estático em public/, static/ ou na raiz, e as rotas do React Router e do Vue Router. Uma API sem interface, ou uma interface em outro repositório, não tem jornada aqui.</p></section>');
+    return out;
+  }
+  const by = (w) => j.pages.filter((p) => p.who === w).length;
+  const unreached = j.pages.filter((p) => p.depth === null);
+  out.push('<p class="lead">Por quais páginas a pessoa passa, para onde cada uma leva e o que cada uma pede à API, lido do código. Serve para desenhar uma funcionalidade nova: onde ela entra na jornada, de qual página se chega a ela e que área da API ela usa.</p>');
+  out.push('<div class="cards">',
+    kpi('Páginas', `${num(j.pages.length)}${j.more ? '<small>+</small>' : ''}`, j.kinds.join(', '), 'info'),
+    kpi('Ligações', String(num(j.edges)), `${num(j.globalNav.length)} destino(s) na navegação global`, 'info'),
+    kpi('Entradas', String(num(j.pages.filter((p) => p.entry).length)), 'a raiz, o acesso e as que nenhuma página aponta', 'info'),
+    kpi('Quem vê', `${num(by('publico'))}<small> visitante · ${num(by('logado'))} logada · ${num(by('admin'))} admin</small>`, `${by('nao-visto')} página(s) sem checagem de sessão vista`, by('nao-visto') ? 'warn' : 'ok'),
+    '</div>');
+  out.push('<ul class="legend"><li><i class="seg-info"></i>visitante (página pública)</li><li><i class="seg-ok"></i>pessoa logada (a página confere a sessão)</li><li><i style="background:var(--brand)"></i>administração</li><li><i class="seg-none"></i>sem checagem de sessão vista</li></ul>');
+  out.push(`<div class="panel map-wrap">${journeySvg(j)}</div>`);
+  out.push('<p class="why">Passe o mouse numa página para ver só para onde ela leva; o balão mostra o arquivo, os destinos e as áreas da API que ela chama. Ligações para uma página da mesma coluna ou de uma coluna anterior aparecem só na tabela.</p>');
+  if (j.globalNav.length) out.push(`<p>${h(`Navegação global (menus, cabeçalhos e layouts em ${j.navFiles.join(', ')}): ${j.globalNav.join(', ')}.`)}</p>`);
+  if (unreached.length) out.push(`<p class="note">${h(`${unreached.length} página(s) sem caminho a partir de uma entrada: ${unreached.slice(0, 10).map((p) => p.path).join(', ')}${unreached.length > 10 ? '...' : ''}. Pode ser navegação que o kit não lê (um menu montado por dados, por exemplo), ou página esquecida.`)}</p>`);
+  out.push(table('As páginas, por ordem de cliques', ['Página', 'Quem vê', 'Leva a', 'Chama da API'], [...j.pages].sort((a, b) => (a.depth === null ? 99 : a.depth) - (b.depth === null ? 99 : b.depth) || a.path.localeCompare(b.path)).map((p) => {
+    const [whoTxt, , tone] = PAGE_WHO[p.who] || PAGE_WHO['nao-visto'];
+    return [
+      `<strong><code>${h(p.path)}</code></strong><p class="why">${h(`${p.file} · ${p.kind}${p.entry ? ' · entrada' : ''}${(p.aliases || []).length ? ` · também em ${p.aliases.join(', ')}` : ''}`)}</p>`,
+      `<span class="badge ${tone}">${h(whoTxt)}</span>`,
+      h(p.links.join(', ') || '-'),
+      h(p.areas.map(areaName).join(', ') || '-'),
+    ];
+  })));
+  if (j.more) out.push(`<p class="empty">${h(`E mais ${j.more} página(s), fora da lista.`)}</p>`);
+  out.push('<p class="why">"Quem vê" é um indício: a página confere a sessão (um getServerSession, um redirecionamento para o login, um guarda de rota) ou está coberta pelo middleware. "Sem checagem vista" não quer dizer pública: quer dizer que o kit não viu, e alguém precisa olhar. A proteção que vale é a da API, no servidor.</p></section>');
+  return out;
+}
+
+function layerSections(d) {
+  const layers = d.layers || [];
+  const out = ['<section id="camadas" aria-labelledby="t-cam"><h2 id="t-cam">A aplicação em camadas</h2>'];
+  if (!layers.length) { out.push('<p class="empty">Sem dados para a visão em camadas.</p></section>'); return out; }
+  out.push('<p class="lead">Da tela até os serviços de fora: o que o kit viu em cada camada e onde. Uma mudança costuma tocar mais de uma camada; olhar todas evita surpresa na revisão.</p><ol class="layers">');
+  const more = { api: ['#areas', 'ver as áreas da API'], dados: ['#impacto', 'ver o que cada dado afeta'], interface: ['#jornada', 'ver a jornada'] };
+  for (const l of layers) {
+    const extra = more[l.id] && l.count ? ` <a href="${h(more[l.id][0])}">${h(more[l.id][1])} →</a>` : '';
+    out.push(`<li class="layer l-${h(l.id)}${l.items.length ? '' : ' l-empty'}"><div><h3>${h(l.name)}</h3><p class="layer-q">${h(l.question)}</p></div>`);
+    out.push(l.items.length ? `<ul class="tags">${l.items.map((x) => `<li>${h(x)}</li>`).join('')}</ul>` : '<p class="empty">nada visto no repositório</p>'); // lastro-ignore xss-sinks: itens escapados com h()
+    out.push(`${l.evidence.length || extra ? `<p class="why">${l.evidence.length ? `Onde: ${l.evidence.map((e) => `<code>${h(e)}</code>`).join(', ')}` : ''}${extra}</p>` : ''}</li>`); // lastro-ignore xss-sinks: caminhos escapados com h(); o link é âncora fixa desta página
+  }
+  out.push('</ol><p class="why">Camada vazia não é falha: uma aplicação pode não ter serviços separados nem infraestrutura no repositório. Mas infraestrutura e entrega que vivem fora do repositório também ficam fora do que o kit verifica.</p></section>');
+  return out;
+}
+
 /** Fase 1, desenho: o mapa da aplicação, cada área, o impacto de uma mudança e o modelo de ameaças. */
 function designPage({ report, now, theme }) {
   const d = (report.threatModel && report.threatModel.discovery) || {};
@@ -678,10 +785,11 @@ function designPage({ report, now, theme }) {
     if (loose.length) sections.push(`<p class="empty">${h(`Dados sem área ligada no código das rotas (podem ser usados por serviços ou tarefas): ${loose.slice(0, 20).join(', ')}${loose.length > 20 ? '...' : ''}.`)}</p>`);
     sections.push('</section>');
   }
+  sections.push(...journeySections(d), ...layerSections(d));
   if (report.threatModel) sections.push(...ui.threatHtml(report));
   return tabPage('desenho.html', {
     report, theme, now, sections,
-    nav: [['como-ler', 'O mapa'], ...(map.areas.length ? [['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']] : []), ...(report.threatModel ? [['ameacas', 'Modelo de ameaças']] : [])],
+    nav: [['como-ler', 'O mapa'], ...(map.areas.length ? [['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']] : []), ['jornada', 'A jornada'], ['camadas', 'As camadas'], ...(report.threatModel ? [['ameacas', 'Modelo de ameaças']] : [])],
   });
 }
 
@@ -864,12 +972,29 @@ function priorityPage({ report, history, current, tickets, now, theme, catalog }
   });
 }
 
-/** Fase 8, painel: os indicadores, a evolução, os registros do histórico e os documentos para exportar. */
-function panelPage({ report, history, current, now, theme }) {
+/** As notas por dimensão: um cartão por público, com a barra de 0 a 10 e o que entra na conta. */
+function dimensionsSection(dims) {
+  const out = ['<section id="dimensoes" aria-labelledby="t-dim"><h2 id="t-dim">As notas, por dimensão</h2>'];
+  out.push('<p class="lead">A nota geral junta tudo. Separada, cada público lê a sua: segurança, qualidade, boas práticas, a maturidade do processo (SSDLC) e a conformidade com o catálogo. Todas vêm dos mesmos estados dos controles; controle sem prova conta zero em todas.</p>');
+  out.push('<div class="cards">');
+  for (const d of dims) {
+    const value = Number.isFinite(d.grade) ? `${h(gradeText(d.grade))}<small> /10</small>` : 'n/d';
+    out.push(kpi(d.name, value, `${d.note}${d.capReason ? `; ${d.capReason}` : ''}`, toneOf(Number.isFinite(d.grade) ? d.grade : NaN)));
+  }
+  out.push('</div><div class="panel">');
+  out.push(rankList(dims.filter((d) => Number.isFinite(d.grade)).map((d) => ({ name: d.name, nameHtml: h(d.name), value: d.grade, text: gradeText(d.grade), sub: `para ${d.who}` })), 'Nota de cada dimensão, de 0 a 10'));
+  out.push('</div>');
+  out.push('<p class="why">Segurança, qualidade e boas práticas usam a mesma conta da nota geral (postura e cobertura, pelo peso da gravidade), só com os controles daquela natureza, e o mesmo teto quando há achado bloqueante. A maturidade do SSDLC é a média das fases do ciclo, para uma fase fraca não se esconder. A conformidade conta controles verificados sobre os aplicáveis, sem peso. Os fatos de engenharia (testes, lint, CI) aparecem no relatório técnico e não entram em nota.</p></section>');
+  return out;
+}
+
+/** Fase 8, painel: os indicadores, as notas por dimensão, a evolução, o histórico e o que exportar. */
+function panelPage({ report, history, current, now, theme, catalog, coverage }) {
   const s = report.score;
   const prev = prevOf(history, current);
   const list = ST.scopes(report, { now });
   const lostProbes = prev ? ST.probesLost(prev, current) : [];
+  const dims = DIM.computeDimensions(report, { riskMap: catalog.riskMap, coverage });
   const sections = [];
   sections.push('<section id="indicadores" aria-labelledby="t-ind"><h2 id="t-ind">Indicadores</h2><div class="cards big">');
   const gd = prev && Number.isFinite(prev.grade) ? ` (${s.grade - prev.grade >= 0 ? '+' : ''}${gradeText(Math.round((s.grade - prev.grade) * 10) / 10)} desde o último registro)` : '';
@@ -884,6 +1009,7 @@ function panelPage({ report, history, current, now, theme }) {
   sections.push('</div>');
   if (lostProbes.length) sections.push(`<p class="note">A execução anterior rodou ${h(lostProbes.join(' e '))} e esta não: a variação desde o último registro mistura medidas diferentes. Compare execuções do mesmo tipo.</p>`);
   sections.push('</section>');
+  sections.push(...dimensionsSection(dims));
   const points = [...history];
   const last = history[history.length - 1];
   if (!last || last.generatedAt !== current.generatedAt) points.push(current);
@@ -892,9 +1018,12 @@ function panelPage({ report, history, current, now, theme }) {
   sections.push('<section id="exportar" aria-labelledby="t-exp"><h2 id="t-exp">Para exportar e compartilhar</h2><ul class="link-list">');
   sections.push('<li><a href="relatorio.html"><strong>Relatório técnico</strong></a><span>O relatório completo desta execução: risco, achados, ASVS, limites e legenda. Imprime bem em PDF pelo navegador.</span></li>');
   sections.push('<li><a href="playbook.html"><strong>Playbook</strong></a><span>O roteiro de cada teste manual, para quem vai testar.</span></li>');
-  sections.push('<li><strong>No terminal</strong><span><code>lastro report --out relatorio.html</code>, <code>lastro check --out resultado.json</code> e <code>lastro history --write</code> (a cada versão ou no CI).</span></li>');
+  sections.push('<li><a href="controles.csv"><strong>Controles (CSV)</strong></a><span>Um controle por linha: escopo, natureza, gravidade, estado, se bloqueia, como foi provado e o achado. Separado por ponto e vírgula, abre direto na planilha.</span></li>');
+  sections.push('<li><a href="notas.csv"><strong>Notas por dimensão (CSV)</strong></a><span>As cinco notas desta página, com o que entra em cada uma.</span></li>');
+  sections.push('<li><strong>Em PDF</strong><span>Abra o relatório técnico ou esta página e use "Imprimir" no navegador, com "Salvar como PDF". A versão impressa tira a navegação e mantém as cores do cabeçalho em preto.</span></li>');
+  sections.push('<li><strong>No terminal</strong><span><code>lastro report --out relatorio.html</code>, <code>lastro report --format csv --out controles.csv</code>, <code>lastro check --out resultado.json</code> e <code>lastro history --write</code> (a cada versão ou no CI).</span></li>');
   sections.push('</ul></section>');
-  return tabPage('painel.html', { report, theme, now, sections, nav: [['indicadores', 'Indicadores'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']] });
+  return tabPage('painel.html', { report, theme, now, sections, nav: [['indicadores', 'Indicadores'], ['dimensoes', 'Por dimensão'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']] });
 }
 
 /** Os registros do histórico e o que mudou desde o anterior. */
@@ -932,10 +1061,12 @@ function buildSite({ report, history, current, playbook, tickets = [], coverage 
     'correcao.html': fixPage({ report, now, theme, catalog: cat }),
     'validacao.html': validationPage({ report, now, theme, catalog: cat, playbook }),
     'limites.html': limitsPage({ report, now, theme }),
-    'painel.html': panelPage({ report, history, current, now, theme }),
+    'painel.html': panelPage({ report, history, current, now, theme, catalog: cat, coverage }),
     'referencias.html': referencesPage({ report, now, theme }),
     'relatorio.html': withNav(formatHtml(report, { coverage, theme }), 'relatorio.html'),
     'playbook.html': withNav(formatPlaybookHtml(playbook, { theme }), 'playbook.html'),
+    'controles.csv': DIM.controlsCsv(report, { riskMap: cat.riskMap }),
+    'notas.csv': DIM.dimensionsCsv(DIM.computeDimensions(report, { riskMap: cat.riskMap, coverage })),
   };
 }
 
@@ -949,10 +1080,10 @@ function writeSite(dir, pages) {
     if (!fs.statSync(target).isDirectory()) throw new Error(`${target} existe e não é uma pasta.`);
     const entries = fs.readdirSync(target);
     if (entries.length && !entries.includes(MARKER)) throw new Error(`${target} não está vazia e não é um portal do LASTRO: escolha uma pasta nova.`);
-    const foreign = entries.filter((e) => e !== MARKER && !PAGE_NAMES.has(e) && !LEGACY.includes(e));
+    const foreign = entries.filter((e) => e !== MARKER && !PAGE_NAMES.has(e) && !EXPORTS.has(e) && !LEGACY.includes(e));
     if (foreign.length) throw new Error(`${target} tem arquivos que não são do portal (${foreign.slice(0, 3).join(', ')}): escolha uma pasta nova.`);
   }
-  for (const name of Object.keys(pages)) if (!PAGE_NAMES.has(name)) throw new Error(`página desconhecida: ${name}`);
+  for (const name of Object.keys(pages)) if (!PAGE_NAMES.has(name) && !EXPORTS.has(name)) throw new Error(`página desconhecida: ${name}`);
   fs.mkdirSync(target, { recursive: true });
   fs.writeFileSync(path.join(target, MARKER), 'Pasta gerada por "lastro site". Pode ser apagada e gerada de novo.\n');
   for (const [name, html] of Object.entries(pages)) fs.writeFileSync(path.join(target, name), html);
@@ -964,4 +1095,4 @@ function writeSite(dir, pages) {
   return target;
 }
 
-module.exports = { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGES, PAGE_NAMES, LEGACY, MARKER };
+module.exports = { buildSite, writeSite, evolutionSvg, attestationAlerts, PAGES, PAGE_NAMES, EXPORTS, LEGACY, MARKER };

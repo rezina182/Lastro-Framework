@@ -34,9 +34,13 @@ O kit lê o código, sem executar nada, e mostra como a aplicação é:
 - rotas, áreas, dados, defesas, serviços externos e jobs do CI (`lastro init` deriva o perfil daí);
 - a arquitetura com as fronteiras de confiança e o fluxo de dados (no relatório);
 - o **mapa da aplicação** para produto e negócio: quem usa, as áreas, os dados e o impacto de uma mudança (aba Desenho, `desenho.html`);
+- a **jornada do usuário**: as páginas, para onde cada uma leva, quem vê cada uma e que área da API ela chama;
+- a aplicação **em camadas**: interface, API, serviços, dados, infraestrutura, CI e serviços externos, com onde cada uma aparece no código;
 - o rascunho do **modelo de ameaças** (STRIDE por superfície), que uma pessoa revisa e decide (`lastro threat-model`).
 
-Aplicação com vários repositórios: `lastro app`. **Falta:** a jornada do usuário (a partir das páginas e da navegação) e a visão em camadas (interface, API, serviços, dados, infraestrutura, CI e serviços externos).
+A jornada lê as páginas do Next.js (App e Pages Router), o HTML estático em `public/`, `static/` ou na raiz (seguindo os scripts locais que cada página carrega), e as rotas do React Router e do Vue Router. Ela também reconhece a página que o Express serve em outro endereço (`sendFile`) e os redirecionamentos. Uma página "vê" o login quando confere a sessão (no servidor, num guarda de rota, ou perguntando à API quem está logado). Consulta e âncora dos links nunca entram, para um token na URL não chegar ao relatório.
+
+Aplicação com vários repositórios: `lastro app`. **Falta:** a jornada de outros frameworks de interface (Angular, SvelteKit, Nuxt, páginas renderizadas pelo servidor) e de menus montados por dados; e ligar cada controle e cada ameaça à camada que ele protege.
 
 ## Fase 2. Construção
 
@@ -64,7 +68,19 @@ O que o kit não mediu nesta aplicação, e por quê: verificação automática 
 
 ## Fase 8. Painel
 
-A nota de 0 a 10, que mede evidência, por escopo e por fase do ciclo, com a meta pelo risco da aplicação; os números grandes e as decisões para agora na visão geral; a evolução no histórico (`lastro history --write`); e o relatório para exportar (`lastro report`). Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md). **Falta:** notas separadas de QA, segurança, maturidade do SSDLC e conformidade com o catálogo, e exportação em PDF e CSV.
+A nota de 0 a 10, que mede evidência, por escopo e por fase do ciclo, com a meta pelo risco da aplicação; os números grandes e as decisões para agora na visão geral; a evolução no histórico (`lastro history --write`); e o relatório para exportar (`lastro report`). Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md).
+
+A nota geral também sai **separada por dimensão**, para cada público ler a sua:
+
+| Dimensão | Como é calculada |
+|---|---|
+| Segurança | A mesma conta da nota geral, só com os controles de segurança do catálogo, com o teto dos bloqueantes de segurança. |
+| Qualidade (QA) | A mesma conta, só com os controles de qualidade. Os fatos de engenharia (testes, lint, CI) aparecem no relatório e não entram em nota. |
+| Boas práticas | A mesma conta, só com os controles de boa prática. |
+| Maturidade do SSDLC | A média das notas das fases do ciclo (projeto, desenvolvimento, teste, entrega, operação e resposta), para uma fase fraca não se esconder atrás de uma forte. |
+| Conformidade com o catálogo | Controles verificados sobre os aplicáveis, em contagem simples, e os requisitos do ASVS nível 2 verificados. |
+
+Exportação: `lastro report --format csv --out controles.csv` dá um controle por linha (escopo, natureza, gravidade, estado, se bloqueia, como foi provado e o achado), separado por ponto e vírgula e com proteção contra fórmula nas células. O portal grava junto `controles.csv` e `notas.csv`. Para PDF, imprima o relatório ou o Painel no navegador ("Salvar como PDF"). **Falta:** PDF gerado pelo próprio kit, a nota de QA contar também os testes do projeto e a evolução de cada dimensão no histórico.
 
 ## Valem para todas as fases
 

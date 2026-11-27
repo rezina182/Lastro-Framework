@@ -20,11 +20,13 @@ const PHASES = [
       'Lê o código e descobre rotas, áreas, dados, defesas, serviços externos e jobs do CI, sem executar nada.',
       'Desenha a arquitetura com as fronteiras de confiança e o fluxo de dados.',
       'Monta o mapa da aplicação para quem não é técnico: quem usa, as áreas, os dados e o impacto de uma mudança.',
+      'Lê a jornada do usuário: as páginas, para onde cada uma leva, quem vê cada uma e que área da API ela chama.',
+      'Mostra a aplicação em camadas: interface, API, serviços, dados, infraestrutura, CI e serviços externos, com onde cada uma aparece no código.',
       'Gera o rascunho do modelo de ameaças (STRIDE por superfície), para uma pessoa revisar e decidir.',
     ],
     commands: ['lastro init', 'lastro threat-model', 'lastro app --name "App X"'],
     pages: ['desenho.html'], status: 'parcial',
-    missing: ['Jornada do usuário, a partir das páginas e da navegação.', 'Visão em camadas: interface, API, serviços, dados, infraestrutura, CI e serviços externos.'],
+    missing: ['Jornada de outros frameworks de interface (Angular, SvelteKit, Nuxt, páginas renderizadas pelo servidor) e de menus montados por dados.', 'Ligar cada controle e cada ameaça à camada que ele protege.'],
   },
   {
     n: 2, id: 'construcao', title: 'Construção',
@@ -102,10 +104,12 @@ const PHASES = [
     does: [
       'Nota de 0 a 10 que mede evidência, por escopo e por fase do ciclo, com a meta pelo risco da aplicação.',
       'Os números, as decisões para agora, a evolução no histórico e o relatório para exportar.',
+      'Notas separadas por dimensão: segurança, qualidade (QA), boas práticas, maturidade do SSDLC e conformidade com o catálogo.',
+      'Exportação em CSV (controles e notas) para planilha, com proteção contra fórmula; PDF pela impressão do navegador.',
     ],
-    commands: ['lastro site --out ../portal', 'lastro history --write', 'lastro report --out relatorio.html'],
+    commands: ['lastro site --out ../portal', 'lastro history --write', 'lastro report --out relatorio.html', 'lastro report --format csv --out controles.csv'],
     pages: ['painel.html'], status: 'parcial',
-    missing: ['Notas separadas de QA, segurança, maturidade do SSDLC e conformidade com o catálogo.', 'Exportação em PDF e CSV.'],
+    missing: ['PDF gerado pelo próprio kit, sem depender da impressão do navegador.', 'Nota de QA que conte também os testes do projeto (hoje os fatos de engenharia não entram em nota).', 'Evolução de cada dimensão no histórico.'],
   },
 ];
 

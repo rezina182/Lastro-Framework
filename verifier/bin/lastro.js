@@ -99,10 +99,12 @@ Uso:
                                              --write grava .lastro/threat-model.json (decisões preservadas).
   lastro baseline [--write] [opções]         registra os achados atuais como dívida conhecida
   lastro backlog [--write] [opções]          gera tickets P0-P3 a partir das lacunas
-  lastro report [--out ARQUIVO] [--format md|html] [--theme ARQUIVO.css]
+  lastro report [--out ARQUIVO] [--format md|html|csv] [--theme ARQUIVO.css]
                                              relatório legível: maturidade, achados, falta de prova e ASVS.
                                              Termina em .html? Gera HTML autocontido, sem scripts nem recursos
                                              externos. --theme aplica um CSS seu (só variáveis e estilos).
+                                             Termina em .csv (ou --format csv)? Um controle por linha, para
+                                             planilha, com proteção contra fórmula nas células.
                                              --redact termo1,termo2 troca esses termos por [omitido] em todo o
                                              relatório, para compartilhá-lo sem nomes de empresa ou produto.
   lastro asvs [--level 1|2|3] [--state]      cobertura do ASVS 5.0 por capítulo (--state mostra o estado no projeto)
@@ -253,9 +255,9 @@ async function main(argv) {
   if (cmd === 'report') {
     // Formato e tema são validados antes de qualquer requisição à aplicação.
     const outFile = flags.out && flags.out !== true ? flags.out : null;
-    const format = flags.format && flags.format !== true ? String(flags.format) : (outFile && /\.html?$/i.test(outFile) ? 'html' : 'md');
-    if (!['md', 'html'].includes(format)) {
-      console.error('--format deve ser md ou html.');
+    const format = flags.format && flags.format !== true ? String(flags.format) : (outFile && /\.html?$/i.test(outFile) ? 'html' : outFile && /\.csv$/i.test(outFile) ? 'csv' : 'md');
+    if (!['md', 'html', 'csv'].includes(format)) {
+      console.error('--format deve ser md, html ou csv.');
       return 3;
     }
     let theme = null;
@@ -293,7 +295,9 @@ async function main(argv) {
     const cat = loadCatalog();
     const states = new Map(report.controls.map((c) => [c.id, c.state]));
     const coverage = asvsLib.coverage(cat.controls, cat.asvsMap, { level: 2, states });
-    const text = format === 'html' ? formatHtml(report, { coverage, theme }) : `${formatMarkdown(report, { coverage })}\n`;
+    const text = format === 'html' ? formatHtml(report, { coverage, theme })
+      : format === 'csv' ? require('../src/dimensions').controlsCsv(report, { riskMap: cat.riskMap })
+        : `${formatMarkdown(report, { coverage })}\n`;
     if (flags.out && flags.out !== true) {
       const file = path.resolve(flags.out);
       fs.mkdirSync(path.dirname(file), { recursive: true });

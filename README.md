@@ -90,7 +90,7 @@ O agente prepara; quem decide e publica é você. Detalhes em [docs/KIRO.md](doc
 - **5 Correção:** o que o kit corrige numa branch para alguém aceitar no PR, e o que pede código.
 - **6 Validação:** os testes manuais ligados ao playbook e as decisões registradas.
 - **7 Limites:** o que o kit não mediu nesta aplicação.
-- **8 Painel:** indicadores, evolução e histórico.
+- **8 Painel:** indicadores, as notas por dimensão (segurança, qualidade, boas práticas, maturidade do SSDLC e conformidade), evolução, histórico e exportação em CSV.
 - **Referências:** as fases, o glossário (sonda, CODEOWNERS, playbook...) e as fontes oficiais.
 
 O relatório técnico e o playbook completos ficam à direita, na faixa do topo.

@@ -13,6 +13,7 @@ const path = require('node:path');
 const U = require('./util');
 const { discover } = require('./discover');
 const SURF = require('./tm-surface');
+const DESIGN = require('./design');
 
 const STRIDE = {
   S: { name: 'Falsificação de identidade', en: 'Spoofing', ask: 'Quem poderia se passar por outro usuário, sistema ou componente, e o que ganharia com isso?' },
@@ -216,6 +217,15 @@ function evidenceFor(surface, disc, profile) {
  */
 function buildThreatModel({ ctx, controls, riskMap, profile, persisted = null, now }) {
   const disc = discover(ctx);
+  // Fase 1: jornada do usuário e camadas, calculadas só aqui (uma vez por execução). Não entram na assinatura da
+  // superfície nem no arquivo gravado: são desenho, recalculado a cada execução. Erro aqui não derruba a verificação.
+  try {
+    disc.journey = DESIGN.discoverJourney(ctx);
+    disc.layers = DESIGN.buildLayers(ctx, disc, disc.journey);
+  } catch (e) {
+    disc.journey = { pages: [], more: 0, kinds: [], globalNav: [], navFiles: [], navAreas: [], edges: 0, error: String(e.message).slice(0, 200) };
+    disc.layers = [];
+  }
   const byControl = new Map(controls.map((c) => [c.id, c]));
   const slots = new Map();
   for (const c of controls) {
