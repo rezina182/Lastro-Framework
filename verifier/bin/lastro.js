@@ -89,6 +89,11 @@ Uso:
   lastro gaps [--json]                       por que a nota está assim: o que está sem prova e por quê, o caminho de
                                              prova de cada controle manual (sonda, duas contas, código, plataforma ou
                                              pessoa), os indícios no código e o que provavelmente não se aplica
+  lastro limites [--out ARQ.md] [--json] [opções do check]
+                                             fase 7: o que o kit não mediu, o que você resolve hoje (rodar com
+                                             --url, --active ou --auth, declarar rotas), o que o kit precisa
+                                             evoluir (com o peso que cada evolução destravaria) e os limites de
+                                             leitura nesta aplicação
   lastro scope <auth|web|pii|realtime|uploads|assets|agent|core>
                                              só os controles de um assunto, com estado e o que fazer em cada um
   lastro adapter kiro [--write]              copia os arquivos de steering do Kiro para .kiro/steering do projeto
@@ -542,6 +547,23 @@ async function main(argv) {
     const report = await runCheck({ root });
     const g = PM.analyzeGaps(report);
     console.log(flags.json ? JSON.stringify(g, null, 2) : PM.formatGaps(g, { name: report.profile.name }));
+    return 0;
+  }
+
+  if (cmd === 'limites') {
+    // Só leitura: fase 7. O que o kit não mediu, o que se resolve hoje e o que o kit precisa evoluir.
+    // Aceita as mesmas opções de execução do check (--url, --active, --auth), com as mesmas travas.
+    const LIM = require('../src/limits');
+    printHttpNotice(root, flags);
+    const report = await runCheck({ root, ...httpOptions(flags) });
+    const L = LIM.buildLimits(report);
+    const text = flags.json ? `${JSON.stringify(L, null, 2)}\n` : LIM.formatLimits(report, L);
+    if (flags.out && flags.out !== true) {
+      const file = path.resolve(String(flags.out));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      console.log(`Limites gravados em ${file}`);
+    } else process.stdout.write(text);
     return 0;
   }
 

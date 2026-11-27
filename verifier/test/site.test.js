@@ -112,8 +112,8 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     for (const re of [/lastro\/fix-/, /nunca faz push/, /Falhas que pedem código e revisão/, /<strong>CORE-007<\/strong>/]) assert.match(pages['correcao.html'], re);
     // Validação: testes manuais ligados ao playbook e as decisões.
     for (const re of [/O que uma pessoa precisa testar/, /href="playbook\.html#pb-[A-Z]+-\d{3}"/, /Registro de decisões/, /Decisões pendentes/, /Provavelmente não se aplicam/]) assert.match(pages['validacao.html'], re);
-    // Limites (fase 7): sem --url, as sondas HTTP aparecem como lacuna, nunca como aprovadas.
-    for (const re of [/O que o LASTRO não mediu nesta execução/, /verificação automática que não rodou/, /Controles que a máquina ainda não testa/]) assert.match(pages['limites.html'], re);
+    // Limites (fase 7): sem --url, as sondas HTTP aparecem como algo a resolver hoje, nunca como aprovadas.
+    for (const re of [/O que não foi medido, e quem resolve/, /1\. O que você resolve hoje/, /2\. O que o kit precisa evoluir/, /3\. O que fica com uma pessoa/, /4\. Limites de leitura/]) assert.match(pages['limites.html'], re);
     // Referências: as fases, as partes transversais, o glossário e as fontes oficiais.
     for (const re of [/<strong>Sonda<\/strong>/, /<strong>CODEOWNERS<\/strong>/, /<strong>Prova parcial da máquina<\/strong>/, /Pacotes do catálogo/, /<strong>7\. Limites do LASTRO<\/strong>/, /Valem para todas as fases/, /Fontes oficiais/]) assert.match(pages['referencias.html'], re);
     // O projeto de teste não tem rotas: o desenho diz isso em vez de desenhar um mapa vazio, e traz o modelo de ameaças.

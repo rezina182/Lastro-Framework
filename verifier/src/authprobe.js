@@ -50,6 +50,66 @@ async function probeObjects(client, cfg, jars, legit, out) {
   }
 }
 
+/**
+ * AUTH-027, parte de escrita (BOLA na escrita): a conta a tenta alterar ou apagar o objeto da conta b.
+ * Só roda para o objeto que declara "writes" e que as duas contas leram (a leitura de cima já confirmou isso).
+ * Cuidados, porque esta sonda muda estado no ambiente de teste:
+ *  - antes de tentar no objeto da outra conta, a conta dona precisa conseguir fazer a mesma escrita no PRÓPRIO
+ *    objeto; senão a recusa não prova nada (body errado, token faltando) e o resultado é inconclusivo;
+ *  - depois de um PUT/PATCH aceito entre contas, o objeto é relido pela dona: a falha só vale se o corpo mudou de
+ *    fato ou a resposta foi 2xx (uma 2xx sem efeito é anotada, não reprovada);
+ *  - DELETE só com allowDelete: true no perfil, e por último, porque apaga o objeto de teste da outra conta;
+ *  - nunca contra o objeto da conta a no sentido inverso sem a mesma checagem (b -> a).
+ */
+async function probeObjectWrites(client, cfg, jars, legit, out) {
+  for (const o of cfg.objects || []) {
+    if (!(o.writes || []).length) continue;
+    const url = (acc) => fill(o.path, o.ids[acc]);
+    const ownA = await client.send('GET', url('a'), { jar: jars.a });
+    const ownB = await client.send('GET', url('b'), { jar: jars.b });
+    if (!granted(ownA) || !granted(ownB)) {
+      out.notes.push(`${NOTE} escrita entre contas inconclusiva em ${o.path}: uma conta não conseguiu ler o próprio objeto (HTTP ${ownA.status || 0} e ${ownB.status || 0}).`);
+      continue;
+    }
+    // PUT e PATCH primeiro; DELETE por último e só se o perfil confirmou.
+    const writes = [...o.writes].sort((x, y) => (x.method === 'DELETE') - (y.method === 'DELETE'));
+    for (const w of writes) {
+      const format = w.format || 'json';
+      const headers = (acc) => ({ ...(w.method === 'DELETE' ? {} : { 'content-type': contentType(format) }), ...legit, ...tokenHeader(cfg, jars.tokens[acc]) });
+      const body = w.method === 'DELETE' ? undefined : encodeBody(format, w.body);
+      if (w.method === 'DELETE') {
+        // Não há "DELETE legítimo" para conferir antes: apagar o próprio objeto o destruiria. A leitura de cima já
+        // mostrou que o objeto existe, então 2xx entre contas é falha e 403 ou 404 é o esperado.
+        for (const [from, to] of [['a', 'b'], ['b', 'a']]) {
+          const r = await client.send('DELETE', url(to), { jar: jars[from], headers: headers(from) });
+          out.tested += 1;
+          if (granted(r)) out.findings.push({ severity: 'critical', key: `bola-write:DELETE:${from}->${to}:${o.path}`, location: o.path, message: `Escrita entre contas quebrada: a conta ${from} apagou o objeto da conta ${to} em DELETE ${o.path} (HTTP ${r.status}). O servidor deve responder 403 ou 404.` });
+        }
+        continue;
+      }
+      // A dona consegue a escrita legítima no próprio objeto? Sem isso, a recusa entre contas não prova nada.
+      const okA = await client.send(w.method, url('a'), { jar: jars.a, headers: headers('a'), body });
+      const okB = await client.send(w.method, url('b'), { jar: jars.b, headers: headers('b'), body });
+      if (!granted(okA) || !granted(okB)) {
+        out.notes.push(`${NOTE} escrita entre contas inconclusiva em ${w.method} ${o.path}: a edição legítima no próprio objeto foi recusada (HTTP ${okA.status || 0} e ${okB.status || 0}). Ajuste "body" em writes${cfg.csrfToken ? '' : ' ou declare "csrfToken" se a aplicação usa token anti-CSRF'}.`);
+        continue;
+      }
+      for (const [from, to] of [['a', 'b'], ['b', 'a']]) {
+        const r = await client.send(w.method, url(to), { jar: jars[from], headers: headers(from), body });
+        out.tested += 1;
+        if (!granted(r)) continue;
+        // Aceitou. Relê pela dona para saber se mudou de verdade (uma 2xx sem efeito é anotada, não reprovada).
+        const back = await client.send('GET', url(to), { jar: jars[to] });
+        const changed = is2xx(back) && Object.entries(w.body).some(([k, v]) => typeof v === 'string' && String(back.body || '').includes(v) && v.length >= 3);
+        out.findings.push({
+          severity: 'critical', key: `bola-write:${w.method}:${from}->${to}:${o.path}`, location: o.path,
+          message: `Escrita entre contas quebrada: a conta ${from} alterou o objeto da conta ${to} em ${w.method} ${o.path} (HTTP ${r.status})${changed ? ' e a releitura mostra o valor gravado' : ''}. O servidor deve responder 403 ou 404.`,
+        });
+      }
+    }
+  }
+}
+
 async function probeCsrf(client, cfg, jars, legit, out) {
   for (const c of cfg.csrf || []) {
     const format = c.format || 'json';
@@ -243,6 +303,7 @@ async function runAuthProbes(ctx, cfg, accounts) {
 
   const results = emptyResults();
   await probeObjects(client, cfg, jars, legit, results['AUTH-027']);
+  await probeObjectWrites(client, cfg, jars, legit, results['AUTH-027']);
   await probeCsrf(client, cfg, jars, legit, results['WEB-013']);
   await probeCache(client, cfg, jars, results['WEB-010']);
   await probeLeaks(client, cfg, jars, results['CORE-056']);
@@ -256,7 +317,7 @@ async function runAuthProbes(ctx, cfg, accounts) {
   await probeRotation(client, cfg, accounts, jars, legit, session, results['AUTH-022']);
 
   const what = {
-    'AUTH-027': 'leituras entre contas e sem login', 'WEB-013': 'requisições de origem estranha', 'AUTH-023': 'replay do cookie após o logout',
+    'AUTH-027': 'leituras e escritas entre contas e leitura sem login', 'WEB-013': 'requisições de origem estranha', 'AUTH-023': 'replay do cookie após o logout',
     'AUTH-022': 'cookie adulterado e renovação no login', 'WEB-010': 'Cache-Control da rota autenticada',
     'CORE-056': 'campos secretos nas respostas e atribuição em massa', 'AUTH-028': 'campos extras gravados numa edição',
   };

@@ -191,3 +191,66 @@ test('authprobe: CSRF aceito com cookie SameSite=Strict é médio (defesa em pro
   assert.equal(sem.results['WEB-013'].findings[0].severity, 'high');
   assert.match(sem.results['WEB-013'].findings[0].message, /não tem SameSite=Strict nem Lax/);
 });
+
+// --- Escrita entre contas (AUTH-027, BOLA na escrita) ---
+
+const WRITES = { path: '/api/orders/{id}', ids: { a: '1', b: '2' }, writes: [{ method: 'PUT', body: { nota: 'teste-lastro' } }, { method: 'DELETE', allowDelete: true }] };
+const WCFG = { ...CFG, objects: [WRITES] };
+
+test('authprobe (escrita): aplicação que isola as contas passa em PUT e DELETE nos dois sentidos, sem achado', async () => {
+  const r = await probe({}, WCFG);
+  assert.deepEqual(keysOf(r, 'AUTH-027'), []);
+  // GET (a->b, b->a, anônimo) + PUT (a->b, b->a) + DELETE (a->b, b->a).
+  assert.equal(r.results['AUTH-027'].tested, 7);
+  assert.match(r.results['AUTH-027'].notes[0], /leituras e escritas entre contas/);
+  assert.match(r.results['AUTH-027'].notes[0], /não verifica o controle/);
+});
+
+test('authprobe (escrita): conta que altera ou apaga o objeto da outra é achado crítico, nos dois sentidos', async () => {
+  const r = await probe({ bolaWrite: true }, WCFG);
+  assert.deepEqual(keysOf(r, 'AUTH-027'), [
+    'bola-write:PUT:a->b:/api/orders/{id}', 'bola-write:PUT:b->a:/api/orders/{id}',
+    'bola-write:DELETE:a->b:/api/orders/{id}', 'bola-write:DELETE:b->a:/api/orders/{id}',
+  ]);
+  assert.ok(r.results['AUTH-027'].findings.every((f) => f.severity === 'critical'));
+  // A releitura confirma o valor gravado quando a escrita chegou ao objeto.
+  assert.match(r.results['AUTH-027'].findings[0].message, /a releitura mostra o valor gravado/);
+});
+
+test('authprobe (escrita): se a dona não consegue editar o próprio objeto, fica inconclusivo e a recusa entre contas não vira prova', async () => {
+  const r = await probe({ writeBroken: true }, { ...WCFG, objects: [{ ...WRITES, writes: [WRITES.writes[0]] }] });
+  assert.deepEqual(keysOf(r, 'AUTH-027'), []);
+  assert.ok(r.results['AUTH-027'].notes.some((n) => /escrita entre contas inconclusiva em PUT .*edição legítima no próprio objeto foi recusada/.test(n)));
+});
+
+test('authprobe (escrita): sem "writes" declarado, a sonda não escreve nada (só lê)', async () => {
+  const r = await probe({ bolaWrite: true }, CFG);
+  assert.deepEqual(keysOf(r, 'AUTH-027'), [], 'a leitura entre contas está correta neste servidor; a escrita não foi tentada');
+  assert.equal(r.results['AUTH-027'].tested, 3);
+});
+
+test('authprobe (escrita): token anti-CSRF declarado vai nas escritas legítimas e a sonda continua válida', async () => {
+  const cfg = { ...WCFG, csrfToken: { field: 'csrfToken', header: 'X-CSRF-Token' } };
+  const ok = await probe({ token: true }, cfg);
+  assert.deepEqual(keysOf(ok, 'AUTH-027'), []);
+  const bad = await probe({ token: true, bolaWrite: true }, cfg);
+  assert.ok(keysOf(bad, 'AUTH-027').includes('bola-write:PUT:a->b:/api/orders/{id}'));
+});
+
+test('authschema (escrita): DELETE exige allowDelete, PUT exige corpo, e o corpo não vai em DELETE', () => {
+  const { validateAuthProbes } = require('../src/authschema');
+  const base = { login: CFG.login, accounts: CFG.accounts, protected: CFG.protected };
+  const withWrites = (writes) => validateAuthProbes({ ...base, objects: [{ path: '/api/orders/{id}', ids: { a: '1', b: '2' }, writes }] });
+  assert.deepEqual(withWrites(WRITES.writes), []);
+  assert.match(withWrites([{ method: 'DELETE' }]).join(' '), /allowDelete/);
+  assert.match(withWrites([{ method: 'DELETE', allowDelete: true, body: { x: 1 } }]).join(' '), /DELETE não leva corpo/);
+  assert.match(withWrites([{ method: 'PUT' }]).join(' '), /exige a edição legítima/);
+  assert.match(withWrites([{ method: 'GET', body: { x: 1 } }]).join(' '), /writes\[0\]\.method/);
+  assert.match(withWrites([{ method: 'PUT', body: { x: 1 }, allowDelete: true }]).join(' '), /só vale para DELETE/);
+  assert.match(withWrites('PUT').join(' '), /lista de até/);
+});
+
+test('authprobe (escrita): nenhum resultado carrega cookie, senha, usuário nem o corpo enviado', async () => {
+  const r = await probe({ bolaWrite: true }, WCFG);
+  assert.doesNotMatch(JSON.stringify(r), /sid=|"pa"|"pb"|alice|bob|teste-lastro/);
+});

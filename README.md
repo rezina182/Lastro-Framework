@@ -89,7 +89,7 @@ O agente prepara; quem decide e publica é você. Detalhes em [docs/KIRO.md](doc
 - **4 Priorização:** o que fazer primeiro, por que importa e o que cabe ao dev e à segurança.
 - **5 Correção:** o que o kit corrige numa branch para alguém aceitar no PR, e o que pede código.
 - **6 Validação:** os testes manuais ligados ao playbook e as decisões registradas.
-- **7 Limites:** o que o kit não mediu nesta aplicação.
+- **7 Limites:** o que o kit não mediu, o que você resolve hoje e o que o kit precisa evoluir, com o peso que cada evolução destravaria (também em `lastro limites`).
 - **8 Painel:** indicadores, as notas por dimensão (segurança, qualidade, boas práticas, maturidade do SSDLC e conformidade), evolução, histórico e exportação em CSV.
 - **Referências:** as fases, o glossário (sonda, CODEOWNERS, playbook...) e as fontes oficiais.
 

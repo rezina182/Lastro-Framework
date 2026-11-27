@@ -25,6 +25,28 @@ function oneOf(v, list, where, errs) {
   if (!list.includes(v)) errs.push(`${where}: valor inválido (esperado: ${list.join('|')})`);
 }
 
+const WRITE_METHODS = ['PUT', 'PATCH', 'DELETE'];
+
+// Cada escrita que a sonda de acesso por objeto tenta entre contas. PUT/PATCH exigem um body seguro (a edição
+// legítima que a dona faria); DELETE só roda com allowDelete: true, porque apaga o objeto de teste da outra conta.
+function validateWrites(list, where, errs) {
+  if (!Array.isArray(list) || list.length > MAX_LIST) { errs.push(`${where}: lista de até ${MAX_LIST} itens`); return; }
+  list.forEach((m, i) => {
+    const mw = `${where}[${i}]`;
+    if (!isObj(m)) { errs.push(`${mw}: deve ser objeto`); return; }
+    keys(m, ['method'], ['body', 'format', 'allowDelete'], mw, errs);
+    oneOf(m.method, WRITE_METHODS, `${mw}.method`, errs);
+    if (m.format !== undefined) oneOf(m.format, FORMATS, `${mw}.format`, errs);
+    if (m.method === 'DELETE') {
+      if (m.allowDelete !== true) errs.push(`${mw}: DELETE entre contas apaga o objeto de teste da outra conta; confirme com "allowDelete": true (só em ambiente de teste descartável)`);
+      if (m.body !== undefined) errs.push(`${mw}.body: DELETE não leva corpo`);
+    } else {
+      if ('allowDelete' in m) errs.push(`${mw}.allowDelete: só vale para DELETE`);
+      if (!isObj(m.body) || Object.keys(m.body).length === 0 || Object.keys(m.body).length > 20 || JSON.stringify(m.body).length > 4000) errs.push(`${mw}.body: ${m.method} exige a edição legítima (1 a 20 campos, até 4000 caracteres)`);
+    }
+  });
+}
+
 function validateAuthProbes(a) {
   const errs = [];
   const w = 'profile.authProbes';
@@ -94,7 +116,7 @@ function validateAuthProbes(a) {
       a.objects.forEach((o, i) => {
         const ow = `${w}.objects[${i}]`;
         if (!isObj(o)) { errs.push(`${ow}: deve ser objeto`); return; }
-        keys(o, ['path', 'ids'], [], ow, errs);
+        keys(o, ['path', 'ids'], ['writes'], ow, errs);
         routePath(o.path, `${ow}.path`, errs);
         if (typeof o.path === 'string' && !o.path.includes('{id}')) errs.push(`${ow}.path: use {id} no lugar do identificador do objeto`);
         if (isObj(o.ids)) {
@@ -102,6 +124,9 @@ function validateAuthProbes(a) {
           for (const k of ['a', 'b']) if (k in o.ids && !ID_VALUE.test(String(o.ids[k]))) errs.push(`${ow}.ids.${k}: identificador de 1 a 64 caracteres (letras, números, _ e -)`);
           if (o.ids.a !== undefined && String(o.ids.a) === String(o.ids.b)) errs.push(`${ow}.ids: o objeto da conta a e o da conta b precisam ser diferentes`);
         } else if ('ids' in o) errs.push(`${ow}.ids: deve ser objeto com o identificador do objeto de cada conta`);
+        // Escritas entre contas (AUTH-027, a parte de BOLA na escrita): a conta a tenta alterar o objeto da conta b.
+        // Muda estado no ambiente de teste.
+        if (o.writes !== undefined) validateWrites(o.writes, `${ow}.writes`, errs);
       });
     }
   }

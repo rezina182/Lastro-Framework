@@ -4,7 +4,9 @@
 //   bola: qualquer conta logada lê o objeto de outra; anonRead: objeto legível sem login; csrf: aceita origem estranha;
 //   logoutBug: o logout só apaga o cookie; openProtected: a rota "protegida" responde a anônimos;
 //   cacheBug: /api/me sem Cache-Control: no-store; fixation: o login reaproveita o id de sessão que o cliente mandou;
-//   tamperBug: aceita um id de sessão com o último caractere trocado.
+//   tamperBug: aceita um id de sessão com o último caractere trocado;
+//   bolaWrite: qualquer conta logada altera (PUT/PATCH) e apaga (DELETE) o pedido de outra; writeBroken: a edição
+//   legítima do próprio pedido é recusada (a sonda de escrita deve ficar inconclusiva).
 // Contas: alice/pa e bob/pb. Pedido 1 é de alice e pedido 2 é de bob.
 
 const { serve } = require('./helpers');
@@ -16,6 +18,8 @@ function app(opt = {}) {
   const sessions = new Map();
   const tokens = new Map();
   const profiles = new Map();
+  const orders = new Map();
+  const deleted = new Set();
   let counter = 0;
   // opt.token: como muitas aplicações reais, exige o cabeçalho X-CSRF-Token (devolvido no login) em toda escrita.
   const tokenOk = (req, sid) => !opt.token || (sid && req.headers['x-csrf-token'] === tokens.get(sid));
@@ -62,8 +66,23 @@ function app(opt = {}) {
       const m = /^\/api\/orders\/(\d+)$/.exec(url);
       if (m) {
         if (!opt.anonRead && !user) return send(401, { error: 'login' });
-        if (!opt.bola && !opt.anonRead && OWNER[m[1]] !== user) return send(403, { error: 'proibido' });
-        return send(200, { id: Number(m[1]), owner: OWNER[m[1]], total: 99 });
+        const isWrite = ['PUT', 'PATCH', 'DELETE'].includes(req.method);
+        // bola: falha de leitura. bolaWrite: falha só de escrita (lê com o dono certo, mas deixa qualquer conta escrever).
+        if (!isWrite && !opt.bola && !opt.anonRead && OWNER[m[1]] !== user) return send(403, { error: 'proibido' });
+        if (isWrite) {
+          if (!user) return send(401, { error: 'login' });
+          if (!tokenOk(req, sid)) return send(403, { error: 'token' });
+          if (!opt.bolaWrite && OWNER[m[1]] !== user) return send(404, { error: 'nao encontrado' });
+          if (deleted.has(m[1])) return send(404, { error: 'nao encontrado' });
+          if (req.method === 'DELETE') { deleted.add(m[1]); return send(204, {}); }
+          // writeBroken: a dona não consegue nem editar o próprio pedido (corpo recusado): a sonda fica inconclusiva.
+          if (opt.writeBroken) return send(400, { error: 'corpo' });
+          const j = JSON.parse(raw || '{}');
+          orders.set(m[1], { ...(orders.get(m[1]) || {}), ...j });
+          return send(200, { ok: true });
+        }
+        if (deleted.has(m[1])) return send(404, { error: 'nao encontrado' });
+        return send(200, { id: Number(m[1]), owner: OWNER[m[1]], total: 99, ...(orders.get(m[1]) || {}) });
       }
       if (url === '/api/profile' && req.method === 'POST') {
         if (!user) return send(401, { error: 'login' });

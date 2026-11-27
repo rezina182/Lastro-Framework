@@ -64,7 +64,16 @@ O que a máquina não prova sozinha vira roteiro: `lastro playbook` traz o passo
 
 ## Fase 7. Limites do LASTRO
 
-O que o kit não mediu nesta aplicação, e por quê: verificação automática que não rodou, sonda sem rota para testar e controle manual que a máquina ainda não testa, agrupado pelo caminho que poderia prová-lo. Nada disso conta como aprovado. Cada linha é candidata à evolução do kit, e as lições de cada aplicação ([CONTRIBUTING.md](../CONTRIBUTING.md)) alimentam o catálogo. `lastro bench` mede a efetividade do kit. **Falta:** um relatório próprio, com a evolução que resolveria cada lacuna.
+O que o kit não mediu nesta aplicação, e por quê: verificação automática que não rodou, sonda sem rota para testar e controle manual que a máquina ainda não testa, agrupado pelo caminho que poderia prová-lo. Nada disso conta como aprovado. Cada linha é candidata à evolução do kit, e as lições de cada aplicação ([CONTRIBUTING.md](../CONTRIBUTING.md)) alimentam o catálogo. `lastro bench` mede a efetividade do kit.
+
+O relatório próprio (`lastro limites`, ou `--out limites.md`, e a aba Limites) separa o que não foi medido em quatro partes:
+
+1. **O que você resolve hoje, sem mudar o kit:** rodar com `--url`, `--active` ou `--auth` (só em local ou staging) e declarar no perfil as rotas que as sondas precisam.
+2. **O que o kit precisa evoluir:** os controles manuais que a máquina ainda não testa, agrupados pela evolução que os provaria (sondas novas, sondas com duas contas, leituras do código, configuração da plataforma), com o peso de nota que cada evolução destravaria. É a fila de evolução do LASTRO.
+3. **O que fica com uma pessoa:** processo, documento e teste que nenhuma máquina faz, mais os que a máquina já testa em parte e os que provavelmente não se aplicam.
+4. **Limites de leitura nesta aplicação:** rotas sem autenticação vista, dados sem área ligada, páginas sem caminho, framework que o kit não lê, infraestrutura e CI fora do repositório.
+
+**Falta:** juntar os limites de várias aplicações numa fila única de evolução do kit, e acompanhar no histórico quanto do peso cada evolução já destravou.
 
 ## Fase 8. Painel
 

@@ -16,6 +16,7 @@ const PM = require('./proofmap');
 const { PHASES, CROSS, byN } = require('./phases');
 const { FIXABLE } = require('./fix/plan');
 const DIM = require('./dimensions');
+const LIM = require('./limits');
 const { loadCatalog } = require('./catalog');
 const L = require('./links');
 
@@ -464,41 +465,51 @@ function phaseFacts(report, now) {
   };
 }
 
-/** O que o kit não mediu nesta aplicação, e por quê: a fila de evolução do LASTRO. */
-function limitsSection(report) {
-  const ctl = report.controls.filter((c) => c.state !== 'not_applicable').map((c) => ({ ...c, findings: c.findings || [], notes: c.notes || [] }));
-  const gaps = PM.analyzeGaps({ ...report, controls: ctl });
-  const probeGaps = ctl.filter((c) => c.notes.some((n) => PROBE_GAP.test(n)));
-  const notYet = gaps.items.filter((i) => !i.runsToday && !i.likelyNA);
-  const byVia = {};
-  for (const i of notYet) (byVia[i.via] = byVia[i.via] || []).push(i.id);
-  const EVOL = {
-    sonda: 'nova sonda HTTP do kit', 'sonda-auth': 'nova sonda com duas contas de teste', codigo: 'nova leitura do código',
-    plataforma: 'leitura da configuração da plataforma (API do GitHub ou da nuvem)', pessoa: 'continua com uma pessoa (processo ou documento)',
-  };
-  const out = ['<section id="limites" aria-labelledby="t-lim"><h2 id="t-lim">O que o LASTRO não mediu nesta execução</h2>'];
-  out.push('<p class="lead">Nada aqui conta como aprovado. Cada linha é algo que o kit não mediu, e o caminho para ele passar a medir. É a fila de evolução do LASTRO: as lições de cada aplicação alimentam o catálogo.</p>');
-  const rows = [
-    ...gaps.automatedNotRun.map((x) => [`<strong>${h(x.id)}</strong> ${h(x.title)}`, 'verificação automática que não rodou', h(clip(x.why || 'sem detalhe', 160)), 'rodar no ambiente certo (por exemplo --url, --active ou --auth)']),
-    ...probeGaps.map((c) => [`<strong>${h(c.id)}</strong> ${h(c.title)}`, 'sonda sem o que testar', h(clip(c.notes.find((n) => PROBE_GAP.test(n)), 160)), 'declarar as rotas no perfil, ou estender a sonda']),
-  ];
-  out.push(rows.length
-    ? table('Não medido nesta execução', ['Controle', 'Tipo de lacuna', 'Motivo', 'O que resolve'], rows)
-    : '<p class="empty">Toda verificação automática rodou e nenhuma sonda ficou sem o que testar.</p>');
-  out.push('</section><section id="ainda-nao" aria-labelledby="t-an"><h2 id="t-an">Controles que a máquina ainda não testa</h2>');
-  out.push('<p>Controles manuais sem prova, agrupados pelo caminho que poderia prová-los. Enquanto o kit não evolui, cada um passa por uma pessoa na aba Validação.</p>');
-  out.push(notYet.length
-    ? table('Controles manuais sem prova, pelo caminho que poderia prová-los', ['Caminho', 'Controles', 'Evolução do kit que resolveria'], Object.entries(byVia).sort((a, b) => b[1].length - a[1].length).map(([via, ids]) => [
-      h(PM.VIA[via] || via), h(`${ids.length}: ${ids.slice(0, 12).join(', ')}${ids.length > 12 ? '...' : ''}`), h(EVOL[via] || '-'),
-    ]))
-    : '<p class="empty">Nenhum.</p>');
-  out.push('</section>');
-  return out;
-}
-
-/** Fase 7: o que o kit não mediu nesta aplicação. */
+/** Fase 7: o que o kit não mediu nesta aplicação, o que você resolve hoje e o que o kit precisa evoluir. */
 function limitsPage({ report, now, theme }) {
-  return tabPage('limites.html', { report, theme, now, sections: limitsSection(report), nav: [['limites', 'Não medido'], ['ainda-nao', 'A máquina ainda não testa']] });
+  const L = LIM.buildLimits(report);
+  const pt = (n) => pctText(n);
+  const idsText = (list, n = 16) => `${list.slice(0, n).join(', ')}${list.length > n ? ` e mais ${list.length - n}` : ''}`;
+  const sections = [];
+  sections.push('<section id="resumo-limites" aria-labelledby="t-rl"><h2 id="t-rl">O que não foi medido, e quem resolve</h2>');
+  sections.push('<p class="lead">Nada aqui conta como aprovado. Parte do que não foi medido você resolve hoje, rodando o kit no ambiente certo. Parte depende de o kit evoluir: é a fila de evolução do LASTRO. O resto fica com uma pessoa.</p><div class="cards">');
+  sections.push(kpi('Você resolve hoje', h(pt(L.todayWeightPct)), `do peso, em ${num(L.today.reduce((s, a) => s + a.controls.length, 0))} controle(s): rodar no ambiente certo ou declarar rotas`, L.today.length ? 'warn' : 'ok'));
+  sections.push(kpi('O kit precisa evoluir', h(pt(L.kitWeightPct)), `do peso poderia ser provado pela máquina, em ${num(L.evolutions.length)} caminho(s) de evolução`, 'info'));
+  sections.push(kpi('Fica com uma pessoa', h(pt(L.human.weightPct)), `do peso, em ${num(L.human.controls.length)} controle(s) de processo ou documento`, 'info'));
+  sections.push('</div></section>');
+
+  sections.push('<section id="hoje" aria-labelledby="t-hoje"><h2 id="t-hoje">1. O que você resolve hoje, sem mudar o kit</h2>');
+  if (!L.today.length) sections.push('<p class="empty">Nada: toda verificação automática rodou e nenhuma sonda ficou sem o que testar.</p>');
+  else {
+    sections.push('<ol class="decide-grid">');
+    for (const a of L.today) sections.push(`<li class="decide d-warn"><p class="decide-who">${h(`${a.controls.length} controle(s) · ${pt(a.weightPct)} do peso`)}</p><h3>${h(a.title)}</h3><p>${h(a.how)}</p><p class="why">${h(idsText(a.controls))}</p></li>`); // lastro-ignore xss-sinks: textos escapados com h()
+    sections.push('</ol><p class="why">Sondas ativas e autenticadas só em local ou staging, nunca em produção, e sempre com aviso a quem cuida do ambiente.</p>');
+  }
+  sections.push('</section>');
+
+  sections.push('<section id="evolucoes" aria-labelledby="t-evo2"><h2 id="t-evo2">2. O que o kit precisa evoluir</h2>');
+  if (!L.evolutions.length) sections.push('<p class="empty">Nenhum controle manual aberto que uma evolução do kit provaria.</p>');
+  else {
+    sections.push(`<p>${h(`Controles manuais sem prova que a máquina ainda não testa, agrupados pela evolução que os provaria. Juntas, elas destravariam até ${pt(L.kitWeightPct)} do peso desta aplicação.`)}</p>`);
+    sections.push('<div class="panel">', rankList(L.evolutions.map((e) => ({ name: e.title, nameHtml: h(e.title), value: Math.min(10, e.weightPct / 5), text: pt(e.weightPct), sub: `${e.controls.length} controle(s)${e.high.length ? `, ${e.high.length} alto(s) ou crítico(s)` : ''}` })), 'Peso que cada evolução do kit destravaria'), '</div>');
+    sections.push('<div class="why-grid" style="margin-top:16px">');
+    for (const e of L.evolutions) sections.push(`<article class="why-card"><h3>${h(e.title)}</h3><p>${h(e.what)}</p><span class="label">Controles</span><p>${h(idsText(e.controls))}</p></article>`); // lastro-ignore xss-sinks: textos escapados com h()
+    sections.push('</div><p class="why">A barra é a parte do peso que a evolução destravaria (escala até 50%). Uma sonda nova só entra no kit com teste de caso bom e de caso ruim, e com a lição da aplicação que mostrou a lacuna.</p>');
+  }
+  sections.push('</section>');
+
+  sections.push('<section id="pessoa" aria-labelledby="t-pes"><h2 id="t-pes">3. O que fica com uma pessoa</h2>');
+  sections.push(L.human.controls.length ? `<p>${h(`${L.human.controls.length} controle(s), ${pt(L.human.weightPct)} do peso, dependem de processo, documento ou teste de uma pessoa: ${idsText(L.human.controls, 30)}.`)} O roteiro de cada um está na aba <a href="validacao.html#manuais">Validação</a>.</p>` : '<p class="empty">Nenhum.</p>');
+  if (L.partial.controls.length) sections.push(`<p>${h(`Em parte já testados pela máquina (a sonda que passa ajuda a atestação, mas não prova o controle inteiro): ${idsText(L.partial.controls)}.`)}</p>`);
+  if (L.likelyNA.length) sections.push(`<p>${h(`Provavelmente não se aplicam, para uma pessoa confirmar: ${idsText(L.likelyNA)}.`)}</p>`);
+  sections.push('</section>');
+
+  sections.push('<section id="leitura" aria-labelledby="t-lei"><h2 id="t-lei">4. Limites de leitura nesta aplicação</h2>');
+  sections.push(L.reading.length
+    ? table('O que a descoberta não enxerga aqui', ['Limite', 'Por quê', 'Evolução que resolveria'], L.reading.map((x) => [`<strong>${h(x.title)}</strong>`, h(x.text), h(x.evolution)]))
+    : '<p class="empty">Nenhum limite de leitura apareceu nesta execução.</p>');
+  sections.push('<p class="why">No terminal, o mesmo relatório: <code>lastro limites</code> (ou <code>--out limites.md</code>).</p></section>');
+  return tabPage('limites.html', { report, theme, now, sections, nav: [['resumo-limites', 'Resumo'], ['hoje', 'Você resolve hoje'], ['evolucoes', 'O kit precisa evoluir'], ['pessoa', 'Com uma pessoa'], ['leitura', 'Limites de leitura']] });
 }
 
 /** Referências: as fases, as partes transversais, a legenda (glossário) e as fontes oficiais. */

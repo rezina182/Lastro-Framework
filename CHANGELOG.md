@@ -4,6 +4,13 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (sonda de escrita entre contas)
+- A sonda de acesso por objeto (AUTH-027) passa a tentar também `PUT`, `PATCH` e `DELETE` no objeto da outra conta, quando o item de `authProbes.objects` declara `writes`. Achado crítico se a escrita for aceita, nos dois sentidos, com a releitura pela dona para dizer se o valor foi gravado. Foi a lacuna que o App C mostrou: as rotas por id só têm `PUT` e `DELETE`, e a sonda só lia.
+- Travas, porque a sonda muda dados no ambiente de teste: a dona precisa conseguir a mesma edição no próprio objeto antes da tentativa entre contas (senão fica inconclusiva, nunca aprovada); `DELETE` só roda com `"allowDelete": true` no perfil e é validado pelo esquema; `DELETE` não leva corpo; passar não verifica o controle. Nenhum resultado carrega cookie, senha, usuário nem o corpo enviado.
+
+### Adicionado (fase 7: relatório dos limites do kit)
+- `lastro limites` (com `--out` e `--json`) e a aba Limites refeita em quatro partes: o que você resolve hoje sem mudar o kit (rodar com `--url`, `--active` ou `--auth`, declarar rotas no perfil), o que o kit precisa evoluir (sondas novas, sondas com duas contas, leituras do código, configuração da plataforma, cada uma com o peso de nota que destravaria), o que fica com uma pessoa e os limites de leitura nesta aplicação (rotas sem autenticação vista, dados sem área, páginas sem caminho, framework não lido, infraestrutura e CI fora do repositório). Só organiza o que o relatório já tem; não muda estado nem nota.
+
 ### Adicionado (fase 8: notas por dimensão e exportação)
 - No Painel, a nota separada em cinco dimensões: segurança, qualidade (QA) e boas práticas (a mesma conta da nota geral, só com os controles daquela natureza e o teto dos bloqueantes dela), maturidade do SSDLC (média das fases do ciclo, mostrando a mais fraca) e conformidade com o catálogo (controles verificados sobre os aplicáveis, e os requisitos do ASVS nível 2 verificados). Natureza sem controle aplicável fica "n/d", nunca 10.
 - `lastro report --format csv` (ou `--out arquivo.csv`): um controle por linha, separado por ponto e vírgula, com proteção contra injeção de fórmula nas células. O portal grava junto `controles.csv` e `notas.csv`, também redigidos pelo `--redact`. PDF pela impressão do navegador, já preparada no CSS.

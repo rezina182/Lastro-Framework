@@ -93,10 +93,11 @@ const PHASES = [
     does: [
       'Mostra o que não foi medido nesta execução e por quê: verificação automática que não rodou, sonda sem rota para testar, controle que só uma pessoa confere.',
       'Cada lacuna é uma candidata à evolução do kit; as lições de cada aplicação alimentam o catálogo.',
+      'Relatório próprio (lastro limites e a aba Limites): o que você resolve hoje, o que o kit precisa evoluir, com o peso de nota que cada evolução destravaria, o que fica com uma pessoa e os limites de leitura nesta aplicação.',
     ],
-    commands: ['lastro gaps', 'lastro bench'],
+    commands: ['lastro limites', 'lastro gaps', 'lastro bench'],
     pages: ['limites.html'], status: 'parcial',
-    missing: ['Relatório próprio, com a evolução do kit que resolveria cada lacuna.'],
+    missing: ['Juntar os limites de várias aplicações numa fila única de evolução do kit.', 'Acompanhar no histórico quanto do peso cada evolução já destravou.'],
   },
   {
     n: 8, id: 'painel', title: 'Painel',

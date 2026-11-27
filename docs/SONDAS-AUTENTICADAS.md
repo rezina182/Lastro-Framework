@@ -4,7 +4,7 @@ As sondas comuns só fazem GET sem login. Por isso falhas de lógica, como "a co
 
 | Controle | O que a sonda faz | Achado |
 |---|---|---|
-| AUTH-027 (acesso por objeto) | A conta A lê o objeto da conta B, e o contrário. Depois, um anônimo lê o objeto | Crítico se uma conta lê o objeto da outra. Alto se o anônimo lê |
+| AUTH-027 (acesso por objeto) | A conta A lê o objeto da conta B, e o contrário. Depois, um anônimo lê o objeto. Se o objeto declara `writes`, a conta A tenta alterar (`PUT`, `PATCH`) e apagar (`DELETE`) o objeto da conta B, e o contrário | Crítico se uma conta lê, altera ou apaga o objeto da outra. Alto se o anônimo lê |
 | WEB-013 (CSRF) | Envia a requisição legítima e depois a mesma requisição com `Origin` de outro site e sem token | Alto se a forjada for aceita |
 | AUTH-023 (logout) | Faz logout e reenvia o cookie antigo | Alto se o cookie antigo ainda vale |
 | AUTH-003 (cookie de sessão) | O cookie do login entra na análise de cookies que já existia | Os achados de `Secure`, `HttpOnly`, `SameSite` e prefixo |
@@ -12,6 +12,33 @@ As sondas comuns só fazem GET sem login. Por isso falhas de lógica, como "a co
 | WEB-010 (cache) | Lê o `Cache-Control` da rota `protected` com a sessão aberta | Médio se não houver `no-store` nem `private` |
 | CORE-056 (campos devolvidos) | Lê a rota `protected` e os objetos da conta a e procura campos que nunca deveriam sair (hash de senha, segredo do MFA, token de troca de senha, chave de API) | Alto se algum aparece |
 | AUTH-028 e CORE-056 (atribuição em massa) | Para cada rota de `massAssignment`, manda a edição legítima com campos extras (`role`, `isAdmin`, `ownerId`, `status`...) e relê o registro | Alto se algum campo extra voltou gravado |
+
+### Escrita entre contas (`writes`)
+
+A leitura entre contas é a metade do problema: uma rota pode devolver 403 no `GET` e aceitar o `PUT` ou o `DELETE` do mesmo objeto. Cada item de `objects` pode declarar `writes`, e a sonda faz, só com as duas contas de teste:
+
+1. confirma que cada conta lê o **próprio** objeto (senão fica inconclusiva);
+2. para `PUT` e `PATCH`, confirma que a dona consegue a mesma edição no **próprio** objeto, com o seu `body`. Sem isso, a recusa entre contas não prova nada (corpo errado, token faltando), e o resultado é **inconclusivo**, nunca aprovado;
+3. a conta A tenta a escrita no objeto da conta B, e o contrário. Se for aceita, é **crítico**; a mensagem diz se a releitura mostrou o valor gravado;
+4. por último, e só com `"allowDelete": true`, a conta A tenta `DELETE` no objeto da conta B, e o contrário.
+
+```json
+"objects": [{
+  "path": "/api/pedidos/{id}", "ids": { "a": "101", "b": "202" },
+  "writes": [
+    { "method": "PUT", "body": { "observacao": "teste do lastro" } },
+    { "method": "DELETE", "allowDelete": true }
+  ]
+}]
+```
+
+Cuidados, porque esta sonda **muda dados**:
+
+- só em ambiente local ou de staging descartável, nunca em produção (a trava do `--auth` já impede a URL de produção do perfil);
+- use objetos criados só para o teste. Se a aplicação tiver o defeito, o `PUT` grava e o `DELETE` **apaga o objeto da outra conta de teste**. Recrie os dados antes de rodar de novo;
+- o `DELETE` exige a confirmação por escrito no perfil (`allowDelete`), e o kit recusa o perfil sem ela;
+- o `body` do `PUT` e do `PATCH` deve ser uma edição inofensiva do próprio objeto (um campo de texto livre), nunca um campo de permissão;
+- passar **não verifica o controle**: só vale para os objetos e métodos declarados. O `AUTH-027` segue dependendo de atestação.
 
 A atribuição em massa grava na conta de teste a: depois de um achado, a conta pode ter ficado com `role: "admin"`. Recrie a conta antes de outros testes. Exemplo de configuração:
 
