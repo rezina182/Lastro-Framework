@@ -15,6 +15,21 @@ Visão: o LASTRO como base do ciclo de desenvolvimento com IA, para aplicação 
 7. Histórico em `.lastro/history/` e portal estático (`lastro site`) com a evolução, a arquitetura e o modelo de ameaças, com visão por papel (dev e segurança). Feito: `lastro history` e `lastro site` ([PORTAL.md](PORTAL.md)), com nota de 0 a 10 ([SCORE.md](SCORE.md)), páginas "Implementado por escopo" e "Decisões" e a história dos resultados (já feito, atenção, fazer agora, decidir) no portal e no relatório. Falta: portal de vários repositórios (`lastro app`) e job de exemplo no CI.
 8. Revisão dos frameworks de mercado (AI-DLC, SAMM, OWASP LLM e Agentic, NIST AI RMF, ISO 42001, SLSA, Scorecard, SBOM), cada um com leitura da fonte oficial.
 
+## Ajustes vindos do teste completo no App B (a fazer)
+
+1. **Ameaça por ameaça no portal.** Na aba Desenho, cada ameaça com a pergunta do STRIDE, os controles ligados (com o estado de cada um), o que a deixa exposta ou sem prova e a decisão registrada. Hoje o portal só traz uma linha por ameaça, e o detalhe fica escondido no relatório.
+2. **Calibrar o estado "exposta".** Achado de gravidade baixa só em arquivo de teste e achado com supressão justificada não deveriam expor uma ameaça. No App B, as 10 ameaças expostas vinham só de falso positivo (AUTH-044 e CORE-059) e de achados em `tests/`.
+3. **Explicar as decisões na tela.** Mostrar junto do modelo o que significa cada decisão: `mitigate` é o compromisso de tratar, não o estado "mitigada"; `accept` exige motivo, dono e validade; `not_applicable` exige motivo.
+   - Regra de linguagem para toda a interface (portal): para cada ação pedida ao usuário, dizer em palavras simples o que ela significa, o que muda quando ele confirma e o que **não** muda. Exemplo validado com o dono do App B: "mitigate é o compromisso de tratar; a ameaça só fica mitigada quando os controles tiverem prova". Usar esse padrão nas abas de decisão, priorização e correção.
+4. **Markdown do modelo de ameaças.** O arquivo gerado com `--out` diz "rascunho não gravado" mesmo quando o `--write` gravou o `.lastro/threat-model.json` na mesma execução.
+5. **AUTH-044 seguir middleware entre arquivos.** A rota que recebe a autenticação numa lista passada por parâmetro (`...antesUpload`, montada em outro arquivo) aparece como "sem autenticação vista".
+6. **CORE-012 e `.lastro/` fora do Git.** Quando `.lastro/` está ignorado, o kit não vê o `threat-model.json` e diz "nenhum threat model". A mensagem deveria apontar que o arquivo existe mas não está versionado.
+7. **Hook `lastro-stop` fora do repositório do kit.** Sem `LASTRO_CLI`, o hook sai sem fazer nada e sem avisar. O adaptador deveria explicar como configurar a variável ao instalar.
+8. **Rodadas seguidas e o limitador do app.** Sondas ativas repetidas acumulam falhas por IP no limitador da aplicação, e a rodada seguinte fica inconclusiva (HTTP 429 no login das contas de teste). Documentar a espera entre rodadas e mostrar no relatório quando a inconclusão veio de 429.
+9. **Repetir uma vez quando a rota da sonda autenticada esgota o tempo.** No staging do App B (hospedagem que demora a responder), a rota `protected` não respondeu a tempo em 2 de 4 rodadas, e todas as sondas autenticadas ficaram inconclusivas. Uma nova tentativa, com espera, evitaria perder a rodada inteira; o resultado continua inconclusivo se falhar de novo.
+10. **Backlog com prioridade que separa o real do ruído.** O `lastro backlog` marcou como P0 dezenas de controles, inclusive falsos positivos e achados só em `tests/`. A prioridade deveria pesar o tipo de achado (real, teste, falso positivo justificado) e o que as sondas já testaram.
+11. **Guardar a última prova das sondas, com data.** Depois do teste, o ambiente volta ao normal (no App B, o anti-robô real foi religado) e uma rodada nova não consegue mais entrar com as contas de teste. Hoje o portal regenerado perde as provas das sondas. O kit deveria manter o último resultado de cada sonda, com data e validade, e mostrar quando ele vence, sem nunca virar "verificado" por conta própria.
+
 ## Próximo (v0.2)
 
 - Adaptador Kiro: steering por tipo de arquivo, hooks que falham fechado (sem rede) e skills de threat model e de adoção.
