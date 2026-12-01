@@ -16,7 +16,7 @@ O LASTRO parte de uma regra: **o que obriga fica fora do modelo**. A IA é orien
 
 ## O que ele faz, fase por fase
 
-O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação nova, o ciclo começa no desenho e na construção; numa existente, no desenho e no diagnóstico. Depois do painel, o ciclo recomeça a cada versão.
+O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação nova, o ciclo começa no desenho e na construção; numa existente, no desenho e no diagnóstico. Depois do dashboard, o ciclo recomeça a cada versão.
 
 | Fase | Pergunta que responde | Comando principal |
 |---|---|---|
@@ -28,7 +28,7 @@ O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação no
 | 5. Correção automática | O que a máquina corrige numa branch própria, para o responsável aceitar no PR | `lastro fix` |
 | 6. Validação humana | O que uma pessoa precisa conferir, com o roteiro e a atestação pronta | `lastro playbook` |
 | 7. Limites do LASTRO | O que o kit ainda não cobre nesta aplicação, e o que resolveria | `lastro gaps`, `lastro bench` |
-| 8. Painel | A nota sincera, as deficiências e a evolução, para exportar | `lastro site`, `lastro history` |
+| 8. Dashboard | A Nota SSDLC (o ciclo seguro, no que foi comprovado), o que fazer por risco e a evolução | `lastro site`, `lastro history` |
 
 `lastro fases` mostra as fases no terminal e `lastro fases N` o detalhe de uma, com o que ainda falta construir nela. A descrição completa está em [docs/FASES.md](docs/FASES.md).
 

@@ -28,6 +28,8 @@ const { buildArchitecture, buildSystemArchitecture } = require('./architecture')
 const { loadSystem, resolveRepos, FILE: SYSTEM_FILE } = require('./system');
 const { discover } = require('./discover');
 const { packLegend } = require('./legend');
+const SSDLC = require('./ssdlc');
+const { isInstructionFile } = require('./checks/repo');
 
 class ConfigError extends Error {}
 
@@ -382,6 +384,9 @@ async function runCheck(opts = {}) {
   }
   const risk = analyzeRisk({ controls }, { riskMap: catalog.riskMap, catalog, profile, audit, threatLikelihood: TM.likelihoodOverrides(threatModel) });
   const baselineView = blocking > 0 ? { findings: blocking, causes: blockingCauses, verdictIfAdopted: incomplete ? 'incomplete' : 'pass' } : null;
+  // Nota SSDLC da aplicação (docs/SCORE.md): o ciclo seguro, fase por fase, no que foi comprovado.
+  const processInfo = SSDLC.processSignals({ root, files: ctx.files, read: (rel) => ctx.read(rel), isGit: ctx.isGit, isInstructionFile, now, declaredAi: !!(profile.flags && profile.flags.aiCodingAgents) });
+  const ssdlc = SSDLC.computeSsdlc({ controls, riskMap: catalog.riskMap, risk, disc: threatModel.discovery, process: processInfo });
   return {
     tool: { name: 'lastro', version: kitVersion() },
     catalogVersion: catalog.version,
@@ -392,6 +397,7 @@ async function runCheck(opts = {}) {
     verdict,
     summary,
     score,
+    ssdlc,
     context,
     scope: describeScope(catalog.packs, profile.flags),
     baselineView,

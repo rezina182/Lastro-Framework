@@ -260,6 +260,11 @@ details li{margin:6px 0;overflow-wrap:anywhere}
 .arch-badge{fill:var(--surface);stroke:var(--muted);stroke-width:1.5}
 .arch-badge-bad{stroke:var(--bad);stroke-width:2.5}
 .arch-badge-txt{fill:var(--text);font-size:10px;font-weight:700}
+.todo{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:10px}
+.todo li{margin:0;background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--info-fill);border-radius:10px;padding:10px 14px;box-shadow:var(--shadow)}
+.todo li.t-bad{border-left-color:var(--bad-fill)}.todo li.t-warn{border-left-color:var(--warn-fill)}.todo li.t-ok{border-left-color:var(--ok-fill)}
+.todo h4{margin:0 0 4px;font-size:.95rem}
+.todo p{margin:2px 0;font-size:.9rem}
 .why{color:var(--muted);font-size:.84rem;margin:4px 0 0}
 a{color:var(--accent)}
 footer{padding:24px;color:var(--muted);font-size:.85rem;text-align:center}

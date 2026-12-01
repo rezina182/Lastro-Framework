@@ -100,16 +100,17 @@ const PHASES = [
     missing: ['Juntar os limites de várias aplicações numa fila única de evolução do kit.', 'Acompanhar no histórico quanto do peso cada evolução já destravou.'],
   },
   {
-    n: 8, id: 'painel', title: 'Painel',
-    question: 'Qual é a nota sincera, e onde estão as deficiências',
+    n: 8, id: 'dashboard', title: 'Dashboard',
+    question: 'Quão aderente ao ciclo seguro está a aplicação, com quanta prova, e o que fazer primeiro',
     does: [
-      'Nota de 0 a 10 que mede evidência, por escopo e por fase do ciclo, com a meta pelo risco da aplicação.',
-      'Os números, as decisões para agora, a evolução no histórico e o relatório para exportar.',
+      'Nota SSDLC de 0 a 10: o quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase e por escopo, no que foi comprovado, sempre junto do comprovado e da meta pelo risco.',
+      'A fila do que fazer, do maior risco para o menor: corrigir o que falha, comprovar o que falta (automação ou playbook) e criar as práticas que faltam no ciclo.',
+      'A evolução no histórico e o relatório para exportar. O alcance do LASTRO (o quanto o kit provou do catálogo) fica na aba Limites.',
       'Notas separadas por dimensão: segurança, qualidade (QA), boas práticas, maturidade do SSDLC e conformidade com o catálogo.',
       'Exportação em CSV (controles e notas) para planilha, com proteção contra fórmula; PDF pela impressão do navegador.',
     ],
     commands: ['lastro site --out ../portal', 'lastro history --write', 'lastro report --out relatorio.html', 'lastro report --format csv --out controles.csv'],
-    pages: ['painel.html'], status: 'parcial',
+    pages: ['dashboard.html'], status: 'parcial',
     missing: ['PDF gerado pelo próprio kit, sem depender da impressão do navegador.', 'Nota de QA que conte também os testes do projeto (hoje os fatos de engenharia não entram em nota).', 'Evolução de cada dimensão no histórico.'],
   },
 ];

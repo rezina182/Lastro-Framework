@@ -77,19 +77,25 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
       for (const other of PAGE_NAMES) if (other !== name) assert.ok(html.includes(`href="${other}"`), `${name}: navega para ${other}`);
       assert.match(html, new RegExp(`<strong aria-current="page" title="[^"]+">(<span class="tab-n">\\d</span>)?[^<]+</strong>`), `${name}: aba atual marcada`);
     }
-    // Abas: Início, uma por fase (1 a 8, numeradas na faixa do topo), Referências; e a paginação entre fases.
-    for (let n = 1; n <= 8; n += 1) assert.match(pages['index.html'], new RegExp(`<span class="tab-n">${n}</span>`));
+    // Abas: Início, Dashboard (a fase 8, logo depois do Início e sem número), as fases 1 a 7 numeradas, Referências.
+    for (let n = 1; n <= 7; n += 1) assert.match(pages['index.html'], new RegExp(`<span class="tab-n">${n}</span>`));
+    assert.doesNotMatch(pages['index.html'], /<span class="tab-n">8<\/span>/);
+    assert.ok(pages['index.html'].indexOf('href="dashboard.html"') < pages['index.html'].indexOf('href="desenho.html"'), 'o Dashboard vem logo depois do Início');
+    // A Nota SSDLC aparece no topo de todas as páginas, junto do comprovado.
+    for (const f of [...PAGE_NAMES].filter((n) => !['relatorio.html', 'playbook.html', 'referencias.html'].includes(n))) assert.match(pages[f], /<dt>Nota SSDLC:<\/dt><dd>[^<]*comprovado<\/dd>/, `${f}: Nota SSDLC no topo`);
     assert.match(pages['diagnostico.html'], /<a class="prev" href="construcao\.html">← Fase 2: Construção<\/a><a class="next" href="priorizacao\.html">Fase 4: Priorização →<\/a>/);
     assert.match(pages['diagnostico.html'], /<p class="eyebrow">Fase 3 de 8 · App &lt;b&gt;x&lt;\/b&gt;<\/p>\s*<h1>Diagnóstico<\/h1>/);
-    for (const f of ['desenho.html', 'construcao.html', 'diagnostico.html', 'priorizacao.html', 'correcao.html', 'validacao.html', 'limites.html', 'painel.html']) {
+    for (const f of ['desenho.html', 'construcao.html', 'diagnostico.html', 'priorizacao.html', 'correcao.html', 'validacao.html', 'limites.html']) {
       assert.match(pages[f], /<section id="nesta-fase"[^>]*><h2 id="t-nf">O LASTRO na fase \d<\/h2>/, `${f}: o que o kit faz e o que falta na fase`);
     }
     // Início: os números grandes, as decisões para agora (com quem decide e o link) e um cartão por fase.
     const ov = pages['index.html'];
-    for (const re of [/Os números/, /Nota geral/, /Portão de CI/, /Bloqueiam/, /Sem prova/, /ponto\(s\) desde o último registro/, /Decisões para agora/, /O ciclo, fase por fase/, /class="filters"/]) assert.match(ov, re);
+    for (const re of [/Os números/, /Nota SSDLC/, /Comprovado/, /Portão de CI/, /Bloqueiam/, /Sem prova/, /ponto\(s\) desde o último registro/, /Decisões para agora/, /O ciclo, fase por fase/, /class="filters"/, /<a href="dashboard\.html">Ver o dashboard/]) assert.match(ov, re);
+    assert.doesNotMatch(ov, /Nota geral|Peso provado/, 'no Início, a nota é a Nota SSDLC; o alcance do LASTRO fica na aba Limites');
+    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="dashboard\.html"><span>Fase 8<\/span><b>Dashboard<\/b>/, 'o cartão da fase 8 leva ao Dashboard');
     assert.match(ov, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3>/);
     assert.match(ov, /<a href="priorizacao\.html#acao">Ver o que corrigir →<\/a>/);
-    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="diagnostico\.html"><span>Fase 3<\/span><b>Diagnóstico<\/b><span>[^<]+<\/span><small>Nota [\d,]+ de 10\. \d+ controle\(s\) provado\(s\), \d+ falhando e \d+ sem prova/);
+    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="diagnostico\.html"><span>Fase 3<\/span><b>Diagnóstico<\/b><span>[^<]+<\/span><small>Nota SSDLC [^<.]+ comprovado\. \d+ controle\(s\) provado\(s\), \d+ falhando e \d+ sem prova/);
     assert.doesNotMatch(ov, /por que importam<\/h2>|id="em-resumo"/, 'o detalhe fica na priorização');
     // Diagnóstico: sumário executivo, rankings e cada controle por escopo.
     const dg = pages['diagnostico.html'];
@@ -99,9 +105,12 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const pr = pages['priorizacao.html'];
     for (const re of [/Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/, /Para quem desenvolve/, /Para o time de segurança/, /Atestações que vencem/]) assert.match(pr, re);
     assert.match(pr, /<article class="why-card w-bad"><h3>CORE-007 ·/);
-    // Painel: indicadores, as notas por dimensão, evolução, histórico e as exportações.
-    const pn = pages['painel.html'];
-    for (const re of [/Maior gap/, /Nota geral/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
+    // Dashboard: a Nota SSDLC com o comprovado, as fases, os escopos, a fila por risco, a evolução e as exportações.
+    const pn = pages['dashboard.html'];
+    for (const re of [/A nota do ciclo de desenvolvimento seguro/, /Nota SSDLC/, /Comprovado pelo LASTRO/, /Por fase do ciclo/, /Por escopo/, /O que fazer agora, do maior risco para o menor/, /1\. Vulnerabilidades e falhas confirmadas/, /2\. O que falta comprovar/, /3\. Práticas que faltam no ciclo/, /O que fazer:<\/strong>/, /O que muda: [^<]+ O que não muda:/, /href="limites\.html#alcance"/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
+    assert.match(pn, /<p class="eyebrow">Dashboard · App &lt;b&gt;x&lt;\/b&gt;<\/p>/);
+    // Limites: o alcance do LASTRO (a nota antiga) mora aqui, com o nome certo.
+    assert.match(pages['limites.html'], /<section id="alcance"[^>]*><h2 id="t-alc">Alcance do LASTRO nesta aplicação<\/h2>/);
     assert.match(pages['controles.csv'], /^controle;titulo;escopo;natureza;gravidade;verificacao;estado;bloqueia_portao;prova;achado\r\n/);
     assert.match(pages['controles.csv'], /\r\nCORE-007;[^\r\n]*;falhando;sim;/, 'o controle que bloqueia aparece como falhando e bloqueante');
     assert.match(pages['notas.csv'], /^dimensao;nota_0_a_10;detalhe\r\nSegurança;/);

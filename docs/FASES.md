@@ -1,6 +1,6 @@
 # As fases do LASTRO
 
-O LASTRO organiza o desenvolvimento seguro em fases. Cada fase responde uma pergunta, tem os seus comandos e uma parte do portal. Vale tanto para aplicação nova (o ciclo começa no desenho e na construção) quanto para aplicação existente (o ciclo começa no desenho e no diagnóstico). Depois do painel, o ciclo recomeça a cada versão.
+O LASTRO organiza o desenvolvimento seguro em fases. Cada fase responde uma pergunta, tem os seus comandos e uma parte do portal. Vale tanto para aplicação nova (o ciclo começa no desenho e na construção) quanto para aplicação existente (o ciclo começa no desenho e no diagnóstico). Depois do dashboard, o ciclo recomeça a cada versão.
 
 ```bash
 lastro fases      # as nove fases em resumo
@@ -21,7 +21,7 @@ Situação de cada fase: **pronta** quer dizer que funciona de ponta a ponta; **
 | 5. Correção automática | O que a máquina já corrige, para alguém aceitar no PR | parcial |
 | 6. Validação humana | O que uma pessoa precisa conferir, e como | parcial |
 | 7. Limites do LASTRO | O que o kit ainda não cobre nesta aplicação | parcial |
-| 8. Painel | Qual é a nota sincera, e onde estão as deficiências | parcial |
+| 8. Dashboard | Quão aderente ao ciclo seguro está a aplicação, com quanta prova, e o que fazer primeiro | parcial |
 
 ## Fase 0. Apresentação
 
@@ -75,21 +75,21 @@ O relatório próprio (`lastro limites`, ou `--out limites.md`, e a aba Limites)
 
 **Falta:** juntar os limites de várias aplicações numa fila única de evolução do kit, e acompanhar no histórico quanto do peso cada evolução já destravou.
 
-## Fase 8. Painel
+## Fase 8. Dashboard
 
-A nota de 0 a 10, que mede evidência, por escopo e por fase do ciclo, com a meta pelo risco da aplicação; os números grandes e as decisões para agora na visão geral; a evolução no histórico (`lastro history --write`); e o relatório para exportar (`lastro report`). Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md).
+A **Nota SSDLC** de 0 a 10: o quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase e por escopo, no que foi comprovado, sempre junto do **comprovado** (quanto o LASTRO provou) e da meta pelo risco da aplicação. Abaixo, a fila do que fazer, do maior risco para o menor: corrigir o que falha, comprovar o que falta (automação ou playbook) e criar as práticas que faltam no ciclo. No portal, o Dashboard fica logo depois do Início (`dashboard.html`). A evolução vem do histórico (`lastro history --write`) e o relatório se exporta com `lastro report`. O alcance do LASTRO (o quanto o kit provou do catálogo) fica na fase 7. Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md).
 
-A nota geral também sai **separada por dimensão**, para cada público ler a sua:
+As notas também saem **separadas por dimensão**, para cada público ler a sua:
 
 | Dimensão | Como é calculada |
 |---|---|
 | Segurança | A mesma conta da nota geral, só com os controles de segurança do catálogo, com o teto dos bloqueantes de segurança. |
 | Qualidade (QA) | A mesma conta, só com os controles de qualidade. Os fatos de engenharia (testes, lint, CI) aparecem no relatório e não entram em nota. |
 | Boas práticas | A mesma conta, só com os controles de boa prática. |
-| Maturidade do SSDLC | A média das notas das fases do ciclo (projeto, desenvolvimento, teste, entrega, operação e resposta), para uma fase fraca não se esconder atrás de uma forte. |
+| Maturidade do SSDLC | A Nota SSDLC: média das fases do ciclo no que foi comprovado, para uma fase fraca não se esconder atrás de uma forte. |
 | Conformidade com o catálogo | Controles verificados sobre os aplicáveis, em contagem simples, e os requisitos do ASVS nível 2 verificados. |
 
-Exportação: `lastro report --format csv --out controles.csv` dá um controle por linha (escopo, natureza, gravidade, estado, se bloqueia, como foi provado e o achado), separado por ponto e vírgula e com proteção contra fórmula nas células. O portal grava junto `controles.csv` e `notas.csv`. Para PDF, imprima o relatório ou o Painel no navegador ("Salvar como PDF"). **Falta:** PDF gerado pelo próprio kit, a nota de QA contar também os testes do projeto e a evolução de cada dimensão no histórico.
+Exportação: `lastro report --format csv --out controles.csv` dá um controle por linha (escopo, natureza, gravidade, estado, se bloqueia, como foi provado e o achado), separado por ponto e vírgula e com proteção contra fórmula nas células. O portal grava junto `controles.csv` e `notas.csv`. Para PDF, imprima o relatório ou o Dashboard no navegador ("Salvar como PDF"). **Falta:** PDF gerado pelo próprio kit, a nota de QA contar também os testes do projeto e a evolução de cada dimensão no histórico.
 
 ## Valem para todas as fases
 

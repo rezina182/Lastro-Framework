@@ -1,8 +1,42 @@
 # Pontuação de maturidade
 
-O relatório do LASTRO traz uma nota de 0 a 10 e percentuais. Esta página explica como eles são calculados, para que ninguém precise confiar em um número sem saber de onde ele vem.
+O LASTRO mostra dois números diferentes, para públicos diferentes:
 
-## O que a pontuação mede
+- **Nota SSDLC** (a nota da aplicação): o quanto ela segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. É o número do Início e do Dashboard, e sempre vem junto do **comprovado**.
+- **Alcance do LASTRO** (a nota do kit nesta aplicação): quanto do catálogo inteiro o kit conseguiu provar. Serve para o LASTRO evoluir e fica na aba Limites. É a pontuação descrita a partir da seção "O que o alcance mede".
+
+## Nota SSDLC
+
+Base: OWASP SAMM (resposta parcial vale fração, nota pela média das partes, uma área não compensa outra, meta pelo risco), OpenSSF Scorecard (média ponderada pelo risco, inconclusivo fora da conta), NIST SSDF, Microsoft SDL e AWS AI-DLC (as fases e a aprovação humana entre elas). A proposta completa, com as decisões e a simulação no App B, está em [PROPOSTA-NOTA-SSDLC.md](PROPOSTA-NOTA-SSDLC.md). O cálculo está em `verifier/src/ssdlc.js`.
+
+| Estado do controle | Valor na nota |
+|---|---|
+| Verificado pela máquina, ou atestado e validado por outra pessoa | 1 |
+| Atestado só por quem fez (autodeclarado), sempre marcado | 0,5 |
+| Prova parcial (sonda passou nas rotas do perfil; prática documentada na spec do Kiro) | 0,5 |
+| Falhando, ou prática do time sem evidência | 0 |
+| Achado só em arquivo de teste (o código de produção passou) | 1 |
+| O LASTRO ainda não alcança (técnico sem sonda ou leitura que o kit tenha), ou automático que não rodou | fora da conta |
+
+- **Prática do time** é o que o `catalog/risk-map.json` marca como `practice`, ou o que se prova pela configuração da plataforma. Sem evidência, conta zero: prática que não se demonstra é lacuna do ciclo.
+- **Peso pelo risco** do controle: crítico 10, alto 7,5, médio 5, baixo 2,5.
+- **Nota da fase:** média ponderada dos controles da fase que entram na conta. As fases: Requisitos e desenho, Desenvolvimento, Verificação e teste, Entrega, Operação e monitoramento, Resposta a vulnerabilidades. Governança e planejamento entra como fase própria quando o catálogo ganhar o mapeamento revisado.
+- **Nota SSDLC:** média simples das fases, inclusive as com pouca prova (marcadas): uma fase fraca não se esconde atrás de uma forte.
+- **Teto:** vulnerabilidade de segurança confirmada, fora de arquivo de teste e sem risco aceito: crítica, no máximo 4; alta, no máximo 6.
+- **Processo:** a fração das mudanças de código dos últimos 90 dias que passaram pela spec (requisitos, desenho ou tarefas no mesmo commit) entra na fase Requisitos e desenho, medida pelo histórico do Git. Sem Git, a fração é desconhecida e fica fora, nunca zero.
+- **Comprovado:** o peso com prova (prova parcial e autodeclarado valem metade) sobre o peso de tudo o que se aplica. A composição separa máquina, validado por outra pessoa e autodeclarado.
+
+| Comprovado | O que a interface mostra |
+|---|---|
+| Menos de 30% | "Não avaliável ainda", sem número |
+| De 30% a 69% | A nota, marcada como preliminar |
+| 70% ou mais | A nota, marcada como consistente |
+
+Por fase, abaixo de 30% a fase aparece com "pouca prova". Por escopo, abaixo de 30% o escopo aparece como "não avaliável". "Desconhecido não é aprovado" continua valendo: nada sem prova soma ponto.
+
+O Dashboard mostra a fila do que fazer, do maior risco para o menor: corrigir o que falha; comprovar o que falta (automação quando o kit alcança, playbook quando não); criar as práticas que faltam no ciclo. Cada item diz o que fazer, o que muda e o que não muda.
+
+## O que o alcance mede
 
 **Evidência verificável de que os controles aplicáveis estão atendidos.** Ela não mede a segurança da aplicação. Uma aplicação pode ter nota baixa e ser segura, só que ninguém provou, e uma nota alta pode esconder um risco que o catálogo ainda não cobre.
 
@@ -131,9 +165,9 @@ A cobertura depende de muita prova manual e por isso separa pouco duas aplicaç�
 
 Esta taxa não é nota de segurança: um controle automático cobre um ponto estreito, e passar em todos não prova que a aplicação é segura.
 
-## Notas por dimensão (Painel)
+## Notas por dimensão (Dashboard)
 
-O Painel do portal separa a nota em cinco dimensões, todas a partir dos mesmos estados dos controles:
+O Dashboard do portal separa a nota em cinco dimensões, todas a partir dos mesmos estados dos controles:
 
 - **Segurança, Qualidade (QA) e Boas práticas:** a mesma conta da nota geral (postura e cobertura, pelo peso da gravidade, com o teto dos bloqueantes), só com os controles daquela natureza no `riskMap` do catálogo. Natureza sem controle aplicável fica "n/d".
 - **Maturidade do SSDLC:** a média simples das notas de cada fase do ciclo que tem controle. Média simples, e não pelo peso, para uma fase fraca não se esconder atrás de uma forte.

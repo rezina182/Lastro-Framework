@@ -40,6 +40,8 @@ function snapshot(report) {
     failedPct: report.score.failedPct,
     partialPct: report.score.partialPct || 0,
     automatedPassRatePct: report.score.automated.passRatePct,
+    // Nota SSDLC (opcional: registros antigos não têm). Só número quando avaliável; null abaixo de 30% comprovado.
+    ...(report.ssdlc ? { ssdlcGrade: report.ssdlc.band === 'nao-avaliavel' ? null : report.ssdlc.grade, ssdlcProvenPct: report.ssdlc.provenPct } : {}),
     summary: {
       applicable: report.summary.applicable, verified: report.summary.verified, failed: report.summary.failed,
       unverified: report.summary.unverified, blocking: report.summary.blocking, debt: report.summary.debt,
@@ -67,6 +69,8 @@ function validateSnapshot(s) {
   if (s.level !== undefined && !(Number.isInteger(s.level) && s.level >= 0 && s.level <= 4)) errs.push('level (registro antigo): 0 a 4');
   for (const k of ['http', 'active', 'auth']) if (s[k] !== undefined && typeof s[k] !== 'boolean') errs.push(`${k}: verdadeiro ou falso`);
   if (s.partialPct !== undefined && !(Number.isFinite(s.partialPct) && s.partialPct >= 0 && s.partialPct <= 100)) errs.push('partialPct: 0 a 100');
+  if (s.ssdlcGrade !== undefined && s.ssdlcGrade !== null && !(Number.isFinite(s.ssdlcGrade) && s.ssdlcGrade >= 0 && s.ssdlcGrade <= 10)) errs.push('ssdlcGrade: 0 a 10 ou null');
+  if (s.ssdlcProvenPct !== undefined && !(Number.isFinite(s.ssdlcProvenPct) && s.ssdlcProvenPct >= 0 && s.ssdlcProvenPct <= 100)) errs.push('ssdlcProvenPct: 0 a 100');
   for (const k of ['provenPct', 'machinePct', 'attestedPct', 'failedPct']) if (!Number.isFinite(s[k]) || s[k] < 0 || s[k] > 100) errs.push(`${k}: 0 a 100`);
   if (s.automatedPassRatePct !== null && !(Number.isFinite(s.automatedPassRatePct) && s.automatedPassRatePct >= 0 && s.automatedPassRatePct <= 100)) errs.push('automatedPassRatePct: 0 a 100 ou null');
   if (!isObj(s.summary) || !isObj(s.risk) || !isObj(s.threats)) errs.push('summary, risk e threats são obrigatórios');

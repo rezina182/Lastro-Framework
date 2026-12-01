@@ -29,7 +29,7 @@ test('CLI fases: lista e detalhe; número inválido é erro de uso', () => {
   let r = spawnSync(process.execPath, [CLI, 'fases'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /1\. Desenho/);
-  assert.match(r.stdout, /8\. Painel/);
+  assert.match(r.stdout, /8\. Dashboard/);
   r = spawnSync(process.execPath, [CLI, 'fases', '5'], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^Fase 5\. Correção automática/);

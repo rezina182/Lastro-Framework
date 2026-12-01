@@ -31,9 +31,16 @@ function formatReport(r) {
   out.push(`LASTRO ${r.tool.version} | catálogo ${r.catalogVersion} | perfil "${r.profile.name}" | veredito: ${VERDICT[r.verdict]}`);
   out.push(`Controles aplicáveis: ${s.applicable} | verificados: ${s.verified} | com falha: ${s.failed} | não verificados: ${s.unverified} | não se aplicam: ${s.notApplicable}`);
   out.push(`Achados bloqueantes (novos, alta/crítica): ${s.blocking} | dívida em baseline: ${s.debt} | riscos aceitos: ${s.accepted}`);
+  if (r.ssdlc) {
+    const S = r.ssdlc;
+    const ok = S.grade !== null && S.band !== 'nao-avaliavel';
+    out.push(`Nota SSDLC ${ok ? `${gradeText(S.grade)} de 10 (${S.bandText})` : 'não avaliável ainda'} | comprovado ${String(S.provenPct).replace('.', ',')}% (máquina ${String(S.composition.machinePct).replace('.', ',')}%, validado ${String(S.composition.validatedPct).replace('.', ',')}%, autodeclarado ${String(S.composition.selfPct).replace('.', ',')}%)${S.capReason ? ` | ${S.capReason}` : ''}`);
+    out.push(`  Fases: ${S.phases.map((p) => `${p.name} ${p.grade === null ? 'sem dado' : gradeText(p.grade)}${p.band === 'nao-avaliavel' ? ' (pouca prova)' : ''}`).join(' | ')}`);
+    if (S.process) out.push(`  Processo: ${S.process.label}`);
+  }
   if (r.score) {
     const k = r.score;
-    if (gradeLine(k)) out.push(gradeLine(k));
+    if (gradeLine(k)) out.push(`Alcance do LASTRO: ${gradeLine(k)}`);
     out.push(`Evidência: provado ${k.provenPct}% (máquina ${k.machinePct}%, autodeclarado ${k.attestedPct}%) | falhando ${k.failedPct}% | sem prova ${k.unverifiedPct}%${k.partialPct ? ` (dos quais ${k.partialPct}% com prova parcial da máquina, ${k.partialControls} controle(s))` : ''}`);
     if (k.automated && k.automated.controls) out.push(`  Automáticos: ${k.automated.verified} passaram, ${k.automated.failed} falharam${k.automated.passRatePct === null ? '' : ` (taxa ${k.automated.passRatePct}%)`}, ${k.automated.notRun} não rodaram`);
     out.push(`  ${k.nextStep}`);

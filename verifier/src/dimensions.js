@@ -33,8 +33,19 @@ function kindDimension(report, riskMap, kind) {
   };
 }
 
-/** Maturidade do SSDLC: média das notas das fases do ciclo que têm controle. */
+/**
+ * Maturidade do SSDLC. Com a Nota SSDLC calculada (report.ssdlc), é ela: média das fases no que foi comprovado.
+ * Sem ela (relatório antigo), a média das notas das fases do ciclo que têm controle.
+ */
 function ssdlcDimension(report) {
+  const S = report.ssdlc;
+  if (S) {
+    const ok = S.grade !== null && S.band !== 'nao-avaliavel';
+    return {
+      id: 'ssdlc', name: 'Maturidade do SSDLC', who: 'liderança e segurança', grade: ok ? S.grade : null, phases: S.phases.length, weakest: S.weakest,
+      note: ok ? `Nota SSDLC, ${S.bandText}, com ${String(S.provenPct).replace('.', ',')}% comprovado; a fase mais fraca é ${S.weakest}` : `não avaliável ainda: ${String(S.provenPct).replace('.', ',')}% comprovado (a nota vale a partir de 30%)`,
+    };
+  }
   const phases = ((report.score && report.score.byPhase) || []).filter((p) => Number.isFinite(p.grade));
   if (!phases.length) return { id: 'ssdlc', name: 'Maturidade do SSDLC', who: 'liderança e segurança', grade: null, controls: 0, note: 'sem dados por fase' };
   const grade = round1(phases.reduce((s, p) => s + p.grade, 0) / phases.length);

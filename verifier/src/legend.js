@@ -49,7 +49,7 @@ const TERMS = [
   ['AI-DLC', 'Ciclo de desenvolvimento com IA: o agente escreve o código, e o processo garante requisitos, testes e revisão humana.', null],
   ['OWASP', 'Fundação aberta de segurança de aplicações. Mantém o ASVS, o Top 10 e o Top 10 para aplicações com LLM.', null],
   ['SSDF', 'Secure Software Development Framework, do NIST (SP 800-218): práticas de desenvolvimento seguro.', null],
-  ['Fase', 'Etapa do ciclo do LASTRO (0 apresentação a 8 painel). lastro fases mostra cada uma.', null],
+  ['Fase', 'Etapa do ciclo do LASTRO (0 apresentação a 8 dashboard). lastro fases mostra cada uma.', null],
 ];
 
 const IDS = [
