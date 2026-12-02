@@ -69,8 +69,9 @@ Uso:
                                              --write grava o registro (só números, IDs e estados de controle)
   lastro site --out PASTA [--theme ARQ.css] [--redact a,b]
                                              portal estático (sem script e sem servidor), uma aba por fase:
-                                             início, desenho, construção, diagnóstico, priorização, correção,
-                                             validação, limites, painel e referências, mais o relatório e o
+                                             apresentação (abre a interface no dashboard), dashboard, desenho,
+                                             construção, diagnóstico, priorização, correção, validação, limites
+                                             e referências, mais o relatório e o
                                              playbook. Só grava em pasta vazia, nova ou num portal gerado antes
                                              (nele, as páginas de versões anteriores são apagadas).
   lastro fix [--root DIR] [--only CORE-001,CORE-005,CORE-006,CORE-010,CORE-011] [--write] [--allow-network] [--run-tests]

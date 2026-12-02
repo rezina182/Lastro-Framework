@@ -7,7 +7,7 @@ lastro fases      # as nove fases em resumo
 lastro fases 3    # o detalhe de uma fase: o que faz, comandos, páginas do portal e o que ainda falta
 ```
 
-No portal, cada fase de 1 a 8 é uma aba, com os números da aplicação naquela fase, o que o kit faz, os comandos e o que ainda falta. O Início faz o papel da fase 0 e traz um cartão por fase; a aba Referências traz o glossário.
+No portal, cada fase de 1 a 8 é uma aba, com os números da aplicação naquela fase, o que o kit faz, os comandos e o que ainda falta. A fase 0 é a página de apresentação, por onde o portal abre, com o link para a interface da aplicação; a interface começa no Dashboard, que traz um cartão por fase; a aba Referências traz o glossário.
 
 Situação de cada fase: **pronta** quer dizer que funciona de ponta a ponta; **parcial** quer dizer que funciona, com o que falta listado. A lista abaixo e a da CLI vêm da mesma fonte (`verifier/src/phases.js`), e um teste confere que as duas andam juntas.
 
@@ -77,7 +77,7 @@ O relatório próprio (`lastro limites`, ou `--out limites.md`, e a aba Limites)
 
 ## Fase 8. Dashboard
 
-A **Nota SSDLC** de 0 a 10: o quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase e por escopo, no que foi comprovado, sempre junto do **comprovado** (quanto o LASTRO provou) e da meta pelo risco da aplicação. Abaixo, a fila do que fazer, do maior risco para o menor: corrigir o que falha, comprovar o que falta (automação ou playbook) e criar as práticas que faltam no ciclo. No portal, o Dashboard fica logo depois do Início (`dashboard.html`). A evolução vem do histórico (`lastro history --write`) e o relatório se exporta com `lastro report`. O alcance do LASTRO (o quanto o kit provou do catálogo) fica na fase 7. Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md).
+A **Nota SSDLC** de 0 a 10: o quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase e por escopo, no que foi comprovado, sempre junto do **comprovado** (quanto o LASTRO provou) e da meta pelo risco da aplicação. Abaixo, a fila do que fazer, do maior risco para o menor: corrigir o que falha, comprovar o que falta (automação ou playbook) e criar as práticas que faltam no ciclo. No portal, o Dashboard (`dashboard.html`) é a primeira página da interface da aplicação: a apresentação leva a ele. A evolução vem do histórico (`lastro history --write`) e o relatório se exporta com `lastro report`. O alcance do LASTRO (o quanto o kit provou do catálogo) fica na fase 7. Veja [PORTAL.md](PORTAL.md) e [SCORE.md](SCORE.md).
 
 As notas também saem **separadas por dimensão**, para cada público ler a sua:
 

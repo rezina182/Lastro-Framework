@@ -20,12 +20,12 @@ Cada `lastro history --write` grava um arquivo pequeno em `.lastro/history/` com
 
 ## O portal
 
-Uma aba por fase do ciclo ([FASES.md](FASES.md)), com o Início antes e as Referências depois. A faixa do topo numera as abas pela fase e traz, à direita, os dois documentos completos (relatório técnico e playbook).
+Uma aba por fase do ciclo ([FASES.md](FASES.md)), com a Apresentação antes e as Referências depois. O portal abre na **Apresentação** (`index.html`), a página de apresentação do LASTRO ([docs/index.html](index.html)). Nela, o botão "Abrir a interface de" e o nome da aplicação leva à **interface da aplicação**, que começa no Dashboard. A faixa do topo numera as abas pela fase e traz, à direita, os dois documentos completos (relatório técnico e playbook).
 
 | Aba | Para quem | O que mostra |
 |---|---|---|
-| `index.html` **Início** | todos, para começar | **Para ler em um minuto.** Os números grandes (Nota SSDLC com o comprovado, portão de CI, controles que bloqueiam e controles sem prova), as **decisões para agora** (cada uma com quem decide, o que fazer, por quê e o link para o detalhe), um cartão por fase com o número desta aplicação e o mapa da aplicação |
-| `dashboard.html` **Dashboard** (fase 8) | todos, segurança e liderança | **A nota do ciclo seguro:** a Nota SSDLC (com a faixa: não avaliável, preliminar ou consistente, e a meta pelo risco), o **comprovado** separado em máquina, validado por outra pessoa e autodeclarado, o portão e o processo detectado (AI-DLC, assistido por IA ou sem sinais). **Por fase do ciclo** e **por escopo**, com o comprovado de cada um. **O que fazer agora, do maior risco para o menor:** corrigir o que falha, comprovar o que falta e criar as práticas que faltam, cada item com o que fazer, o que muda e o que não muda. Depois, as notas por dimensão, a evolução, os registros do histórico e o que exportar. Regra em [SCORE.md](SCORE.md#nota-ssdlc) |
+| `index.html` **Apresentação** (fase 0) | todos, para começar | A página de apresentação do LASTRO, com o botão que abre a interface desta aplicação no Dashboard e uma linha com a Nota SSDLC e a data da execução. Sem a página no kit, sai uma versão simples, no visual do portal, com o mesmo link |
+| `dashboard.html` **Dashboard** (fase 8) | todos, segurança e liderança | **A nota do ciclo seguro:** a Nota SSDLC (com a faixa: não avaliável, preliminar ou consistente, e a meta pelo risco), o **comprovado** separado em máquina, validado por outra pessoa e autodeclarado, o portão e o processo detectado (AI-DLC, assistido por IA ou sem sinais). **Por fase do ciclo** e **por escopo**, com o comprovado de cada um. **O que fazer agora, do maior risco para o menor:** corrigir o que falha, comprovar o que falta e criar as práticas que faltam, cada item com o que fazer, o que muda e o que não muda. Depois, **o ciclo, fase por fase** (um cartão por fase com o número desta aplicação, que leva à aba), as notas por dimensão, a evolução, os registros do histórico e o que exportar. Regra em [SCORE.md](SCORE.md#nota-ssdlc) |
 | `desenho.html` **1 Desenho** | produto, negócio, dev e segurança | **Mapa da aplicação** (veja [o mapa](#o-mapa-da-aplicação)): quem usa, as áreas, o que cada uma faz, que dados toca e o impacto de mudar cada dado. A **jornada do usuário** (veja [a jornada](#a-jornada-e-as-camadas)): as páginas em colunas pela quantidade de cliques a partir de uma entrada, quem vê cada uma, para onde leva e que área da API chama. A aplicação **em camadas**: interface, API, serviços, dados, infraestrutura, CI e serviços externos. Depois, o **modelo de ameaças**: ativos, o que o kit encontrou no código, a arquitetura com as fronteiras de confiança e as ameaças STRIDE por superfície |
 | `construcao.html` **2 Construção** | quem desenvolve | **Os requisitos de cada escopo aplicável**, antes de escrever o código: cada controle com o resumo, como fazer certo, como é provado (pela máquina a cada execução ou por uma pessoa) e a situação de hoje, mais o comando `lastro scope` e a skill de requisitos no Kiro |
 | `diagnostico.html` **3 Diagnóstico** | dev, segurança e liderança | **Sumário executivo** (os números que importam e por que a nota está assim), **nota por escopo** e **maturidade por fase do ciclo** (barras de 0 a 10, verde a partir de 8, azul a partir de 6, âmbar a partir de 4, vermelho abaixo) e, para cada escopo, quatro indicadores e cada controle com a situação, **como foi provado** (leitura do repositório, sonda HTTP, ou atestação com quem, quando e até quando) e o próximo passo |
@@ -42,7 +42,7 @@ Todas as páginas têm a mesma moldura, no visual da página de apresentação: 
 
 Ao gravar numa pasta que já é portal, as páginas de versões anteriores (`analise.html`, `fases.html`, `mapa.html`, `escopos.html`, `decisoes.html`, `historico.html`, `glossario.html`) são apagadas.
 
-### As decisões para agora (Início e Priorização)
+### As decisões para agora (Priorização)
 
 Até cinco cartões numerados, na ordem: corrigir o que bloqueia o portão (quem desenvolve); provar os controles altos e críticos sem prova (quem testa); confirmar o que provavelmente não se aplica (segurança); revisar o modelo de ameaças ou decidir as ameaças pendentes (segurança); confirmar a meta e o prazo (liderança). Cada cartão leva à aba com o detalhe. Os cartões só organizam o que o relatório já tem: quem decide continua sendo uma pessoa.
 
@@ -58,7 +58,7 @@ Sem script (a CSP do portal não permite), o mapa ainda responde ao leitor:
 
 - **Passar o mouse** (ou o foco do teclado) numa área, num dado ou em quem usa apaga o resto e destaca só as ligações dele.
 - **O balão** de cada área lista as rotas, com o método, o caminho e se exige login; o de cada dado lista as áreas que o usam.
-- **Clicar numa área** leva ao cartão dela, logo abaixo, com a lista completa das rotas. No Início, o clique abre a aba Desenho já no cartão.
+- **Clicar numa área** leva ao cartão dela, logo abaixo, com a lista completa das rotas.
 
 Abaixo do mapa, cada área em linguagem simples (o que dá para fazer: consultar, criar, alterar, apagar; quem usa; que dados toca) e a tabela **"Se eu mudar um dado, o que é afetado"**, com as áreas que usam cada dado. É a resposta para "onde uma funcionalidade nova pode ter impacto".
 

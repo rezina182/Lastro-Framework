@@ -82,7 +82,8 @@ O agente prepara; quem decide e publica é você. Detalhes em [docs/KIRO.md](doc
 
 `lastro site --out ../portal` gera o portal em HTML, sem script e sem servidor, com uma aba por fase:
 
-- **Início:** os números grandes (nota, portão, o que bloqueia, quanto está provado, quanto falta), as **decisões para agora**, cada uma com quem decide e o link para o detalhe, e um cartão por fase.
+- **Apresentação:** o portal abre na página de apresentação do LASTRO. O botão do topo, "Abrir a interface de" e o nome da aplicação, leva à interface da aplicação, que começa pelo Dashboard.
+- **Dashboard:** a Nota SSDLC com o comprovado, por fase e por escopo, o que fazer do maior risco para o menor, um cartão por fase, a evolução e o que exportar.
 - **1 Desenho:** o mapa da aplicação para produto e negócio (quem usa, as áreas, os dados e o que uma mudança afeta) e o modelo de ameaças.
 - **2 Construção:** os requisitos de cada escopo, com o que fazer e como a prova vai ser feita.
 - **3 Diagnóstico:** sumário executivo, nota por escopo e por fase, e cada controle com a situação.

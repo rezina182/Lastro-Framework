@@ -65,7 +65,8 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const older = { ...current, generatedAt: '2026-11-10T12:00:00.000Z', provenPct: 1, failedPct: 50, controls: { ...current.controls, 'CORE-007': 'verified' } };
     const pages = buildSite({ report, history: [older], current, playbook: buildPlaybook(report, loadCatalog(), {}), now: NOW });
     assert.deepEqual(Object.keys(pages).sort(), [...PAGE_NAMES, ...EXPORTS].sort());
-    for (const [name, html] of Object.entries(pages).filter(([n]) => PAGE_NAMES.has(n))) {
+    // A Apresentação (index.html) é a landing page do LASTRO, com regras próprias logo abaixo.
+    for (const [name, html] of Object.entries(pages).filter(([n]) => PAGE_NAMES.has(n) && n !== 'index.html')) {
       // Tag <script>, atributo de evento (onclick=...) dentro de uma tag, ou javascript: num href/src. O catálogo cita
       // "javascript:alert(1)" como texto de teste, e esse texto sai escapado: não é link.
       assert.doesNotMatch(html, /<script|<[^>]*\son[a-z]+\s*=|<[^>]*\b(?:href|src)\s*=\s*["']?\s*javascript:/i, name);
@@ -77,26 +78,38 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
       for (const other of PAGE_NAMES) if (other !== name) assert.ok(html.includes(`href="${other}"`), `${name}: navega para ${other}`);
       assert.match(html, new RegExp(`<strong aria-current="page" title="[^"]+">(<span class="tab-n">\\d</span>)?[^<]+</strong>`), `${name}: aba atual marcada`);
     }
-    // Abas: Início, Dashboard (a fase 8, logo depois do Início e sem número), as fases 1 a 7 numeradas, Referências.
-    for (let n = 1; n <= 7; n += 1) assert.match(pages['index.html'], new RegExp(`<span class="tab-n">${n}</span>`));
-    assert.doesNotMatch(pages['index.html'], /<span class="tab-n">8<\/span>/);
-    assert.ok(pages['index.html'].indexOf('href="dashboard.html"') < pages['index.html'].indexOf('href="desenho.html"'), 'o Dashboard vem logo depois do Início');
-    // A Nota SSDLC aparece no topo de todas as páginas, junto do comprovado.
-    for (const f of [...PAGE_NAMES].filter((n) => !['relatorio.html', 'playbook.html', 'referencias.html'].includes(n))) assert.match(pages[f], /<dt>Nota SSDLC:<\/dt><dd>[^<]*comprovado<\/dd>/, `${f}: Nota SSDLC no topo`);
+    // Apresentação: a landing page do LASTRO é a porta de entrada, e o botão abre a interface da aplicação no Dashboard.
+    const lp = pages['index.html'];
+    assert.doesNotMatch(lp, /<script|<[^>]*\son[a-z]+\s*=|javascript:/i);
+    assert.match(lp, /Content-Security-Policy" content="default-src 'none'/);
+    assert.match(lp, /Segurança com <em>prova<\/em>/, 'é a landing page do LASTRO');
+    assert.match(lp, /<div class="cta app-cta"><a class="btn primary" href="dashboard\.html">Abrir a interface de App &lt;b&gt;x&lt;\/b&gt; →<\/a><span>Nota SSDLC: [^<]+comprovado · gerado em [^<]+<\/span><\/div>/);
+    assert.match(lp, /<a href="dashboard\.html">Dashboard<\/a>/, 'o topo da landing também leva ao Dashboard');
+    assert.match(lp, /<title>Portal LASTRO: App &lt;b&gt;x&lt;\/b&gt;<\/title>/);
+    assert.match(lp, /<a class="btn ghost" href="#comecar">/, 'no portal, o botão principal é o da interface');
+    assert.ok(!lp.includes('<!--lastro:') && !lp.includes('<b>x</b>'), 'marcadores trocados e nome escapado');
+    for (const u of badHrefs(lp)) assert.ok(PAGE_NAMES.has(u) || /^https:\/\/(github\.com\/rezina182\/Lastro-Framework|kiro\.dev)(\/|$)/.test(u), `landing: link fora da lista: ${u}`);
+    // Sem a landing no kit, sai uma página simples no visual do portal, com o mesmo link.
+    const fb = buildSite({ report, history: [], current, playbook: buildPlaybook(report, loadCatalog(), {}), now: NOW, landing: '' })['index.html'];
+    assert.match(fb, /<a href="dashboard\.html">Abrir a interface de App &lt;b&gt;x&lt;\/b&gt; →<\/a>/);
+    assert.match(fb, /<strong aria-current="page" title="[^"]+">Apresentação<\/strong>/);
+    // Abas: Apresentação, Dashboard (a fase 8, logo depois e sem número), as fases 1 a 7 numeradas, Referências.
+    const dsh = pages['dashboard.html'];
+    for (let n = 1; n <= 7; n += 1) assert.match(dsh, new RegExp(`<span class="tab-n">${n}</span>`));
+    assert.doesNotMatch(dsh, /<span class="tab-n">8<\/span>/);
+    assert.ok(dsh.indexOf('href="index.html"') < dsh.indexOf('<strong aria-current="page" title="A Nota SSDLC') && dsh.indexOf('<strong aria-current="page" title="A Nota SSDLC') < dsh.indexOf('href="desenho.html"'), 'o Dashboard vem logo depois da Apresentação');
+    // A Nota SSDLC aparece no topo de todas as páginas da interface, junto do comprovado.
+    for (const f of [...PAGE_NAMES].filter((n) => !['index.html', 'relatorio.html', 'playbook.html', 'referencias.html'].includes(n))) assert.match(pages[f], /<dt>Nota SSDLC:<\/dt><dd>[^<]*comprovado<\/dd>/, `${f}: Nota SSDLC no topo`);
     assert.match(pages['diagnostico.html'], /<a class="prev" href="construcao\.html">← Fase 2: Construção<\/a><a class="next" href="priorizacao\.html">Fase 4: Priorização →<\/a>/);
     assert.match(pages['diagnostico.html'], /<p class="eyebrow">Fase 3 de 8 · App &lt;b&gt;x&lt;\/b&gt;<\/p>\s*<h1>Diagnóstico<\/h1>/);
     for (const f of ['desenho.html', 'construcao.html', 'diagnostico.html', 'priorizacao.html', 'correcao.html', 'validacao.html', 'limites.html']) {
       assert.match(pages[f], /<section id="nesta-fase"[^>]*><h2 id="t-nf">O LASTRO na fase \d<\/h2>/, `${f}: o que o kit faz e o que falta na fase`);
     }
-    // Início: os números grandes, as decisões para agora (com quem decide e o link) e um cartão por fase.
-    const ov = pages['index.html'];
-    for (const re of [/Os números/, /Nota SSDLC/, /Comprovado/, /Portão de CI/, /Bloqueiam/, /Sem prova/, /ponto\(s\) desde o último registro/, /Decisões para agora/, /O ciclo, fase por fase/, /class="filters"/, /<a href="dashboard\.html">Ver o dashboard/]) assert.match(ov, re);
-    assert.doesNotMatch(ov, /Nota geral|Peso provado/, 'no Início, a nota é a Nota SSDLC; o alcance do LASTRO fica na aba Limites');
-    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="dashboard\.html"><span>Fase 8<\/span><b>Dashboard<\/b>/, 'o cartão da fase 8 leva ao Dashboard');
-    assert.match(ov, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3>/);
-    assert.match(ov, /<a href="priorizacao\.html#acao">Ver o que corrigir →<\/a>/);
-    assert.match(ov, /<li class="ph-(pronta|parcial)"><a href="diagnostico\.html"><span>Fase 3<\/span><b>Diagnóstico<\/b><span>[^<]+<\/span><small>Nota SSDLC [^<.]+ comprovado\. \d+ controle\(s\) provado\(s\), \d+ falhando e \d+ sem prova/);
-    assert.doesNotMatch(ov, /por que importam<\/h2>|id="em-resumo"/, 'o detalhe fica na priorização');
+    // Dashboard: um cartão por fase, que leva à aba da fase, com o número desta aplicação.
+    assert.match(dsh, /<section id="fases"[^>]*><h2 id="t-fases">O ciclo, fase por fase<\/h2>/);
+    assert.match(dsh, /<li class="ph-(pronta|parcial)"><a href="dashboard\.html"><span>Fase 8<\/span><b>Dashboard<\/b>/, 'o cartão da fase 8 leva ao Dashboard');
+    assert.match(dsh, /<li class="ph-(pronta|parcial)"><a href="diagnostico\.html"><span>Fase 3<\/span><b>Diagnóstico<\/b><span>[^<]+<\/span><small>Nota SSDLC [^<.]+ comprovado\. \d+ controle\(s\) provado\(s\), \d+ falhando e \d+ sem prova/);
+    assert.doesNotMatch(dsh, /Nota geral|Peso provado/, 'a nota é a Nota SSDLC; o alcance do LASTRO fica na aba Limites');
     // Diagnóstico: sumário executivo, rankings e cada controle por escopo.
     const dg = pages['diagnostico.html'];
     for (const re of [/Sumário executivo/, /Foram avaliados <strong>\d+ controles<\/strong>/, /Nota por escopo/, /Maturidade por fase do ciclo/, /Como foi provado/, /Próximo passo/, /href="#esc-core"/, /id="esc-core"/]) assert.match(dg, re);
@@ -105,9 +118,10 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const pr = pages['priorizacao.html'];
     for (const re of [/Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/, /Para quem desenvolve/, /Para o time de segurança/, /Atestações que vencem/]) assert.match(pr, re);
     assert.match(pr, /<article class="why-card w-bad"><h3>CORE-007 ·/);
+    assert.match(pr, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3>/);
     // Dashboard: a Nota SSDLC com o comprovado, as fases, os escopos, a fila por risco, a evolução e as exportações.
     const pn = pages['dashboard.html'];
-    for (const re of [/A nota do ciclo de desenvolvimento seguro/, /Nota SSDLC/, /Comprovado pelo LASTRO/, /Por fase do ciclo/, /Por escopo/, /O que fazer agora, do maior risco para o menor/, /1\. Vulnerabilidades e falhas confirmadas/, /2\. O que falta comprovar/, /3\. Práticas que faltam no ciclo/, /O que fazer:<\/strong>/, /O que muda: [^<]+ O que não muda:/, /href="limites\.html#alcance"/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
+    for (const re of [/A nota do ciclo de desenvolvimento seguro/, /Nota SSDLC/, /Comprovado pelo LASTRO/, /Por fase do ciclo/, /Por escopo/, /O que fazer agora, do maior risco para o menor/, /1\. Vulnerabilidades e falhas confirmadas/, /2\. O que falta comprovar/, /3\. Práticas que faltam no ciclo/, /<li><span class="pill [^"]*">(crítico|alto|médio|baixo)<\/span><div><p><strong>[^<]+<\/strong>[^<]*Ação: /, /class="ss-num"|class="ss-num ss-na"/, /Barra cheia = nota da fase/, /<ul class="ss-scopes">/, /O que muda: [^<]+ O que não muda:/, /href="limites\.html#alcance"/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
     assert.match(pn, /<p class="eyebrow">Dashboard · App &lt;b&gt;x&lt;\/b&gt;<\/p>/);
     // Limites: o alcance do LASTRO (a nota antiga) mora aqui, com o nome certo.
     assert.match(pages['limites.html'], /<section id="alcance"[^>]*><h2 id="t-alc">Alcance do LASTRO nesta aplicação<\/h2>/);
@@ -147,7 +161,6 @@ test('portal: mapa da aplicação em faixas, com balão das rotas, destaque sem 
     assert.match(mapa, /<article id="area-api-admin" class="why-card area-card w-bad">/);
     assert.match(mapa, /<details class="routes"><summary>As 1 rota\(s\) da área<\/summary><ul><li class="r-nao-vista"><code>POST \/api\/admin\/limpar<\/code>/);
     assert.match(mapa, /<g class="grp grp-data"><path class="me me-data me-hl"/);
-    assert.match(pages['index.html'], /<a href="desenho\.html#area-api-contas">/, 'no Início, o clique leva à aba Desenho');
   } finally { cleanup(root); }
 });
 

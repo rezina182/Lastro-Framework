@@ -33,6 +33,8 @@ header.top nav a:hover,header.top nav a:focus{background:rgba(255,255,255,.16)}
 .btn{display:inline-block;padding:12px 20px;border-radius:999px;font-weight:700;text-decoration:none}
 .btn.primary{background:var(--highlight);color:#2f3136}
 .btn.ghost{border:2px solid rgba(255,255,255,.7);color:var(--ink)}
+.app-cta{margin:0 0 14px;align-items:center}
+.app-cta span{font-size:.95rem;opacity:.92}
 .numbers{margin-top:-40px}
 .num-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
 .num{background:var(--surface);border:1px solid var(--border);border-top:4px solid var(--brand);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
@@ -85,6 +87,7 @@ footer{margin-top:56px;padding:28px 0;border-top:1px solid var(--border);color:v
 <header class="top"><div class="wrap">
 <span class="logo">LASTRO</span>
 <nav aria-label="Seções">
+<!--lastro:app-nav-->
 <a href="#por-que">Por que</a><a href="#como">As fases</a><a href="#ia">Com IA</a><a href="#portal">Portal</a><a href="#aprende">Como aprende</a><a href="#comecar">Começar</a>
 </nav>
 </div></header>
@@ -93,6 +96,7 @@ footer{margin-top:56px;padding:28px 0;border-top:1px solid var(--border);color:v
 <div class="hero"><div class="wrap">
 <h1>Segurança com <em>prova</em> para quem desenvolve com IA.</h1>
 <p>O LASTRO acompanha a aplicação do primeiro requisito até a produção e responde, com evidência: o que já está provado, o que falha e o que ninguém conferiu. Sem prova, nada é aprovado.</p>
+<!--lastro:app-cta-->
 <div class="cta">
 <a class="btn primary" href="#comecar">Começar em cinco minutos</a>
 <a class="btn ghost" href="https://github.com/rezina182/Lastro-Framework" rel="noopener noreferrer">Ver no GitHub</a>
@@ -121,7 +125,7 @@ footer{margin-top:56px;padding:28px 0;border-top:1px solid var(--border);color:v
 
 <section id="como"><div class="wrap">
 <h2>Como funciona: oito fases</h2>
-<p class="lead">Cada fase responde uma pergunta. Numa aplicação nova, o ciclo começa no desenho e na construção; numa que já existe, no desenho e no diagnóstico. Depois do painel, recomeça a cada versão.</p>
+<p class="lead">Cada fase responde uma pergunta. Numa aplicação nova, o ciclo começa no desenho e na construção; numa que já existe, no desenho e no diagnóstico. Depois do dashboard, recomeça a cada versão.</p>
 <div class="grid">
 <div class="card step"><i>1</i><h3>Desenho</h3><p>Lê o código e mostra como a aplicação é: arquitetura, mapa para produto e negócio e o rascunho do modelo de ameaças.</p><code>lastro threat-model</code></div>
 <div class="card step"><i>2</i><h3>Construção</h3><p>Os requisitos de cada escopo antes do código, com as decisões de arquitetura e os testes que provam cada um.</p><code>lastro scope auth</code></div>
@@ -130,7 +134,7 @@ footer{margin-top:56px;padding:28px 0;border-top:1px solid var(--border);color:v
 <div class="card step"><i>5</i><h3>Correção automática</h3><p>As correções previsíveis numa branch própria, com os testes do projeto rodando. O responsável aceita no PR.</p><code>lastro fix</code></div>
 <div class="card step"><i>6</i><h3>Validação humana</h3><p>O roteiro de cada teste que a máquina ainda não faz, com a atestação pronta. Com o tempo, cada item vira automático.</p><code>lastro playbook</code></div>
 <div class="card step"><i>7</i><h3>Limites do LASTRO</h3><p>O que o kit não cobriu nesta aplicação, e o que resolveria. É a fila de evolução do próprio kit.</p><code>lastro gaps</code></div>
-<div class="card step"><i>8</i><h3>Painel</h3><p>A nota sincera de 0 a 10, as deficiências, as decisões para agora e a evolução, para exportar.</p><code>lastro site</code></div>
+<div class="card step"><i>8</i><h3>Dashboard</h3><p>A Nota SSDLC de 0 a 10: o quanto a aplicação segue o ciclo seguro, com quanta prova, e o que fazer do maior risco para o menor.</p><code>lastro site</code></div>
 </div>
 <p style="margin-top:14px"><code>lastro fases</code> mostra as fases no terminal, com o que ainda falta construir em cada uma.</p>
 </div></section>
@@ -161,24 +165,26 @@ node /caminho/lastro/verifier/bin/lastro.js adapter kiro --write  <span class="c
 
 <section id="portal"><div class="wrap">
 <h2>O portal: por onde começar</h2>
-<p class="lead">Páginas HTML sem script e sem servidor, com uma aba por fase e o mesmo visual desta página. O Início se lê em um minuto: os números grandes e as decisões para agora, cada uma com quem decide e o link para o detalhe, e um cartão por fase com o número da aplicação.</p>
+<p class="lead">Páginas HTML sem script e sem servidor, com uma aba por fase e o mesmo visual desta página. O portal abre nesta apresentação; o botão do topo leva à interface da aplicação, que começa pelo dashboard: a Nota SSDLC, quanto dela está comprovado e o que fazer, do maior risco para o menor.</p>
 <div class="two">
-<div class="mock" role="img" aria-label="Exemplo do Início do portal: nota, portão, peso provado, controles sem prova e três decisões numeradas">
-<div class="mock-bar">LASTRO · INÍCIO</div>
+<div class="mock" role="img" aria-label="Exemplo do dashboard do portal: Nota SSDLC, comprovado, portão, processo e a fila em três partes">
+<div class="mock-bar">LASTRO · DASHBOARD</div>
 <div class="mock-body">
-<div class="mock-kpis"><div><b>6,8</b><small>nota de 0 a 10</small></div><div><b>falha</b><small>portão de CI</small></div><div><b>41%</b><small>peso provado</small></div><div><b>37</b><small>sem prova</small></div></div>
-<div class="mock-dec"><div><strong>1. Corrigir 2 bloqueantes</strong>quem desenvolve</div><div><strong>2. Provar 9 controles altos</strong>quem testa</div><div><strong>3. Revisar ameaças</strong>segurança</div></div>
+<div class="mock-kpis"><div><b>7,2</b><small>Nota SSDLC</small></div><div><b>falha</b><small>portão de CI</small></div><div><b>33%</b><small>comprovado</small></div><div><b>AI-DLC</b><small>processo</small></div></div>
+<div class="mock-dec"><div><strong>1. Falhas confirmadas</strong>corrigir primeiro</div><div><strong>2. Falta comprovar</strong>testar e atestar</div><div><strong>3. Práticas do ciclo</strong>combinar com o time</div></div>
 </div></div>
 <div class="card"><h3>O que tem em cada aba</h3>
 <ul class="check">
-<li><strong>Início:</strong> números, decisões para agora e as fases.</li>
+<li><strong>Apresentação:</strong> esta página, com o link para a interface da aplicação.</li>
+<li><strong>Dashboard:</strong> a Nota SSDLC por fase e por escopo, a fila por risco, as fases e a evolução.</li>
 <li><strong>1 Desenho:</strong> mapa da aplicação e modelo de ameaças.</li>
 <li><strong>2 Construção:</strong> os requisitos de cada escopo.</li>
 <li><strong>3 Diagnóstico:</strong> sumário executivo e cada controle por escopo.</li>
 <li><strong>4 Priorização:</strong> o que exige ação e por que importa.</li>
 <li><strong>5 Correção:</strong> o que o kit corrige numa branch para o PR.</li>
 <li><strong>6 Validação:</strong> testes manuais e decisões.</li>
-<li><strong>7 Limites</strong>, <strong>8 Painel</strong> e <strong>Referências</strong> (glossário).</li>
+<li><strong>7 Limites:</strong> o que o kit não cobriu e o alcance do LASTRO.</li>
+<li><strong>Referências:</strong> glossário, legenda e fontes.</li>
 </ul>
 <p style="margin-top:10px">Para compartilhar, <code>--redact</code> troca os nomes reais por <code>[omitido]</code>.</p></div>
 </div>

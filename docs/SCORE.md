@@ -2,7 +2,7 @@
 
 O LASTRO mostra dois números diferentes, para públicos diferentes:
 
-- **Nota SSDLC** (a nota da aplicação): o quanto ela segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. É o número do Início e do Dashboard, e sempre vem junto do **comprovado**.
+- **Nota SSDLC** (a nota da aplicação): o quanto ela segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. É o número do Dashboard e do topo de cada página do portal, e sempre vem junto do **comprovado**.
 - **Alcance do LASTRO** (a nota do kit nesta aplicação): quanto do catálogo inteiro o kit conseguiu provar. Serve para o LASTRO evoluir e fica na aba Limites. É a pontuação descrita a partir da seção "O que o alcance mede".
 
 ## Nota SSDLC

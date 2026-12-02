@@ -22,10 +22,11 @@ const L = require('./links');
 
 const { h, num, table, htmlShell, pctText, sevBadge } = ui;
 
-// Uma aba por fase do ciclo (1 a 8), com o Início (que faz o papel da fase 0) antes e as Referências depois.
+// Uma aba por fase do ciclo (1 a 8), com a Apresentação (a fase 0, a landing page do LASTRO) antes e as Referências
+// depois. O portal abre na Apresentação, que leva à interface da aplicação pelo Dashboard.
 // [arquivo, rótulo, fase ou null, balão do link]
 const TABS = [
-  ['index.html', 'Início', null, 'A Nota SSDLC, as decisões para agora e o ciclo em fases'],
+  ['index.html', 'Apresentação', null, 'O que é o LASTRO, e o link para a interface desta aplicação'],
   ['dashboard.html', 'Dashboard', null, 'A Nota SSDLC, o comprovado, as fases, os escopos, o que fazer por risco e a evolução'],
   ['desenho.html', 'Desenho', 1, 'Fase 1: quem usa, as áreas, os dados e o modelo de ameaças'],
   ['construcao.html', 'Construção', 2, 'Fase 2: os requisitos de cada escopo, para fazer certo desde o início'],
@@ -46,9 +47,9 @@ const PAGE_NAMES = new Set(PAGES.map(([f]) => f));
 // Arquivos de exportação gravados junto com as páginas (fase 8): planilhas, sem HTML.
 const EXPORTS = new Set(['controles.csv', 'notas.csv']);
 // Páginas de versões anteriores do portal: numa pasta que já é portal (tem o marcador), são apagadas ao gravar.
-// painel.html virou o Dashboard (dashboard.html), logo depois do Início.
+// painel.html virou o Dashboard (dashboard.html), logo depois da Apresentação.
 const LEGACY = ['fases.html', 'mapa.html', 'analise.html', 'escopos.html', 'decisoes.html', 'historico.html', 'glossario.html', 'painel.html'];
-// A fase 8 do ciclo (a nota e a evolução) é o Dashboard, que fica logo depois do Início, sem número na faixa.
+// A fase 8 do ciclo (a nota e a evolução) é o Dashboard, que fica logo depois da Apresentação, sem número na faixa.
 const tabOfPhase = (n) => (n === 8 ? 'dashboard.html' : (TABS.find(([, , x]) => x === n) || ['index.html'])[0]);
 const MARKER = '.lastro-site';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,7 +78,7 @@ function pager(file) {
  * Página de uma aba. Nas abas de fase, o cabeçalho traz a fase, a pergunta que ela responde e o número desta
  * aplicação, e o fim da página traz o que o kit faz na fase, os comandos e o que ainda falta construir.
  */
-function tabPage(file, { report, theme, sections, nav = [], now, title = null, eyebrow = null, meta = null, filters = true }) {
+function tabPage(file, { report, theme, sections, nav = [], now, title = null, docTitle = null, eyebrow = null, meta = null, filters = true }) {
   const [, label, n] = TABS.find(([f]) => f === file);
   const p = n === null ? null : byN(n);
   const body = [...sections];
@@ -92,7 +93,7 @@ function tabPage(file, { report, theme, sections, nav = [], now, title = null, e
   body.push(pager(file));
   return htmlShell({
     title: title || (p ? p.title : label),
-    docTitle: `${file === 'index.html' ? 'Portal LASTRO' : title || (p ? p.title : label)}: ${report.profile.name}`,
+    docTitle: docTitle || `${file === 'index.html' ? 'Portal LASTRO' : title || (p ? p.title : label)}: ${report.profile.name}`,
     eyebrow: eyebrow || (p ? `Fase ${p.n} de 8 · ${report.profile.name}` : `Portal LASTRO · ${report.profile.name}`),
     meta: meta || (p ? [`${p.question}.`, phaseFacts(report, now)[p.n]] : []),
     filters: filters ? filtersOf(report) : [],
@@ -147,11 +148,15 @@ const packTitleOf = (report) => {
   return (pack) => m.get(pack) || pack;
 };
 
-/** Itens da fila de ação, cada um com o que fazer, o que muda e o que não muda. */
-function todoList(items, { limit = 8, more = null, tone = 'warn' } = {}) {
+// Selo de risco de cada item da fila: a classe de risco da aplicação quando há, senão a gravidade do controle.
+const RISK_PILL = { critical: ['p-bad', 'crítico'], high: ['p-warn', 'alto'], medium: ['p-info', 'médio'], low: ['', 'baixo'] };
+const riskPill = (level) => { const [cls, text] = RISK_PILL[level] || ['', String(level)]; return `<span class="pill ${cls}">${h(text)}</span>`; }; // lastro-ignore xss-sinks: cls vem da tabela fixa RISK_PILL
+
+/** Itens da fila de ação, uma linha cada: o risco, o controle, o porquê, o que fazer, o que muda e o que não muda. */
+function todoList(items, { limit = 8, more = null } = {}) {
   const li = items.slice(0, limit).map((i) => {
-    const tag = i.riskClass ? ui.classBadge(i.riskClass) : sevBadge(i.severity);
-    return `<li class="t-${tone}"><h4>${tag} ${h(i.id.startsWith('PROCESSO-') ? 'Processo' : i.id)} · ${h(i.title)}</h4><p>${h(`Por quê: ${i.why}.`)}</p><p><strong>O que fazer:</strong> ${h(i.action)}.</p><p class="why">${h(`O que muda: ${i.changes}. O que não muda: ${i.keeps}.`)}</p></li>`; // lastro-ignore xss-sinks: tone vem de lista fixa; textos escapados com h(); badges das tabelas fixas
+    const name = `${i.id.startsWith('PROCESSO-') ? 'Processo' : i.id} ${i.title}`;
+    return `<li>${riskPill(i.riskClass || i.severity)}<div><p><strong>${h(name)}</strong>${h(`: ${i.why}. Ação: ${i.action}.`)}</p><p class="why">${h(`O que muda: ${i.changes}. O que não muda: ${i.keeps}.`)}</p></div></li>`; // lastro-ignore xss-sinks: textos escapados com h(); o selo vem da tabela fixa
   });
   const rest = items.length > limit ? `<p class="why">${h(`E mais ${items.length - limit}.`)}${more ? ` <a href="${h(more[0])}">${h(more[1])} →</a>` : ''}</p>` : ''; // lastro-ignore xss-sinks: links fixos do portal, escapados
   return `<ol class="todo">${li.join('')}</ol>${rest}`; // lastro-ignore xss-sinks: itens montados acima
@@ -395,69 +400,50 @@ function decisionsNow(report) {
   return out;
 }
 
-/** Início: os números grandes, as decisões para agora e o ciclo em fases. Feito para ler em um minuto. */
-function indexPage({ report, history, current, now, theme }) {
-  const s = report.score;
-  const prev = history.length ? history[history.length - 1] : null;
-  const delta = (a, b) => (b === null || b === undefined ? '' : ` (${a - b >= 0 ? '+' : ''}${String(Math.round((a - b) * 10) / 10).replace('.', ',')} ponto(s) desde o último registro)`);
-  const ctl = report.controls.filter((c) => c.state !== 'not_applicable');
-  const blockers = ctl.filter(blockingOf);
-  const failing = ctl.filter((c) => c.state === 'failed');
-  const unproven = ctl.filter((c) => c.state === 'unverified');
-  const partial = unproven.filter((c) => c.partial);
-  const S = report.ssdlc;
-  const target = report.context && Number.isFinite(report.context.targetGrade) && ssEvaluable(S) ? ` · meta ${gradeText(report.context.targetGrade)}` : '';
-  const other = prev && prev.generatedAt !== current.generatedAt;
-  const sections = [];
+// A landing page do LASTRO (docs/index.html) é a porta de entrada do portal: a aba Apresentação. Ela leva à interface
+// da aplicação, que abre no Dashboard. Os marcadores do arquivo recebem o link e a linha com a nota da aplicação.
+const LANDING_FILE = path.join(__dirname, '..', '..', 'docs', 'index.html');
+const LANDING_CTA = '<!--lastro:app-cta-->';
+const LANDING_NAV = '<!--lastro:app-nav-->';
 
-  sections.push('<section id="numeros" aria-labelledby="t-num"><h2 id="t-num">Os números</h2><div class="cards big">');
-  sections.push(kpi('Nota SSDLC', ssEvaluable(S) ? `${h(gradeText(S.grade))}<small> /10</small>` : 'não avaliável', `${S ? S.bandText : 'sem dados'}${target}${S && other && Number.isFinite(prev.ssdlcGrade) && ssEvaluable(S) ? delta(S.grade, prev.ssdlcGrade) : ''}`, ssTone(S)));
-  sections.push(kpi('Comprovado', h(pctText(S ? S.provenPct : 0)), `do que se aplica, provado pelo LASTRO${S && other && Number.isFinite(prev.ssdlcProvenPct) ? delta(S.provenPct, prev.ssdlcProvenPct) : ''}`, S && S.band === 'consistente' ? 'ok' : S && S.band === 'preliminar' ? 'warn' : 'bad'));
-  sections.push(kpi('Portão de CI', h(VERDICT_PT[report.verdict]), report.verdict === 'pass' ? 'nada novo bloqueia' : `${num(report.summary.blocking)} achado(s) bloqueante(s)`, report.verdict === 'pass' ? 'ok' : report.verdict === 'fail' ? 'bad' : 'warn'));
-  sections.push(kpi('Bloqueiam', String(num(blockers.length)), `controle(s); ${num(failing.length)} falhando no total`, blockers.length ? 'bad' : 'ok'));
-  sections.push(kpi('Sem prova', String(num(unproven.length)), `de ${num(ctl.length)} controle(s)${partial.length ? `; ${num(partial.length)} com prova parcial` : ''}`, unproven.length ? 'warn' : 'ok'));
-  sections.push('</div>');
-  const lost = other ? ST.probesLost(prev, current) : [];
-  if (lost.length) sections.push(`<p class="note">A execução anterior rodou ${h(lost.join(' e '))} e esta não: compare execuções do mesmo tipo.</p>`);
-  sections.push('<p class="empty">A <strong>Nota SSDLC</strong> mede o quanto a aplicação segue o ciclo de desenvolvimento seguro, no que foi comprovado. O <strong>comprovado</strong> diz quanto disso o LASTRO provou: com pouca prova, a nota é preliminar; abaixo de 30%, não é avaliável.</p>');
-  sections.push('<p class="decide-link"><a href="dashboard.html">Ver o dashboard: fases, escopos e o que fazer por risco →</a></p></section>');
-
-  const list = decisionsNow(report);
-  sections.push('<section id="decisoes-agora" aria-labelledby="t-dec-agora"><h2 id="t-dec-agora">Decisões para agora</h2>');
-  if (list.length) {
-    sections.push('<ol class="decide-grid">', ...list.map((d) => `<li class="decide d-${d.tone}"><p class="decide-who">${h(d.who)}</p><h3>${h(d.title)}</h3><p>${h(d.why)}</p><p class="decide-link"><a href="${h(d.href)}">${h(d.link)} →</a></p></li>`), '</ol>'); // lastro-ignore xss-sinks: tone vem de lista fixa; textos e links escapados com h() (os links são páginas do portal)
-  } else sections.push('<p class="empty">Nenhuma decisão pendente: tudo que se aplica tem prova e nada bloqueia o portão.</p>');
-  sections.push('</section>');
-
-  // O ciclo: um cartão por fase, com o número desta aplicação, que leva à aba da fase.
-  const facts = phaseFacts(report, now);
-  sections.push('<section id="fases" aria-labelledby="t-fases"><h2 id="t-fases">O ciclo, fase por fase</h2>');
-  sections.push('<p>Cada aba do portal é uma fase do desenvolvimento seguro. Comece pelo desenho e siga até o dashboard; a cada versão, o ciclo recomeça.</p><ol class="phase-strip">');
-  for (const p of PHASES.filter((x) => x.n >= 1)) {
-    sections.push(`<li class="ph-${h(p.status)}"><a href="${h(tabOfPhase(p.n))}"><span>${h(`Fase ${p.n}`)}</span><b>${h(p.title)}</b><span>${h(p.question)}</span><small>${h(facts[p.n] || '')}</small></a></li>`); // lastro-ignore xss-sinks: tudo escapado com h(); o link é uma aba do portal
+/**
+ * Apresentação (fase 0): a landing page do LASTRO com o botão que abre a interface desta aplicação no Dashboard.
+ * Sem a landing no kit (ou sem os marcadores), monta uma página simples no visual do portal, com o mesmo link.
+ */
+function landingPage({ report, now, theme, landing = null }) {
+  const name = report.profile.name;
+  const line = `Nota SSDLC: ${ssdlcSummary(report)} · gerado em ${fmtDate(report.generatedAt)}`;
+  let src = landing;
+  if (src === null) {
+    try { src = fs.readFileSync(LANDING_FILE, 'utf8'); } catch { src = ''; }
   }
-  sections.push('</ol></section>');
-
-  // Por fim, o mapa conceitual. O detalhe de cada área e o impacto ficam na aba Desenho.
-  const d = (report.threatModel && report.threatModel.discovery) || {};
-  if (d.map && d.map.areas.length) {
-    sections.push('<section id="mapa" aria-labelledby="t-mapa"><h2 id="t-mapa">Mapa da aplicação</h2>');
-    sections.push('<p>Quem usa a aplicação, por quais áreas entra e que dados cada área toca, lido do código. Vermelho é área com ação sem autenticação vista.</p>');
-    sections.push(`<div class="panel map-wrap">${mapSvg(d.map, d.externalHosts || [], { hrefBase: 'desenho.html' })}</div>`);
-    sections.push('<p class="why">Passe o mouse numa área ou num dado para ver só as ligações dele e as rotas; clique numa área para abrir o detalhe.</p>');
-    sections.push('<p class="decide-link"><a href="desenho.html">Ver cada área e o impacto de uma mudança →</a></p></section>');
+  if (src.includes(LANDING_CTA) && src.includes(LANDING_NAV)) {
+    const cta = `<div class="cta app-cta"><a class="btn primary" href="dashboard.html">${h(`Abrir a interface de ${name}`)} →</a><span>${h(line)}</span></div>`;
+    // split/join em vez de replace: o nome da aplicação pode ter "$", que o replace leria como padrão.
+    return src
+      .split(LANDING_CTA).join(cta)
+      .split(LANDING_NAV).join('<a href="dashboard.html">Dashboard</a>')
+      .split('<a class="btn primary" href="#comecar">').join('<a class="btn ghost" href="#comecar">')
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${h(`Portal LASTRO: ${name}`)}</title>`);
   }
-
-  return tabPage('index.html', {
-    report, theme, now, sections, title: report.profile.name, meta: [story1(report)],
-    nav: [['numeros', 'Os números'], ['decisoes-agora', 'Decisões para agora'], ['fases', 'As fases'], ...(d.map && d.map.areas.length ? [['mapa', 'Mapa da aplicação']] : [])],
-  });
+  const sections = [
+    '<section id="entrar" aria-labelledby="t-entrar"><h2 id="t-entrar">A interface desta aplicação</h2>',
+    '<p>O LASTRO acompanha a aplicação do primeiro requisito até a produção e mostra, com evidência, o que está provado, o que falha e o que ninguém conferiu.</p>',
+    `<p class="decide-link"><a href="dashboard.html">${h(`Abrir a interface de ${name}`)} →</a></p><p class="why">${h(line)}</p></section>`,
+  ];
+  return tabPage('index.html', { report, theme, now, sections, title: name, meta: [`${line}.`] });
 }
 
-/** Uma frase para o topo: a Nota SSDLC com o comprovado, e o que bloqueia. */
-function story1(report) {
-  const b = report.controls.filter((c) => c.state !== 'not_applicable' && blockingOf(c)).length;
-  return `Nota SSDLC: ${ssdlcSummary(report)}. ${b ? `${b} controle(s) bloqueiam o portão.` : 'Nada bloqueia o portão.'}`;
+/** O ciclo: um cartão por fase, com o número desta aplicação, que leva à aba da fase. */
+function phaseStripSection(report, now) {
+  const facts = phaseFacts(report, now);
+  const out = ['<section id="fases" aria-labelledby="t-fases"><h2 id="t-fases">O ciclo, fase por fase</h2>'];
+  out.push('<p>Cada aba do portal é uma fase do desenvolvimento seguro. Comece pelo desenho e siga até o dashboard; a cada versão, o ciclo recomeça.</p><ol class="phase-strip">');
+  for (const p of PHASES.filter((x) => x.n >= 1)) {
+    out.push(`<li class="ph-${h(p.status)}"><a href="${h(tabOfPhase(p.n))}"><span>${h(`Fase ${p.n}`)}</span><b>${h(p.title)}</b><span>${h(p.question)}</span><small>${h(facts[p.n] || '')}</small></a></li>`); // lastro-ignore xss-sinks: tudo escapado com h(); o link é uma aba do portal
+  }
+  out.push('</ol></section>');
+  return out;
 }
 
 // ---- As fases do ciclo: onde cada parte do LASTRO entra, e como está esta aplicação em cada uma ----
@@ -557,7 +543,7 @@ function referencesPage({ report, now, theme }) {
   sections.push('<section id="fases-resumo" aria-labelledby="t-fr"><h2 id="t-fr">As fases</h2>');
   sections.push('<p>O LASTRO organiza o desenvolvimento seguro em fases. Cada fase responde uma pergunta e tem uma aba no portal.</p>');
   sections.push(table('As fases do LASTRO', ['Fase', 'Pergunta que responde', 'Situação', 'Aba'], PHASES.map((p) => [
-    `<strong>${num(p.n)}. ${h(p.title)}</strong>`, h(p.question), h(p.status), `<a href="${h(tabOf(p.n))}">${h(p.n === 0 ? 'Início' : p.title)}</a>`, // lastro-ignore xss-sinks: tabOf devolve uma aba da lista fixa
+    `<strong>${num(p.n)}. ${h(p.title)}</strong>`, h(p.question), h(p.status), `<a href="${h(tabOf(p.n))}">${h(p.n === 0 ? 'Apresentação' : p.title)}</a>`, // lastro-ignore xss-sinks: tabOf devolve uma aba da lista fixa
   ])));
   sections.push('</section>');
   sections.push('<section id="transversais" aria-labelledby="t-tr"><h2 id="t-tr">Valem para todas as fases</h2>');
@@ -1044,7 +1030,7 @@ function dimensionsSection(dims) {
 }
 
 /**
- * Dashboard (fase 8 do ciclo, logo depois do Início): a Nota SSDLC com o comprovado, as fases, os escopos, o que fazer
+ * Dashboard (fase 8 do ciclo, a primeira página da interface da aplicação, aberta pela Apresentação): a Nota SSDLC com o comprovado, as fases, os escopos, o que fazer
  * por risco, a evolução, as notas por dimensão, o histórico e o que exportar.
  */
 function dashboardPage({ report, history, current, now, theme, catalog, coverage }) {
@@ -1057,62 +1043,91 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
   const sections = [];
   const ok = ssEvaluable(S);
 
-  sections.push('<section id="nota" aria-labelledby="t-nota"><h2 id="t-nota">A nota do ciclo de desenvolvimento seguro</h2><div class="cards big">');
+  const weak = S ? S.phases.filter((p) => p.band === 'nao-avaliavel').map((p) => p.name) : [];
+  const clampPct = (v) => Math.min(100, Math.max(0, Math.round(num(v))));
+
+  // A nota e o comprovado, lado a lado, com o número grande (o layout aprovado do dashboard).
+  sections.push('<section id="nota" aria-labelledby="t-nota"><h2 id="t-nota" class="vh">A nota do ciclo de desenvolvimento seguro</h2>');
   if (S) {
+    const c = S.composition;
     const target = report.context && Number.isFinite(report.context.targetGrade) ? report.context.targetGrade : null;
-    const goal = target !== null && ok ? `; meta pelo risco ${gradeText(target)}${S.grade >= target ? ' (atingida)' : `, faltam ${gradeText(Math.round((target - S.grade) * 10) / 10)}`}` : '';
+    const left = ['<div class="panel"><p class="ss-label">Nota SSDLC</p>'];
+    if (ok) {
+      left.push(`<div class="ss-big"><span class="ss-num">${h(gradeText(S.grade))}</span><span class="ss-of">/ 10</span><span class="pill ${S.band === 'consistente' ? 'p-ok' : 'p-warn'}">${h(S.bandText)}</span></div>`); // lastro-ignore xss-sinks: classe de lista fixa; textos com h()
+      if (target !== null) left.push(`<p>${h(`Meta pelo risco da aplicação: ${gradeText(target)}${S.grade >= target ? ' (atingida)' : ` (faltam ${gradeText(Math.round((target - S.grade) * 10) / 10)})`}.`)}</p>`);
+    } else {
+      left.push('<div class="ss-big"><span class="ss-num ss-na">não avaliável ainda</span></div>');
+      left.push(`<p>${h(`A nota só aparece a partir de 30% comprovado. Hoje são ${pctText(S.provenPct)}.`)}</p>`);
+    }
+    left.push('<p>O quanto a aplicação segue o ciclo seguro, no que foi comprovado.</p>');
+    if (ok && S.band === 'preliminar') left.push(`<p class="ss-small">${h(weak.length ? `Preliminar: ${weak.length === 1 ? 'uma fase tem' : `${weak.length} fases têm`} menos de 30% comprovado (${weak.join(', ')}).` : 'Preliminar: menos de 70% comprovado.')}</p>`);
+    if (weak.length) left.push('<p class="ss-small">Entram na média mesmo assim: uma fase fraca não se esconde atrás de uma forte.</p>');
+    left.push(`<p class="ss-small">${h(S.capReason ? `Teto por vulnerabilidade confirmada: ${S.capReason}.` : 'Teto por vulnerabilidade confirmada: não aplicado (nenhuma confirmada).')}</p>`);
     const gd = prev && ok && Number.isFinite(prev.ssdlcGrade) ? deltaText(S.grade, prev.ssdlcGrade) : '';
-    sections.push(kpi('Nota SSDLC', ok ? `${h(gradeText(S.grade))}<small> /10</small>` : 'não avaliável', `${S.bandText}${goal}${S.capReason ? `; ${S.capReason}` : ''}${gd}`, ssTone(S)));
-    const c = S.composition;
+    if (gd) left.push(`<p class="ss-small">${h(`Nota${gd}.`)}</p>`);
+    left.push('</div>');
+
+    const right = ['<div class="panel"><p class="ss-label">Comprovado pelo LASTRO</p>'];
+    right.push(`<div class="ss-big"><span class="ss-num ss-pct">${h(pctText(S.provenPct))}</span><span>do que se aplica a esta aplicação</span></div>`);
+    right.push(ui.bar([{ cls: 'seg-ok', label: 'Máquina', value: c.machinePct }, { cls: 'seg-info', label: 'Validado por outra pessoa', value: c.validatedPct }, { cls: 'seg-warn', label: 'Autodeclarado', value: c.selfPct }]));
+    right.push(`<ul class="ss-legend"><li><i class="seg-ok"></i>${h(`máquina ${pctText(c.machinePct)}`)}</li><li><i class="seg-info"></i>${h(`validado por outra pessoa ${pctText(c.validatedPct)}`)}</li><li><i class="seg-warn"></i>${h(`autodeclarado ${pctText(c.selfPct)}`)}</li></ul>`);
     const pd = prev && Number.isFinite(prev.ssdlcProvenPct) ? deltaText(S.provenPct, prev.ssdlcProvenPct) : '';
-    sections.push(kpi('Comprovado pelo LASTRO', h(pctText(S.provenPct)), `máquina ${pctText(c.machinePct)}, validado ${pctText(c.validatedPct)}, autodeclarado ${pctText(c.selfPct)}${pd}`, S.band === 'consistente' ? 'ok' : S.band === 'preliminar' ? 'warn' : 'bad'));
+    if (pd) right.push(`<p class="ss-small">${h(`Comprovado${pd}.`)}</p>`);
+    right.push('<p class="ss-small">Abaixo de 30%: "não avaliável". De 30% a 69%: preliminar. 70% ou mais: consistente.</p>');
+    const next = !ok ? `Para a nota aparecer: chegar a 30% comprovado${weak.length ? `, começando por ${weak.join(' e ')}` : ''}.`
+      : S.band === 'preliminar' ? `Para sair de "preliminar": chegar a 70% comprovado${weak.length ? `, começando por ${weak.join(' e ')}` : ''}.` : null;
+    if (next) right.push(`<p><strong>${h(next)}</strong></p>`);
+    right.push(`<p><a href="limites.html#alcance">${h(`Alcance do LASTRO nesta aplicação: ${gradeText(s.grade)} de 10 → ver na aba Limites`)}</a></p></div>`);
+    sections.push('<div class="ss-top">', ...left, ...right, '</div>');
   }
-  sections.push(kpi('Portão de CI', h(VERDICT_PT[report.verdict]), `${num(report.summary.blocking)} achado(s) bloqueante(s)`, report.verdict === 'pass' ? 'ok' : report.verdict === 'fail' ? 'bad' : 'warn'));
-  if (S && S.process) {
-    const a = S.process.aidlc;
-    sections.push(kpi('Processo', h(PROC_PT[S.process.kind] || S.process.kind), `${a && a.pct !== null ? `${pctText(a.pct)} das mudanças recentes passaram pela spec; ` : ''}detectado no repositório, a confirmar`, 'info'));
-  }
-  sections.push('</div>');
-  if (S) {
-    const c = S.composition;
-    sections.push(ui.bar([{ cls: 'seg-ok', label: 'Máquina', value: c.machinePct }, { cls: 'seg-info', label: 'Validado por outra pessoa', value: c.validatedPct }, { cls: 'seg-warn', label: 'Autodeclarado', value: c.selfPct }, { cls: 'seg-none', label: 'Sem prova ou fora do alcance', value: Math.max(0, 100 - S.provenPct) }]));
-    const weak = S.phases.filter((p) => p.band === 'nao-avaliavel').map((p) => p.name);
-    if (!ok) sections.push(`<p class="note">${h(`Com ${pctText(S.provenPct)} comprovado, a nota ainda não vale: ela só aparece a partir de 30%. Comece pela fila abaixo, do maior risco para o menor.`)}</p>`);
-    else if (S.band === 'preliminar') sections.push(`<p class="note">${h(`Preliminar: ${pctText(S.provenPct)} comprovado (consistente a partir de 70%).${weak.length ? ` Com pouca prova: ${weak.join(', ')}. Essas fases entram na média mesmo assim, para uma fase fraca não se esconder atrás de uma forte.` : ''}`)}</p>`);
-    if (S.process && S.process.contradiction) sections.push(`<p class="note">${h(S.process.contradiction)}</p>`);
-    sections.push(`<p class="why">${h(`Processo: ${S.process ? S.process.label : 'sem dados'}.`)}</p>`);
-  }
+  const gate = `Portão de CI: ${VERDICT_PT[report.verdict]} (${num(report.summary.blocking)} achado(s) bloqueante(s)).`;
+  sections.push(`<p class="why">${h(`${gate}${S && S.process ? ` Processo: ${S.process.label}.` : ''}`)}</p>`);
+  if (S && S.process && S.process.contradiction) sections.push(`<p class="note">${h(S.process.contradiction)}</p>`);
   if (lostProbes.length) sections.push(`<p class="note">A execução anterior rodou ${h(lostProbes.join(' e '))} e esta não: a variação desde o último registro mistura medidas diferentes. Compare execuções do mesmo tipo.</p>`);
-  sections.push(`<p class="why">${h(`Alcance do LASTRO nesta aplicação (quanto do catálogo inteiro o kit já provou): ${gradeText(s.grade)} de 10.`)} Serve para o kit evoluir; o detalhe está na aba <a href="limites.html#alcance">Limites</a>.</p>`);
-  if (S) sections.push(`<p class="empty">${h(S.disclaimer)}</p>`);
   sections.push('</section>');
 
   if (S) {
-    sections.push('<section id="fases-ssdlc" aria-labelledby="t-fs"><h2 id="t-fs">Por fase do ciclo</h2><div class="panel">', rankList(S.phases.map((p) => ({
-      name: p.name, nameHtml: h(p.name), value: p.grade === null ? NaN : p.grade, text: p.grade === null ? 'sem dado' : gradeText(p.grade),
-      sub: `${p.bandText} · ${pctText(p.provenPct)} comprovado · ${p.counted} de ${p.total} controle(s) na conta`,
-    })), 'Nota SSDLC de cada fase do ciclo, de 0 a 10'), '</div>');
-    sections.push('<p class="why">Governança e planejamento entra como fase própria quando o catálogo ganhar o mapeamento revisado das fases.</p></section>');
-    sections.push('<section id="escopos-ssdlc" aria-labelledby="t-es"><h2 id="t-es">Por escopo</h2><div class="panel">', rankList([...S.scopes].sort((a, b) => num(b.grade) - num(a.grade) || a.pack.localeCompare(b.pack)).map((x) => {
-      const okx = x.grade !== null && x.band !== 'nao-avaliavel';
-      return { name: title(x.pack), nameHtml: `<a href="diagnostico.html#esc-${h(x.pack)}">${h(title(x.pack))}</a>`, value: okx ? x.grade : NaN, text: okx ? gradeText(x.grade) : 'não avaliável', sub: `${pctText(x.provenPct)} comprovado` };
-    }), 'Nota SSDLC de cada escopo, de 0 a 10'), '</div></section>');
+    // Por fase: barra cheia é a nota; a faixa clara por trás é quanto da fase foi comprovado.
+    sections.push('<section id="fases-ssdlc" aria-labelledby="t-fs"><div class="panel"><h2 id="t-fs">Por fase do ciclo</h2>');
+    sections.push('<p class="ss-small">Barra cheia = nota da fase. Faixa clara = quanto da fase foi comprovado.</p><ul class="ss-phases" aria-label="Nota SSDLC de cada fase do ciclo, de 0 a 10">');
+    for (const p of S.phases) {
+      const tone = p.band === 'consistente' ? 'ok' : p.band === 'nao-avaliavel' ? 'warn' : '';
+      const val = p.grade === null ? 'sem dado' : gradeText(p.grade);
+      const st = `${p.band === 'preliminar' ? '' : `${p.bandText} · `}${pctText(p.provenPct)} comprovado`;
+      sections.push(`<li><span class="rank-name">${h(p.name)}<small>${h(`${p.counted} de ${p.total} controle(s) na conta`)}</small></span><span class="ss-track" role="img" aria-label="${h(`${p.name}: nota ${val}, ${st}`)}"><span class="ss-proven" style="width:${num(clampPct(p.provenPct))}%"></span><span class="ss-fill${tone ? ` f-${tone}` : ''}" style="width:${num(p.grade === null ? 0 : Math.round(clamp10(p.grade) * 10))}%"></span></span><span class="ss-val">${h(val)}</span><span class="ss-st ${tone}">${h(st)}</span></li>`); // lastro-ignore xss-sinks: tom de lista fixa; textos com h() e números com num()
+    }
+    sections.push('</ul><p class="why">Governança e planejamento entra como fase própria quando o catálogo ganhar o mapeamento revisado das fases.</p></div></section>');
 
+    // Por escopo: um bloco por escopo, do mais alto para o mais baixo; sem prova suficiente, tracejado.
+    const sc = [...S.scopes].map((x) => ({ ...x, okx: x.grade !== null && x.band !== 'nao-avaliavel' }))
+      .sort((a, b) => (b.okx - a.okx) || num(b.grade) - num(a.grade) || a.pack.localeCompare(b.pack));
+    sections.push('<section id="escopos-ssdlc" aria-labelledby="t-es"><div class="panel"><h2 id="t-es">Por escopo</h2><ul class="ss-scopes">');
+    for (const x of sc) {
+      const cls = !x.okx ? 's-na' : x.grade < 5 ? 's-bad' : '';
+      sections.push(`<li class="${cls}"><a href="diagnostico.html#esc-${h(x.pack)}" title="${h(`${pctText(x.provenPct)} comprovado`)}"><span>${h(title(x.pack))}</span><b>${h(x.okx ? gradeText(x.grade) : 'não avaliável')}</b></a></li>`); // lastro-ignore xss-sinks: classe de lista fixa; textos e o id do escopo com h()
+    }
+    sections.push('</ul><p class="why">Cada bloco leva ao escopo no Diagnóstico. Abaixo de 30% comprovado, o escopo aparece como não avaliável.</p></div></section>');
+
+    // A fila, do maior risco para o menor.
     const q = S.queue;
-    sections.push('<section id="fila" aria-labelledby="t-fila"><h2 id="t-fila">O que fazer agora, do maior risco para o menor</h2>');
-    sections.push('<h3>1. Vulnerabilidades e falhas confirmadas</h3>');
-    sections.push(q.fix.length ? todoList(q.fix, { tone: 'bad', more: ['priorizacao.html#acao', 'Ver a lista completa'] }) : '<p class="empty">Nenhuma vulnerabilidade ou falha confirmada no código de produção.</p>');
-    sections.push('<h3>2. O que falta comprovar</h3>');
-    sections.push(q.prove.length ? todoList(q.prove, { tone: 'warn', more: ['validacao.html#manuais', 'Ver o que testar e o playbook'] }) : '<p class="empty">Nada a comprovar.</p>');
-    sections.push('<h3>3. Práticas que faltam no ciclo</h3>');
-    sections.push(q.practices.length ? todoList(q.practices, { tone: 'info', more: ['validacao.html#manuais', 'Ver o roteiro de cada uma'] }) : '<p class="empty">Nenhuma prática do ciclo sem evidência.</p>');
-    sections.push('</section>');
+    sections.push('<section id="fila" aria-labelledby="t-fila"><div class="panel"><h2 id="t-fila">O que fazer agora, do maior risco para o menor</h2>');
+    if (q.fix.length) sections.push(`<h3>${h(`1. Vulnerabilidades e falhas confirmadas (${q.fix.length})`)}</h3>`, todoList(q.fix, { more: ['priorizacao.html#acao', 'Ver a lista completa'] }));
+    else sections.push('<div class="ss-clear"><p><strong>1. Vulnerabilidades e falhas confirmadas: nenhuma.</strong></p><p class="why">Nada falha no código de produção. O que muda: nada a corrigir agora. O que não muda: o código.</p></div>');
+    sections.push(`<h3>${h(`2. O que falta comprovar (${q.prove.length})`)}</h3>`, q.prove.length ? todoList(q.prove, { more: ['validacao.html#manuais', 'Ver o que testar e o playbook'] }) : '<p class="empty">Nada a comprovar.</p>');
+    sections.push(`<h3>${h(`3. Práticas que faltam no ciclo (${q.practices.length})`)}</h3>`, q.practices.length ? todoList(q.practices, { more: ['validacao.html#manuais', 'Ver o roteiro de cada uma'] }) : '<p class="empty">Nenhuma prática do ciclo sem evidência.</p>');
+    sections.push('</div></section>');
   }
-  sections.push(...dimensionsSection(dims));
+
+  // A evolução: com um registro só, uma frase; a partir de dois, o gráfico.
   const points = [...history];
   const last = history[history.length - 1];
   if (!last || last.generatedAt !== current.generatedAt) points.push(current);
-  sections.push('<section id="evolucao" aria-labelledby="t-evo"><h2 id="t-evo">Evolução</h2><div class="panel">', evolutionSvg(points), '</div></section>');
+  sections.push('<section id="evolucao" aria-labelledby="t-evo"><div class="panel"><h2 id="t-evo">Evolução</h2>');
+  if (points.length < 2) sections.push(`<p>${h(`Nota SSDLC: primeiro registro (${ok ? gradeText(S.grade) : 'não avaliável'}). Comprovado: ${pctText(S ? S.provenPct : 0)}. As próximas rodadas aparecem aqui, com o que mudou e por quê.`)}</p><p class="why">Grave um registro a cada versão com <code>lastro history --write</code>.</p>`);
+  else sections.push(evolutionSvg(points));
+  sections.push('</div></section>');
+  sections.push(...phaseStripSection(report, now));
+  sections.push(...dimensionsSection(dims));
   sections.push(...historySections(history, current));
   sections.push('<section id="exportar" aria-labelledby="t-exp"><h2 id="t-exp">Para exportar e compartilhar</h2><ul class="link-list">');
   sections.push('<li><a href="relatorio.html"><strong>Relatório técnico</strong></a><span>O relatório completo desta execução: risco, achados, ASVS, limites e legenda. Imprime bem em PDF pelo navegador.</span></li>');
@@ -1123,9 +1138,9 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
   sections.push('<li><strong>No terminal</strong><span><code>lastro report --out relatorio.html</code>, <code>lastro report --format csv --out controles.csv</code>, <code>lastro check --out resultado.json</code> e <code>lastro history --write</code> (a cada versão ou no CI).</span></li>');
   sections.push('</ul></section>');
   return tabPage('dashboard.html', {
-    report, theme, now, sections, title: 'Dashboard', eyebrow: `Dashboard · ${report.profile.name}`,
-    meta: [`Nota SSDLC: ${ssdlcSummary(report)}.`, 'O quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado, e o que fazer agora, do maior risco para o menor.'],
-    nav: [['nota', 'A nota'], ...(S ? [['fases-ssdlc', 'Por fase'], ['escopos-ssdlc', 'Por escopo'], ['fila', 'O que fazer agora']] : []), ['dimensoes', 'Por dimensão'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']],
+    report, theme, now, sections, title: `${report.profile.name}: dashboard do ciclo de desenvolvimento seguro`, docTitle: `Dashboard: ${report.profile.name}`, eyebrow: `Dashboard · ${report.profile.name}`,
+    meta: [[`Rodada de ${fmtDate(report.generatedAt).split(',')[0]}`, runKind(report), S && S.process ? `processo: ${S.process.label}` : null].filter(Boolean).join(' · ')],
+    nav: [['nota', 'A nota'], ...(S ? [['fases-ssdlc', 'Por fase'], ['escopos-ssdlc', 'Por escopo'], ['fila', 'O que fazer agora']] : []), ['fases', 'As fases'], ['dimensoes', 'Por dimensão'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']],
   });
 }
 
@@ -1153,10 +1168,10 @@ function historySections(history, current) {
 }
 
 /** Monta as páginas. Devolve { 'index.html': ..., ... }. */
-function buildSite({ report, history, current, playbook, tickets = [], coverage = null, now = new Date(), theme = null, catalog = null }) {
+function buildSite({ report, history, current, playbook, tickets = [], coverage = null, now = new Date(), theme = null, catalog = null, landing = null }) {
   const cat = catalogOf(catalog);
   return {
-    'index.html': indexPage({ report, history, current, now, theme }),
+    'index.html': landingPage({ report, now, theme, landing }),
     'desenho.html': designPage({ report, now, theme }),
     'construcao.html': buildPage({ report, now, theme, catalog: cat }),
     'diagnostico.html': diagnosticPage({ report, now, theme }),
