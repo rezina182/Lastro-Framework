@@ -65,7 +65,9 @@ async function runFix(o) {
   const root = path.resolve(o.root);
   const now = o.now || new Date();
   const before = await runCheck({ root, now });
-  const plan = await planFixes({ root, report: before, only: o.only || null, allowNetwork: !!o.allowNetwork, resolve: o.resolve || null });
+  const profile = (() => { try { return require('../engine').loadProfile(root); } catch (e) { return {}; } })();
+  const instructionPaths = (profile.agent && profile.agent.instructionPaths) || [];
+  const plan = await planFixes({ root, report: before, only: o.only || null, allowNetwork: !!o.allowNetwork, resolve: o.resolve || null, codeowner: o.codeowner || null, instructionPaths });
   const result = { root, plan, before, after: null, applied: false, rolledBack: false, branch: null, base: null, commit: null, tests: { status: 'not-run', command: null, tail: '' }, statesBefore: {}, statesAfter: {} };
   if (!o.write || plan.edits.length === 0) return result;
 

@@ -834,7 +834,10 @@ function codeowners(ctx) {
   if (files.length === 0) return notApplicable('Sem arquivos de instrução para proteger.');
   const f = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'].find((p) => ctx.has(p));
   if (!f) return failed([{ severity: 'high', key: 'no-codeowners', message: 'CODEOWNERS ausente: ninguém é obrigado a revisar mudanças nos arquivos de instrução, hooks e MCP.' }]);
-  const rules = ownerRules(ctx.read(f) || '').map((r) => ({ ...r, re: patternRegex(r.pattern) }));
+  const text = ctx.read(f) || '';
+  // Modelo do lastro fix sem o dono preenchido: o marcador não é dono de nada (falha fechado).
+  const placeholder = /LASTRO-PREENCHER/.test(text.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n'));
+  const rules = ownerRules(text).map((r) => ({ ...r, owners: r.owners.filter((o) => !o.includes('LASTRO-PREENCHER')), re: patternRegex(r.pattern) }));
   const uncovered = new Set();
   for (const file of files) {
     let owners = [];
@@ -842,6 +845,7 @@ function codeowners(ctx) {
     if (owners.length === 0) uncovered.add(file.split('/').slice(0, 2).join('/'));
   }
   const findings = [...uncovered].slice(0, 10).map((u) => ({ severity: 'high', key: `uncovered:${u}`, location: f, message: `Sem dono no CODEOWNERS: ${u}` }));
+  if (placeholder) findings.unshift({ severity: 'high', key: 'placeholder-codeowners', location: f, message: `${f} ainda tem o dono a preencher (LASTRO-PREENCHER): troque pelo dono real (@usuario, @organizacao/time ou e-mail).` });
   return failed(findings);
 }
 

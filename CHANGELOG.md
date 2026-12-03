@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (modo corrigir)
+- **`lastro fix` para o AG-003** (`verifier/src/fix/codeowners.js`, [docs/CORRIGIR.md](docs/CORRIGIR.md)): cria `.github/CODEOWNERS` com dono para os arquivos de instrução do agente, `.lastro/` e `.github/`, ou acrescenta as linhas que faltam num CODEOWNERS existente. O dono vem de `--codeowner`, validado (`@usuario`, `@organizacao/time` ou e-mail). Sem ele, o modelo sai com `@LASTRO-PREENCHER`, e o AG-003 passou a recusar o marcador como dono: o controle segue falhando até uma pessoa preencher.
+
 ### Adicionado (pipeline)
 - **Comentário no PR** (`verifier/src/prcomment.js`, [docs/PIPELINE.md](docs/PIPELINE.md)): `lastro check --pr-comment ARQ.md` grava o veredito, os achados novos desde o baseline (bloqueante primeiro), a dívida, os riscos aceitos, os controles altos sem prova e a Nota SSDLC. O texto do repositório é neutralizado (sem menção, link de issue, HTML ou quebra de tabela). `lastro pr-comment` cria ou atualiza o comentário marcado pela API do GitHub, só em `api.github.com` e sem expor o token. Na Action, a entrada `pr-comment` vem desligada; ligada, roda só em `pull_request`, e falhar no envio só avisa. O relatório ganhou `baseline` (contagem e data).
 - **Action reutilizável** (`action.yml` na raiz, [docs/PIPELINE.md](docs/PIPELINE.md)): uma Action composta que roda o `lastro check` com o kit que vem junto, grava o SARIF, envia pela Action oficial de upload (fixada por SHA, v4.39.5) e só então aplica o portão. As entradas passam por variável de ambiente, nunca coladas no script. Booleano inválido ou falta de código de saída falha o job. SARIF de execução que não rodou não é enviado. Por padrão, "incompleto" falha (`allow-incomplete: 'false'`). Não roda sondas HTTP.

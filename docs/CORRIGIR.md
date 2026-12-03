@@ -16,8 +16,9 @@ lastro fix --write --allow-network --run-tests --pr-body ../pr.md
 | CORE-006 (Action por tag) | Troca `uses: dono/acao@v4` por `@<sha do commit> # v4` | Precisa de `--allow-network` (consulta o github.com com `git ls-remote`, só repositório público). Preserva aspas, comentário e fim de linha |
 | CORE-010 (workflow sem `permissions`) | Acrescenta `permissions: contents: read` antes de `jobs:` | Não mexe em `write-all` nem em `pull_request_target`: isso vai para uma pessoa |
 | CORE-011 (sem SECURITY.md) | Cria um modelo com campos `LASTRO-PREENCHER` | O CORE-011 **continua falhando** até alguém preencher o contato real. Modelo em branco não é canal de reporte |
+| AG-003 (arquivos de instrução sem dono) | Sem CODEOWNERS, cria `.github/CODEOWNERS` com o dono padrão (`*`) e linhas para os arquivos de instrução, `.lastro/` e `.github/`. Com CODEOWNERS que não cobre as instruções, acrescenta as linhas no fim (a última regra que casa vale) | O dono vem de `--codeowner @usuario` (ou `@organizacao/time`, ou e-mail), escolhido por uma pessoa. Sem ele, o arquivo novo sai com `@LASTRO-PREENCHER` e o AG-003 **continua falhando** até alguém trocar; num CODEOWNERS que já existe, nada é acrescentado sem dono. O GitHub ignora, sem avisar, dono que não existe: o revisor confere |
 
-Ainda não corrige, e diz isso no plano: imagem Docker sem digest, CODEOWNERS (precisa dos donos reais), dependência vulnerável, modelo de ameaças. Na dúvida, o kit não corrige e explica o motivo.
+Ainda não corrige, e diz isso no plano: imagem Docker sem digest (o digest só se descobre consultando o registro, e a origem da imagem precisa de conferência), dependência vulnerável, modelo de ameaças. Na dúvida, o kit não corrige e explica o motivo.
 
 ## O que ele nunca faz
 

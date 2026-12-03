@@ -9,8 +9,11 @@ const U = require('../util');
 const { findUnpinned, pinActions, addPermissions } = require('./workflow');
 const { SECURITY_TEMPLATE } = require('./security-md');
 const { GITIGNORE_BLOCK, GITIGNORE_MARK, dependabotConfig } = require('./templates');
+const CO = require('./codeowners');
+const { isInstructionFile } = require('../checks/repo');
 
-const FIXABLE = ['CORE-001', 'CORE-005', 'CORE-006', 'CORE-010', 'CORE-011'];
+const FIXABLE = ['AG-003', 'CORE-001', 'CORE-005', 'CORE-006', 'CORE-010', 'CORE-011'];
+const CODEOWNERS_FILES = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const SECURITY_FILES = ['SECURITY.md', '.github/SECURITY.md', 'docs/SECURITY.md'];
 
@@ -35,7 +38,7 @@ function dockerWithoutDigest(text) {
  * @param {{root:string, report:object, only?:string[]|null, allowNetwork?:boolean, resolve?:Function}} o
  * @returns {Promise<{edits:object[], manual:object[]}>} edits: { file, kind, before, after, controls, summary }
  */
-async function planFixes({ root, report, only = null, allowNetwork = false, resolve = null }) {
+async function planFixes({ root, report, only = null, allowNetwork = false, resolve = null, codeowner = null, instructionPaths = [] }) {
   const want = (id) => (!only || only.includes(id)) && stateOf(report, id) === 'failed';
   const files = U.listFiles(root);
   const edits = [];
@@ -111,6 +114,30 @@ async function planFixes({ root, report, only = null, allowNetwork = false, reso
     if (existing) manual.push({ control: 'CORE-011', file: existing, reason: 'o arquivo existe, mas não descreve como reportar: preencha o contato.' });
     else if (!hasTxt) {
       edits.push({ file: 'SECURITY.md', kind: 'create', before: null, after: SECURITY_TEMPLATE, controls: ['CORE-011'], summary: [{ control: 'CORE-011', text: 'criado um modelo. O CORE-011 só passa depois que uma pessoa trocar os campos LASTRO-PREENCHER pelo contato real.' }] });
+    }
+  }
+
+  // AG-003: dono no CODEOWNERS para os arquivos de instrução do agente. O dono vem de --codeowner (uma pessoa decide);
+  // sem ele, o arquivo novo sai com o marcador e o controle segue falhando até alguém preencher.
+  if (want('AG-003')) {
+    const owner = codeowner ? CO.checkOwner(codeowner) : null;
+    const existing = CODEOWNERS_FILES.find((f) => files.includes(f));
+    const instr = files.filter((f) => isInstructionFile(f, instructionPaths));
+    if (!existing) {
+      edits.push({ file: '.github/CODEOWNERS', kind: 'create', before: null, after: CO.codeownersTemplate({ owner, instructionFiles: instr, files }), controls: ['AG-003'], summary: [{ control: 'AG-003', text: owner ? `criado o CODEOWNERS com ${owner} como dono padrão e dos arquivos de instrução do agente. Ligue a revisão obrigatória dos donos na proteção da branch.` : `criado um modelo de CODEOWNERS. O AG-003 só passa depois que uma pessoa trocar ${CO.PLACEHOLDER} pelo dono real (ou rode de novo com --codeowner).` }] });
+    } else {
+      const before = readPlain(root, existing);
+      const found = (report.controls.find((c) => c.id === 'AG-003') || {}).findings || [];
+      const groups = found.map((x) => /^Sem dono no CODEOWNERS: (.+)$/.exec(x.message || '')).filter(Boolean).map((m) => m[1]);
+      if (before === null) manual.push({ control: 'AG-003', file: existing, reason: 'o CODEOWNERS é um link simbólico ou não pôde ser lido: o kit não o reescreve.' });
+      else if (before.includes(CO.MARKER)) manual.push({ control: 'AG-003', file: existing, reason: `troque ${CO.PLACEHOLDER} pelo dono real.` });
+      else if (!groups.length) manual.push({ control: 'AG-003', file: existing, reason: 'o CODEOWNERS existe, mas o kit não identificou o que falta: confira o achado do AG-003.' });
+      else if (!owner) manual.push({ control: 'AG-003', file: existing, reason: `sem dono para ${groups.join(', ')}: rode de novo com --codeowner @usuario (ou @organizacao/time) para o kit acrescentar as linhas.` });
+      else {
+        const r = CO.appendFor({ before, owner, groups, files });
+        if (!r) manual.push({ control: 'AG-003', file: existing, reason: `caminho(s) fora do padrão simples (${groups.join(', ')}): acrescente o dono à mão.` });
+        else edits.push({ file: existing, kind: 'modify', before, after: r.text, controls: ['AG-003'], summary: [{ control: 'AG-003', text: `acrescentado ${owner} como dono de ${r.patterns.join(', ')} no fim do arquivo (a última regra que casa vale).` }] });
+      }
     }
   }
 

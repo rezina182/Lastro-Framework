@@ -135,7 +135,7 @@ test('PR e CLI: a descrição traz as atenções dos dois conversores, e --only 
     assert.match(body, /\*\*\.gitignore:\*\* o bloco só impede arquivos \*\*novos\*\*/);
     assert.match(body, /\*\*Dependabot:\*\* a configuração vem dos arquivos de dependência/);
     assert.match(body, /Re-verificação do CORE-001: falhando → verificado/);
-    assert.deepEqual(FIXABLE, ['CORE-001', 'CORE-005', 'CORE-006', 'CORE-010', 'CORE-011']);
+    assert.deepEqual(FIXABLE, ['AG-003', 'CORE-001', 'CORE-005', 'CORE-006', 'CORE-010', 'CORE-011']);
   } finally { cleanup(root); }
   const cli = path.join(__dirname, '..', 'bin', 'lastro.js');
   const root2 = bare();
@@ -146,7 +146,7 @@ test('PR e CLI: a descrição traz as atenções dos dois conversores, e --only 
     assert.match(ok.stdout, /criar \.github\/dependabot\.yml {2}\[CORE-005\]/);
     const bad = spawnSync(process.execPath, [cli, 'fix', '--root', root2, '--only', 'CORE-999'], { encoding: 'utf8' });
     assert.equal(bad.status, 3);
-    assert.match(bad.stderr, /Corrigíveis: CORE-001, CORE-005, CORE-006, CORE-010, CORE-011/);
+    assert.match(bad.stderr, /Corrigíveis: AG-003, CORE-001, CORE-005, CORE-006, CORE-010, CORE-011/);
   } finally { cleanup(root2); }
 });
 

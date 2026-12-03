@@ -170,7 +170,7 @@ Configuração opcional de **contas de teste** no perfil (nunca reais, só stagi
 
 **Feito (primeira etapa):** `lastro fix` corrige CORE-006, CORE-010 e CORE-011 numa branch nova, roda os testes do projeto se você pedir (e desfaz tudo se falharem), re-verifica e grava a descrição do PR para o revisor. Nunca faz push nem abre PR. Veja [CORRIGIR.md](CORRIGIR.md).
 
-**Uso planejado pelo AppSec:** rodar o kit num repositório, gerar a branch e a descrição, e abrir o PR para o tech lead aprovar. Assim a correção chega como proposta pronta, e não como lista de problemas. Para isso falta: perfil automático para repositório sem `.lastro/`, mais correções (CODEOWNERS, dependências, modelo de ameaças) e abrir o PR pela CLI do GitHub só depois da confirmação da pessoa.
+**Uso planejado pelo AppSec:** rodar o kit num repositório, gerar a branch e a descrição, e abrir o PR para o tech lead aprovar. Assim a correção chega como proposta pronta, e não como lista de problemas. Para isso falta: perfil automático para repositório sem `.lastro/`, mais correções (dependências, modelo de ameaças; o CODEOWNERS do AG-003 já entrou, com o dono vindo de `--codeowner`) e abrir o PR pela CLI do GitHub só depois da confirmação da pessoa.
 
 Plano original, mantido para referência:
 
