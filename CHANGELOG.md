@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (pipeline)
+- **`lastro check --sarif ARQ`** (`verifier/src/sarif.js`, [docs/PIPELINE.md](docs/PIPELINE.md)): grava os achados em SARIF 2.1.0 para a aba Security do GitHub. Uma regra por controle com achado e um resultado por achado de controle que falhou, com nível e severidade de segurança. A identidade do alerta é a impressão digital do kit. Risco aceito vira supressão com o ID e achado do baseline sai como `unchanged`. Achado sem arquivo aponta para `.lastro/profile.json`, com o lugar real na mensagem. Controle sem prova não entra. O caminho local da máquina não vai para o arquivo, e o código de saída do check não muda.
+
 ### Ajustes vindos do teste completo no App B
 - **Modelo de ameaças:** cada ameaça abre com a pergunta do STRIDE, os controles com o estado e o porquê, o que a expõe ou deixa sem prova e a decisão registrada; a seção explica cada decisão (mitigar, aceitar, não se aplica) com o que muda e o que não muda. Só expõe a ameaça o achado médio ou maior, fora de arquivo de teste e sem risco aceito. Com `--write` e `--out` juntos, o Markdown descreve o modelo gravado.
 - **CORE-012:** com o `threat-model.json` ignorado pelo Git, o achado diz que o arquivo existe mas não está versionado.

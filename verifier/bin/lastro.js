@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -154,6 +154,8 @@ Opções de check, baseline e backlog:
   --only ID,ID         limita a alguns controles
   --json               saída em JSON
   --out ARQUIVO        grava o relatório JSON
+  --sarif ARQUIVO      (só check) grava os achados em SARIF 2.1.0, para a aba Security do GitHub (code scanning).
+                       Achado sem arquivo aponta para .lastro/profile.json; risco aceito sai como supressão
   --allow-incomplete   exit 0 quando o veredito for "incompleto"
 
 Saída: 0 aprovado | 1 falha | 2 incompleto | 3 erro de uso ou configuração.`;
@@ -749,11 +751,22 @@ async function main(argv) {
 
   if (['check', 'baseline', 'backlog'].includes(cmd)) {
     const only = flags.only ? String(flags.only).split(',').map((s) => s.trim()).filter(Boolean) : null;
+    // Validado antes de qualquer requisição à aplicação.
+    if ('sarif' in flags && (cmd !== 'check' || !flags.sarif || flags.sarif === true || String(flags.sarif).startsWith('--'))) {
+      console.error(cmd !== 'check' ? '--sarif só vale com lastro check.' : 'Informe o arquivo: --sarif lastro.sarif');
+      return 3;
+    }
     printHttpNotice(root, flags);
     const report = await runCheck({ root, ...httpOptions(flags), only });
 
     if (cmd === 'check') {
       if (flags.out) fs.writeFileSync(path.resolve(flags.out), `${JSON.stringify(report, null, 2)}\n`);
+      if ('sarif' in flags) {
+        const file = path.resolve(String(flags.sarif));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, `${JSON.stringify(require('../src/sarif').toSarif(report), null, 2)}\n`);
+        console.error(`SARIF gravado em ${file}`);
+      }
       console.log(flags.json ? JSON.stringify(report, null, 2) : formatReport(report));
       if (report.verdict === 'fail') return 1;
       if (report.verdict === 'incomplete') return flags['allow-incomplete'] ? 0 : 2;
