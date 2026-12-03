@@ -84,6 +84,8 @@ async function login(client, cfg, account, label, legit, startJar = null) {
   const jar = startJar || makeJar();
   let res = await client.send('POST', l.path, { jar, headers: { ...legit, 'content-type': contentType(format) }, body });
   if (!res.ok) return { ok: false, reason: `login da conta ${label} sem resposta (${res.error})` };
+  // 429: o limitador do próprio app bloqueou (comum depois de uma rodada com --active, que tenta logins errados).
+  if (res.status === 429) return { ok: false, reason: `login da conta ${label} bloqueado pelo limitador de requisições do app (HTTP 429): espere a janela do limitador passar (em geral alguns minutos; confira no app) ou reinicie o app de teste antes da próxima rodada. Rode --active e --auth em rodadas separadas, com espera entre elas`, limited: true };
   if (res.status >= 400) return { ok: false, reason: `login da conta ${label} recusado (HTTP ${res.status})` };
 
   let mfaInfo = null;

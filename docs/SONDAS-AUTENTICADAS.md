@@ -150,6 +150,11 @@ lastro check --url https://staging.exemplo --auth --confirm-non-production
 - **Passou:** o controle **não** vira `verified`. A sonda testou só as rotas que o perfil declara, e a nota diz isso. O controle continua dependendo de atestação. Desconhecido não é aprovado.
 - **Inconclusivo:** login recusado, rota `protected` aberta a anônimos, objeto que a conta não consegue ler ou requisição legítima recusada. Nenhum achado é gerado, e a nota diz o motivo. Falha de configuração da sonda nunca vira "passou" nem "falhou".
 
+## Rodadas seguidas e hospedagem lenta
+
+- **Limitador do app (HTTP 429):** as sondas ativas tentam logins errados e acumulam falhas no limitador da aplicação. Se o login das contas de teste voltar 429, a rodada fica inconclusiva e o relatório diz o motivo. Rode `--active` e `--auth` em rodadas separadas, espere a janela do limitador (confira no app; costuma ser de alguns minutos) ou reinicie o app de teste entre elas.
+- **Staging que "dorme":** se a rota `protected` não responder, a sonda espera 5 segundos e tenta de novo uma vez. Falhando outra vez, a rodada fica inconclusiva; nunca vira "passou".
+
 ## Prova guardada das sondas
 
 Depois de um teste no staging, o ambiente costuma voltar ao normal: o anti-robô real é religado e as contas de teste são desativadas. Sem a prova guardada, a próxima rodada só com o repositório perderia tudo o que as sondas mediram, e a Nota SSDLC cairia sem que nada tivesse mudado na aplicação.

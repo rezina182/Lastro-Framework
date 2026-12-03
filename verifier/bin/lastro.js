@@ -676,6 +676,18 @@ async function main(argv) {
     for (const n of r.created) console.log(`${flags.write ? 'criado' : 'seria criado'}: ${path.join(r.target, n)}`);
     for (const n of r.skipped) console.log(`já existe, mantido: ${path.join(r.target, n)}`);
     if (!flags.write && r.created.length) console.log('Rode com --write para criar os arquivos. Nenhum arquivo existente é sobrescrito.');
+    // O hook lastro-stop acha o kit pela variável LASTRO_CLI (ou pelo pacote no projeto). Sem ela, ele não faz nada
+    // e não avisa: diga como configurar, com o caminho deste kit. O caminho não é gravado em nenhum arquivo.
+    const cliPath = path.resolve(__dirname, 'lastro.js');
+    let viaPackage = false;
+    try { require.resolve('lastro-framework/verifier/bin/lastro.js', { paths: [root] }); viaPackage = true; } catch (e) { viaPackage = false; }
+    if (!process.env.LASTRO_CLI && !viaPackage) {
+      console.log('\nATENÇÃO: o hook lastro-stop (roda o check quando o agente termina) precisa saber onde está o kit, e hoje não sabe.');
+      console.log('Defina a variável de ambiente LASTRO_CLI para a sua conta (não vai para o repositório):');
+      console.log(`  Windows (PowerShell): [Environment]::SetEnvironmentVariable('LASTRO_CLI', '${cliPath}', 'User')`);
+      console.log(`  macOS e Linux: export LASTRO_CLI="${cliPath}" no ~/.bashrc ou ~/.zshrc`);
+      console.log('Depois, reabra o Kiro. Sem ela, o hook sai sem fazer nada: ele lembra, não é o portão (o portão é o check no CI).');
+    }
     return 0;
   }
 
@@ -694,21 +706,22 @@ async function main(argv) {
     console.log(`Modelo de ameaças de "${report.profile.name}": ${t.counts.threats} ameaça(s) (${t.counts.exposed} exposta(s), ${t.counts.unproven} sem prova, ${t.counts.mitigated} mitigada(s)), ${t.counts.pending} sem decisão.`);
     console.log(`Descoberta: ${t.discovery.routes.total} rota(s), ${t.discovery.routes.byAuth['nao-vista']} sem autenticação vista; armazenamento: ${t.discovery.stores.join(', ') || 'nenhum encontrado'}; tempo real: ${t.discovery.realtime.join(', ') || 'não'}; uploads: ${t.discovery.uploads.join(', ') || 'não'}.`);
     for (const h of t.discovery.dataHints.filter((x) => x.sensitive)) console.log(`ATENÇÃO: indício de ${h.name} em ${h.files.slice(0, 2).join(', ')}. Confirme e, se for o caso, declare context.sensitiveData no perfil.`);
+    // Com --write, grava primeiro: o Markdown de --out descreve o modelo já gravado, e não um rascunho.
+    if (flags.write) {
+      const content = TM.serialize(t, persisted, new Date());
+      const bad = TM.validateModel(content);
+      if (bad.length) { console.error(`Erro interno ao montar o modelo:\n- ${bad.slice(0, 5).join('\n- ')}`); return 3; }
+      TM.writeModel(root, content);
+      t.persisted = true;
+      console.log(`Gravado ${TM.FILE} com ${content.threats.length} ameaça(s). As decisões já existentes foram preservadas.`);
+    }
     if (flags.out && flags.out !== true) {
       const file = path.resolve(flags.out);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, `${threatMarkdown(report).join('\n')}\n`);
       console.log(`Modelo de ameaças em Markdown gravado em ${file}`);
     }
-    if (!flags.write) {
-      console.log(t.persisted ? `Modelo em ${TM.FILE}. Rode com --write para acrescentar ameaças novas (as decisões são preservadas).` : `Rascunho não gravado. Rode com --write para criar ${TM.FILE}; depois decida cada ameaça (mitigate, accept ou not_applicable) e registre reviewedBy e reviewedAt.`);
-      return 0;
-    }
-    const content = TM.serialize(t, persisted, new Date());
-    const bad = TM.validateModel(content);
-    if (bad.length) { console.error(`Erro interno ao montar o modelo:\n- ${bad.slice(0, 5).join('\n- ')}`); return 3; }
-    TM.writeModel(root, content);
-    console.log(`Gravado ${TM.FILE} com ${content.threats.length} ameaça(s). As decisões já existentes foram preservadas.`);
+    if (!flags.write) console.log(t.persisted ? `Modelo em ${TM.FILE}. Rode com --write para acrescentar ameaças novas (as decisões são preservadas).` : `Rascunho não gravado. Rode com --write para criar ${TM.FILE}; depois decida cada ameaça (mitigate, accept ou not_applicable) e registre reviewedBy e reviewedAt.`);
     return 0;
   }
 

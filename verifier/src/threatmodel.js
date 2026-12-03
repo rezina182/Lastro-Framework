@@ -212,6 +212,20 @@ function evidenceFor(surface, disc, profile) {
 }
 
 /**
+ * Estado de um controle para a ameaça. Só expõe a ameaça a falha que vale para a aplicação no ar: achado de
+ * gravidade média ou maior, fora de arquivo de teste e sem risco aceito. Achado só em teste conta como passou (o código
+ * de produção passou, como na Nota SSDLC); achado baixo ou com risco aceito deixa a ameaça sem prova, não exposta.
+ */
+function exposureState(c) {
+  if (!c || c.state !== 'failed') return c ? c.state : 'unverified';
+  const fs = c.findings || [];
+  if (!fs.length) return 'failed';
+  const live = fs.filter((f) => !/arquivo de teste/.test(f.message || ''));
+  if (fs.length && !live.length) return 'verified';
+  return live.some((f) => !f.accepted && f.severity !== 'low') ? 'failed' : 'unverified';
+}
+
+/**
  * Monta o modelo de ameaças da execução: ativos, descoberta e ameaças com mitigações e estado derivados,
  * combinados com as decisões persistidas (se houver).
  */
@@ -243,7 +257,7 @@ function buildThreatModel({ ctx, controls, riskMap, profile, persisted = null, n
   }
   const decided = new Map(((persisted && persisted.threats) || []).map((t) => [t.id, t]));
   const threats = [...slots.values()].map((s) => {
-    const states = s.controls.map((id) => byControl.get(id).state);
+    const states = s.controls.map((id) => exposureState(byControl.get(id)));
     const state = states.includes('failed') ? 'exposed' : states.every((x) => x === 'verified') ? 'mitigated' : 'unproven';
     const d = decided.get(s.id) || {};
     const t = {
@@ -352,5 +366,5 @@ function writeModel(root, content) {
 
 module.exports = {
   STRIDE, SURFACES, DECISIONS, DECISION_PT, ID_THREAT, FILE, AUTH_LABEL,
-  strideOf, surfaceOf, loadFile, validateModel, isPending, evaluateFile, buildThreatModel, likelihoodOverrides, threatsToMitigate, serialize, writeModel,
+  strideOf, surfaceOf, loadFile, validateModel, isPending, evaluateFile, buildThreatModel, exposureState, likelihoodOverrides, threatsToMitigate, serialize, writeModel,
 };

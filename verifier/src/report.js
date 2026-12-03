@@ -39,6 +39,10 @@ function ssdlcMd(S) {
     ? `**${gradeText(S.grade)} de 10 (${S.bandText})**, com ${pctPt(S.provenPct)} comprovado (máquina ${pctPt(c.machinePct)}, validado por outra pessoa ${pctPt(c.validatedPct)}, autodeclarado ${pctPt(c.selfPct)}).${S.capReason ? ` Nota ${S.capReason}.` : ''}`
     : `**Não avaliável ainda**: ${pctPt(S.provenPct)} comprovado (máquina ${pctPt(c.machinePct)}, validado por outra pessoa ${pctPt(c.validatedPct)}, autodeclarado ${pctPt(c.selfPct)}). A nota aparece a partir de 30% comprovado.`, '');
   out.push('O quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. Abaixo de 30% comprovado, não é avaliável; de 30% a 69%, é preliminar; 70% ou mais, consistente.', '');
+  if (S.governance) {
+    const G = S.governance;
+    out.push(`**Governança do ciclo: ${G.grade === null || G.band === 'nao-avaliavel' ? 'pouca prova' : `${gradeText(G.grade)} de 10`}**, com ${pctPt(G.provenPct)} comprovado (${G.counted} de ${G.total} controle(s) na conta). Começa no desenho e acompanha todas as fases: política, papéis, critérios de risco e prazos. Tem nota própria e não entra na média das fases.`, '');
+  }
   out.push('| Fase | Nota | Comprovado | Controles na conta |', '|---|---|---|---|');
   for (const p of S.phases) out.push(`| ${md(p.name)} | ${p.grade === null ? 'sem dado' : gradeText(p.grade)} | ${pctPt(p.provenPct)}${p.band === 'nao-avaliavel' ? ' (pouca prova)' : ''} | ${p.counted} de ${p.total} |`);
   out.push('', '| Escopo | Nota | Comprovado |', '|---|---|---|');
@@ -75,6 +79,7 @@ function formatReport(r) {
     const ok = S.grade !== null && S.band !== 'nao-avaliavel';
     out.push(`Nota SSDLC ${ok ? `${gradeText(S.grade)} de 10 (${S.bandText})` : 'não avaliável ainda'} | comprovado ${String(S.provenPct).replace('.', ',')}% (máquina ${String(S.composition.machinePct).replace('.', ',')}%, validado ${String(S.composition.validatedPct).replace('.', ',')}%, autodeclarado ${String(S.composition.selfPct).replace('.', ',')}%)${S.capReason ? ` | ${S.capReason}` : ''}`);
     out.push(`  Fases: ${S.phases.map((p) => `${p.name} ${p.grade === null ? 'sem dado' : gradeText(p.grade)}${p.band === 'nao-avaliavel' ? ' (pouca prova)' : ''}`).join(' | ')}`);
+    if (S.governance) out.push(`  Governança do ciclo (transversal, fora da média): ${S.governance.grade === null ? 'sem dado' : gradeText(S.governance.grade)}${S.governance.band === 'nao-avaliavel' ? ' (pouca prova)' : ''}, ${String(S.governance.provenPct).replace('.', ',')}% comprovado`);
     if (S.process) out.push(`  Processo: ${S.process.label}`);
   }
   if (r.score) {

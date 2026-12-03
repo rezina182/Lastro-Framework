@@ -16,8 +16,12 @@ const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
  * Prioridade: parte da severidade (critical=P0 ... low=P3). Sobe um nível (menos urgente) se a aplicação
  * não é exposta à internet; e um nível se for só "verificar" de camada 2 ou 3 (a lacuna ainda não é um defeito).
  */
-function priorityFor(control, type, profile, threatBoost = false) {
+function priorityFor(control, type, profile, threatBoost = false, { testOnly = false, probed = false } = {}) {
+  // Achado só em arquivo de teste não é defeito da aplicação no ar: vai para o fim da fila.
+  if (testOnly) return 'P3';
   let rank = SEV_RANK[control.severity];
+  // Controle que a máquina já testou em parte (sonda ou prova assistida que passou) é menos urgente de provar.
+  if (probed && type === 'verify') rank += 1;
   // Ameaça que alguém decidiu mitigar no modelo de ameaças sobe um nível de urgência.
   if (threatBoost) rank -= 1;
   if (profile && profile.flags && profile.flags.publicInternet === false) rank += 1;
@@ -58,16 +62,18 @@ function planBacklog(report, profile, existing, now = new Date()) {
     if (c.state === 'failed' && pendingFindings.length === 0) continue;
     const type = c.state === 'failed' ? 'fix' : 'verify';
     const threats = mitigate.get(c.id) || [];
+    const testOnly = type === 'fix' && pendingFindings.every((f) => /arquivo de teste/.test(f.message || ''));
+    const probed = !!c.partial;
     next += 1;
     planned.push({
       schemaVersion: 1,
       id: `T-${String(next).padStart(4, '0')}`,
       control: c.id,
       type,
-      priority: priorityFor(c, type, profile, threats.length > 0),
+      priority: priorityFor(c, type, profile, threats.length > 0, { testOnly, probed }),
       status: 'open',
       title: type === 'fix' ? `Corrigir ${c.id}: ${c.title}` : `Verificar ${c.id}: ${c.title}`,
-      summary: `${threats.length ? `Mitiga ${threats.join(', ')} do modelo de ameaças. ` : ''}${pendingFindings.slice(0, 3).map((f) => f.message).join(' | ') || (c.notes[0] || '')}`.trim(),
+      summary: `${testOnly ? 'Só em arquivo de teste: não afeta a aplicação no ar. ' : ''}${probed && type === 'verify' ? 'A máquina já testou parte (prova parcial). ' : ''}${threats.length ? `Mitiga ${threats.join(', ')} do modelo de ameaças. ` : ''}${pendingFindings.slice(0, 3).map((f) => f.message).join(' | ') || (c.notes[0] || '')}`.trim(),
       ...(threats.length ? { threat: threats[0] } : {}),
       acceptance: [
         type === 'fix'

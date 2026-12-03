@@ -94,11 +94,13 @@ test('ssdlc: escopo sem nada na conta fica sem nota, nunca 10', () => {
   assert.equal(s.grade, null);
 });
 
-test('ssdlc: governança e planejamento é a primeira fase, e o mapeamento aprovado está no catálogo', () => {
+test('ssdlc: governança é transversal, com nota própria fora da média das fases, e o mapeamento aprovado está no catálogo', () => {
   const s = run([ctl('SEC-1', 'verified', { phase: ['govern', 'respond'] }), ctl('SEC-2', 'failed', { phase: ['build'] })]);
-  assert.equal(s.phases[0].key, 'govern');
-  assert.equal(s.phases[0].name, 'Governança e planejamento');
-  assert.equal(s.phases[0].grade, 10);
+  assert.ok(!s.phases.some((p) => p.key === 'govern'), 'não é uma fase da média');
+  assert.equal(s.governance.name, 'Governança do ciclo');
+  assert.equal(s.governance.grade, 10);
+  assert.equal(s.grade, 5, 'média de Desenvolvimento (0) e Resposta (10): a governança não entra');
+  assert.equal(run([ctl('SEC-2', 'failed', { phase: ['build'] })]).governance, null, 'sem controle de governança, sem nota de governança');
   const cat = require('../src/catalog').loadCatalog();
   const gov = cat.controls.filter((c) => c.phase.includes('govern')).map((c) => c.id).sort();
   assert.deepEqual(gov, ['AG-003', 'AG-014', 'AG-015', 'CORE-011', 'CORE-013', 'CORE-014', 'CORE-043', 'CORE-050', 'CORE-053']);

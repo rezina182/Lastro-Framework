@@ -45,7 +45,11 @@ function app(opt = {}) {
       const loose = opt.tamperBug && sid ? [...sessions.keys()].find((k) => k.slice(0, -1) === sid.slice(0, -1)) : null;
       const user = sessions.get(sid) || (loose ? sessions.get(loose) : null) || null;
       const url = req.url;
+      // flakyProtected: N primeiras chamadas a /api/me caem (conexão fechada), como um staging que "acorda" devagar.
+      if (url === '/api/me' && opt.flakyProtected && (stats.flaky = (stats.flaky || 0) + 1) <= opt.flakyProtected) { req.socket.destroy(); return undefined; }
       if (url === '/login' && req.method === 'POST') {
+        // limited: o limitador do app bloqueia o login (HTTP 429), como depois de uma rodada com --active.
+        if (opt.limited) return send(429, { error: 'muitas tentativas' });
         const j = JSON.parse(raw || '{}');
         const ok = (j.username === 'alice' && j.password === 'pa') || (j.username === 'bob' && j.password === 'pb');
         if (!ok) return send(401, { error: 'credenciais' });

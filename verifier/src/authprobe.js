@@ -20,6 +20,8 @@ const NOTE = 'Sonda autenticada:';
 const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'AUTH-014'];
 
 const fill = (tpl, id) => tpl.replace('{id}', encodeURIComponent(id));
+// Espera antes da nova tentativa da rota protegida (o motor pode mudar, por exemplo nos testes).
+const DEFAULT_RETRY_WAIT_MS = 5000;
 
 function emptyResults() {
   return Object.fromEntries(CONTROLS.map((id) => [id, { findings: [], notes: [], tested: 0 }]));
@@ -292,8 +294,15 @@ async function runAuthProbes(ctx, cfg, accounts) {
   const origin = new URL(ctx.url).origin;
   const legit = { origin, 'sec-fetch-site': 'same-origin' };
 
-  const anon = await client.send('GET', cfg.protected, {});
-  if (!anon.ok) return inconclusive(`${cfg.protected} sem resposta (${anon.error})`);
+  // Hospedagem que "dorme" (staging gratuito) pode demorar na primeira resposta: uma nova tentativa, com espera, antes
+  // de dar a rodada por inconclusiva. Se falhar de novo, continua inconclusiva.
+  const RETRY_WAIT_MS = Number.isInteger(ctx.retryWaitMs) && ctx.retryWaitMs >= 0 ? ctx.retryWaitMs : DEFAULT_RETRY_WAIT_MS;
+  let anon = await client.send('GET', cfg.protected, {});
+  if (!anon.ok) {
+    await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
+    anon = await client.send('GET', cfg.protected, {});
+    if (!anon.ok) return inconclusive(`${cfg.protected} sem resposta em 2 tentativas, com ${RETRY_WAIT_MS / 1000} s de espera (${anon.error})`);
+  }
   if (is2xx(anon)) return inconclusive(`${cfg.protected} respondeu 2xx sem login: escolha, em "protected", uma rota que exija sessão`);
 
   const a = await login(client, cfg, accounts.a, 'a', legit);

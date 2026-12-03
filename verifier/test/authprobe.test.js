@@ -19,7 +19,9 @@ async function probe(opt, cfg = CFG, accounts = ACCOUNTS) {
   const srv = await app(opt);
   const root = makeProject({});
   try {
-    return await runAuthProbes(ctxFor(root, { url: srv.url }), cfg, accounts);
+    const ctx = ctxFor(root, { url: srv.url });
+    ctx.retryWaitMs = 20;
+    return await runAuthProbes(ctx, cfg, accounts);
   } finally {
     await srv.close();
     cleanup(root);
@@ -76,6 +78,21 @@ test('authprobe: rota protegida aberta ou login recusado deixam tudo inconclusiv
   const wrong = await probe({}, CFG, { a: { user: 'alice', password: 'errada-123' }, b: ACCOUNTS.b });
   assert.match(wrong.inconclusive, /login da conta a recusado/);
   assert.doesNotMatch(JSON.stringify(wrong), /errada-123/);
+});
+
+test('authprobe: a rota protegida que cai na primeira chamada ganha uma nova tentativa; caindo duas vezes, fica inconclusiva', async () => {
+  const once = await probe({ flakyProtected: 1 });
+  assert.equal(once.inconclusive, null, 'na segunda tentativa respondeu, e a rodada segue');
+  assert.match(once.results['AUTH-027'].notes[0], /passou em/);
+  const twice = await probe({ flakyProtected: 2, bola: true });
+  assert.match(twice.inconclusive, /sem resposta em 2 tentativas/);
+  assert.deepEqual(twice.results['AUTH-027'].findings, [], 'inconclusiva nunca vira achado nem aprovação');
+});
+
+test('authprobe: login bloqueado pelo limitador do app (429) é inconclusivo e diz para esperar antes da próxima rodada', async () => {
+  const r = await probe({ limited: true });
+  assert.match(r.inconclusive, /bloqueado pelo limitador de requisições do app \(HTTP 429\): espere/);
+  for (const id of ['AUTH-027', 'WEB-013']) assert.deepEqual(r.results[id].findings, [], id);
 });
 
 test('authprobe: só testa o que o perfil declara', async () => {

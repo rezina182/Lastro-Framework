@@ -18,6 +18,12 @@ test('prioridade parte da severidade e desce se o app não é público ou se é 
   assert.equal(priorityFor(crit, 'fix', { flags: { publicInternet: false } }), 'P1');
   assert.equal(priorityFor({ severity: 'high', tier: 2 }, 'verify', { flags: { publicInternet: true } }), 'P2');
   assert.equal(priorityFor({ severity: 'low', tier: 3 }, 'verify', { flags: { publicInternet: false } }), 'P3');
+  // Ruído fora do topo: achado só em arquivo de teste vai para P3; prova que a máquina já testou em parte desce um nível.
+  const pub = { flags: { publicInternet: true } };
+  assert.equal(priorityFor(crit, 'fix', pub, false, { testOnly: true }), 'P3');
+  assert.equal(priorityFor({ severity: 'high', tier: 1 }, 'verify', pub, false, { probed: true }), 'P2');
+  assert.equal(priorityFor({ severity: 'high', tier: 1 }, 'verify', pub), 'P1');
+  assert.equal(priorityFor({ severity: 'high', tier: 1 }, 'fix', pub, false, { probed: true }), 'P1', 'falha real não desce por prova parcial');
 });
 
 test('o backlog gera tickets ordenados, sem duplicar os que já estão abertos', async () => {

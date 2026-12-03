@@ -481,6 +481,36 @@ const { toSvg: archSvg } = require('./architecture');
 const TM_STATE = { exposed: ['exposta', 'bad'], unproven: ['sem prova', 'warn'], mitigated: ['mitigada', 'ok'] };
 const tmDecisionText = (t) => (t.pending ? (t.decision === 'accept' ? 'aceitação vencida' : 'pendente') : TMX.DECISION_PT[t.decision]);
 
+// O que cada decisão quer dizer, o que muda quando uma pessoa a registra e o que não muda (linguagem do portal).
+const TM_DECISIONS_HELP = [
+  '<div class="note"><p><strong>As decisões do modelo de ameaças</strong>, registradas por uma pessoa em <code>.lastro/threat-model.json</code>:</p><ul>',
+  '<li><strong>mitigar (mitigate)</strong>: o compromisso de tratar a ameaça com os controles dela. O que muda: a ameaça sai da lista de pendentes. O que não muda: ela só fica <em>mitigada</em> quando os controles tiverem prova.</li>',
+  '<li><strong>aceitar (accept)</strong>: conviver com o risco por um tempo. Exige motivo, dono e validade. O que muda: a ameaça sai das pendentes até a data. O que não muda: os controles continuam medidos, e a aceitação vencida volta a cobrar.</li>',
+  '<li><strong>não se aplica (not_applicable)</strong>: a ameaça não existe nesta aplicação. Exige o motivo por escrito. O que muda: ela sai da conta. O que não muda: outra pessoa pode discordar na revisão.</li>',
+  '</ul></div>',
+].join('');
+
+/** Detalhe de uma ameaça: pergunta, controles com estado, o que a expõe ou deixa sem prova, e a decisão registrada. */
+function threatDetailHtml(x, byId) {
+  const ST_PT = { verified: ['verificado', 'ok'], failed: ['falhando', 'bad'], unverified: ['sem prova', 'warn'], not_applicable: ['não se aplica', 'info'] };
+  const rows = x.controls.map((id) => {
+    const c = byId.get(id) || { state: 'unverified', findings: [], notes: [] };
+    const [label, cls] = ST_PT[c.state] || ['sem prova', 'warn'];
+    const f = (c.findings || [])[0];
+    const why = f ? f.message : (c.notes || [])[0] || '';
+    return `<li><strong>${h(id)}</strong> ${c.title ? h(c.title) : ''} · <span class="${cls}">${h(label)}</span>${why ? `<br><span class="why">${h(String(why).slice(0, 220))}</span>` : ''}</li>`; // lastro-ignore xss-sinks: classe de lista fixa; textos escapados com h()
+  });
+  const failing = x.controls.filter((id) => TMX.exposureState(byId.get(id)) === 'failed');
+  const open = x.controls.filter((id) => !byId.get(id) || byId.get(id).state === 'unverified');
+  const stateWhy = x.state === 'exposed' ? `Exposta: ${failing.join(', ')} está(ão) falhando com achado real.`
+    : x.state === 'mitigated' ? 'Mitigada: todos os controles têm prova.'
+      : `Sem prova: ${open.length ? `${open.join(', ')} ainda sem prova` : 'nenhum controle falha, mas nem todos têm prova'}.`;
+  const decision = x.decision
+    ? `Decisão: ${tmDecisionText(x)}${x.owner ? `, dono ${x.owner}` : ''}${x.expires ? `, válida até ${String(x.expires).slice(0, 10)}` : ''}${x.rationale ? `. Motivo: ${x.rationale}` : ''}.`
+    : 'Decisão: pendente. Uma pessoa decide entre mitigar, aceitar com prazo ou não se aplica.';
+  return `<details id="tm-${h(x.id)}" class="tm-detail"><summary><strong>${h(x.id)}</strong> ${h(x.title)} <span class="${TM_STATE[x.state][1]}">${h(TM_STATE[x.state][0])}</span></summary><p><em>${h(x.question)}</em></p><ul>${rows.join('')}</ul><p>${h(stateWhy)}</p><p>${h(decision)}</p></details>`; // lastro-ignore xss-sinks: textos escapados com h(); classe da tabela fixa TM_STATE
+}
+
 function threatHtml(r) {
   const t = r.threatModel;
   const d = t.discovery;
@@ -534,6 +564,8 @@ function threatHtml(r) {
     out.push(...archComponentsHtml(a));
   }
   out.push('<h3>Ameaças (STRIDE por superfície)</h3>');
+  out.push(TM_DECISIONS_HELP);
+  const byId = new Map((r.controls || []).map((c) => [c.id, c]));
   const order = { exposed: 0, unproven: 1, mitigated: 2 };
   for (const surface of Object.keys(TMX.SURFACES)) {
     const list = t.threats.filter((x) => x.surface === surface).sort((a, b) => order[a.state] - order[b.state] || a.id.localeCompare(b.id));
@@ -543,7 +575,10 @@ function threatHtml(r) {
     const ev = list[0].evidence;
     if (ev.length) out.push('<ul>', ...ev.map((e) => `<li>${h(e)}</li>`), '</ul>');
     out.push(table(`Ameaças em ${TMX.SURFACES[surface].toLowerCase()}`, ['Ameaça', 'Estado', 'Controles', 'CWE', 'Decisão'],
-      list.map((x) => [`<strong>${h(x.id)}</strong> ${h(x.strideName)}<p class="why">${h(x.question)}</p>`, `<span class="${TM_STATE[x.state][1]}">${h(TM_STATE[x.state][0])}</span>`, h(x.controls.join(', ')), cweLinks(x.cwe), h(tmDecisionText(x))])));
+      list.map((x) => [`<strong><a href="#tm-${h(x.id)}">${h(x.id)}</a></strong> ${h(x.strideName)}<p class="why">${h(x.question)}</p>`, `<span class="${TM_STATE[x.state][1]}">${h(TM_STATE[x.state][0])}</span>`, h(x.controls.join(', ')), cweLinks(x.cwe), h(tmDecisionText(x))])));
+    // Ameaça por ameaça: a pergunta do STRIDE, cada controle com o estado, o que a deixa exposta ou sem prova e a decisão.
+    out.push('<h4>Ameaça por ameaça</h4>');
+    for (const x of list) out.push(threatDetailHtml(x, byId));
     out.push('</details>');
   }
   if (t.orphans.length) out.push(`<p class="empty">Decisões de ameaças que não existem mais (a superfície sumiu do perfil ou do código): ${h(t.orphans.join(', '))}.</p>`);
@@ -586,6 +621,10 @@ function ssdlcHtml(S) {
   const out = ['<section id="nota-ssdlc" aria-labelledby="t-nota-ssdlc"><h2 id="t-nota-ssdlc">Nota SSDLC</h2>', '<div class="cards">'];
   out.push(card('Nota SSDLC', ok ? `${h(gradeText(S.grade))} de 10` : 'não avaliável ainda', ok ? `${S.bandText}${S.capReason ? `; ${S.capReason}` : ''}` : 'a nota aparece a partir de 30% comprovado'));
   out.push(card('Comprovado', h(pctText(S.provenPct)), `máquina ${pctText(c.machinePct)}, validado ${pctText(c.validatedPct)}, autodeclarado ${pctText(c.selfPct)}`));
+  if (S.governance) {
+    const G = S.governance;
+    out.push(card('Governança do ciclo', G.grade === null || G.band === 'nao-avaliavel' ? 'pouca prova' : `${h(gradeText(G.grade))} de 10`, `${pctText(G.provenPct)} comprovado; transversal, acompanha todas as fases e não entra na média`));
+  }
   if (S.process) out.push(card('Processo', '', `${S.process.label}${S.process.confirmed && S.process.declared ? `; confirmado por ${S.process.declared.by} em ${S.process.declared.at}` : ''}`));
   out.push('</div>');
   out.push('<p>O quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. Abaixo de 30% comprovado, não é avaliável; de 30% a 69%, é preliminar; 70% ou mais, consistente.</p>');

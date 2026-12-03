@@ -4,10 +4,17 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Ajustes vindos do teste completo no App B
+- **Modelo de ameaças:** cada ameaça abre com a pergunta do STRIDE, os controles com o estado e o porquê, o que a expõe ou deixa sem prova e a decisão registrada; a seção explica cada decisão (mitigar, aceitar, não se aplica) com o que muda e o que não muda. Só expõe a ameaça o achado médio ou maior, fora de arquivo de teste e sem risco aceito. Com `--write` e `--out` juntos, o Markdown descreve o modelo gravado.
+- **CORE-012:** com o `threat-model.json` ignorado pelo Git, o achado diz que o arquivo existe mas não está versionado.
+- **Sondas autenticadas:** uma nova tentativa, com 5 segundos de espera, quando a rota protegida não responde; login com HTTP 429 fica inconclusivo com o motivo (limitador do app) e o que fazer.
+- **`lastro adapter kiro`:** avisa quando `LASTRO_CLI` não está definida, com o comando para Windows, macOS e Linux.
+- **Backlog:** achado só em teste vai para P3; prova parcial da máquina desce um nível na verificação.
+
 ### Adicionado (Nota SSDLC no relatório técnico e "o que muda / o que não muda")
 - **Relatório técnico (HTML e Markdown) abre pela Nota SSDLC**: a nota com o comprovado e a composição, as tabelas por fase e por escopo, o processo e a fila do que fazer em três partes, cada item com o que muda e o que não muda. A nota antiga aparece como "Alcance do LASTRO" na seção de maturidade.
 - **Decisões para agora** (aba Priorização) dizem, cada uma, o que muda quando a pessoa confirma e o que não muda.
-- **Fase "Governança e planejamento"** (`govern`, SAMM Governance e grupo PO do NIST SSDF), a sétima da Nota SSDLC: CORE-011, CORE-013, CORE-014, CORE-043, CORE-050, CORE-053, AG-003, AG-014 e AG-015, que continuam também nas fases de antes. Na simulação só com o repositório, o App B ficou em 6,5 e o kit foi de 5,7 para 5,5.
+- **Governança do ciclo** (`govern`, SAMM Governance e grupo PO do NIST SSDF), transversal: começa no desenho e acompanha todas as fases, com nota e comprovado próprios no dashboard, no relatório e no terminal, fora da média das fases. Reúne CORE-011, CORE-013, CORE-014, CORE-043, CORE-050, CORE-053, AG-003, AG-014 e AG-015, que continuam também nas fases em que atuam.
 - [docs/PLATAFORMA.md](docs/PLATAFORMA.md): o que ligar na plataforma (proteção de branch, alertas e atualizações do Dependabot) e quando registrar como risco aceito.
 
 ### Adicionado (processo declarado, AG-015 e temas da spec no catálogo)

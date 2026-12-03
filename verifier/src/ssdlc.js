@@ -20,6 +20,8 @@ const PM = require('./proofmap');
 const WEIGHT = { critical: 10, high: 7.5, medium: 5, low: 2.5 };
 // Controle do catálogo que mede a fração das mudanças de código que passaram pela spec (checks/process.js).
 const SPEC_CONTROL = 'AG-015';
+// Governança e planejamento: transversal, com nota própria (fora da média das fases).
+const GOVERN = 'govern';
 const PHASES = [
   ['govern', 'Governança e planejamento'],
   ['design', 'Requisitos e desenho'],
@@ -197,7 +199,11 @@ function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, proces
     items.push({ id: 'PROCESSO-SPEC', title: 'Mudanças de código passam por requisitos e desenho antes (spec)', pack: 'core', severity: 'high', phases: ['design'], kind: 'practice', v: a.withSpec / a.recent, proof: 1, origin: 'maquina', why: `${a.withSpec} de ${a.recent} mudança(s) de código nos últimos ${a.days} dias passaram pela spec` });
   }
 
-  const phases = PHASES.map(([key, name]) => ({ key, name, ...rollup(items.filter((i) => i.phases.includes(key))) })).filter((p) => p.total > 0);
+  // Governança e planejamento é transversal (SAMM Governance): começa no desenho e acompanha todas as fases, então
+  // tem nota própria e não entra na média das fases do ciclo. Os controles dela continuam também nas fases de antes.
+  const govItems = items.filter((i) => i.phases.includes(GOVERN));
+  const governance = govItems.length ? { key: GOVERN, name: 'Governança do ciclo', ...rollup(govItems) } : null;
+  const phases = PHASES.filter(([key]) => key !== GOVERN).map(([key, name]) => ({ key, name, ...rollup(items.filter((i) => i.phases.includes(key))) })).filter((p) => p.total > 0);
   const graded = phases.filter((p) => p.grade !== null);
   // Média simples das fases, inclusive as com pouca prova (marcadas): uma fase fraca não se esconde (SAMM).
   let grade = graded.length ? round1(graded.reduce((s, p) => s + p.grade, 0) / graded.length) : null;
@@ -242,6 +248,7 @@ function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, proces
     band: total.band, bandText: BAND_PT[total.band],
     provenPct: total.provenPct, composition: total.composition,
     phases: phases.map((p) => ({ ...p, bandText: p.band === 'nao-avaliavel' ? 'pouca prova' : BAND_PT[p.band] })),
+    governance: governance ? { ...governance, bandText: governance.band === 'nao-avaliavel' ? 'pouca prova' : BAND_PT[governance.band] } : null,
     weakest: graded.length ? [...graded].sort((x, y) => x.grade - y.grade)[0].name : null,
     scopes: scopes.map((s) => ({ ...s, bandText: BAND_PT[s.band] })),
     process: process ? { kind: process.kind, label: process.label, specs: process.specs, agentFiles: process.agentFiles, aidlc: process.aidlc, declaredAi: process.declaredAi, declared: process.declared || null, contradiction: process.contradiction, confirmed: process.confirmed } : null,

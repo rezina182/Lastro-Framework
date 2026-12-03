@@ -211,8 +211,13 @@ test('CLI threat-model: não grava sem --write, grava com --write, preserva deci
     assert.match(out.stdout, /ATENÇÃO: indício de/);
     assert.ok(!fs.existsSync(path.join(root, '.lastro', 'threat-model.json')));
 
-    out = cli(root, 'threat-model', '--write');
+    // --write com --out na mesma execução: o Markdown descreve o modelo gravado, não "rascunho não gravado".
+    const mdFile = path.join(root, 'tm.md');
+    out = cli(root, 'threat-model', '--write', '--out', mdFile);
     assert.equal(out.status, 0, out.stderr);
+    const tmMd = fs.readFileSync(mdFile, 'utf8');
+    assert.doesNotMatch(tmMd, /não gravado/);
+    assert.match(tmMd, /Modelo gravado em \.lastro\/threat-model\.json/);
     const file = path.join(root, '.lastro', 'threat-model.json');
     const m = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.deepEqual(TM.validateModel(m), []);
@@ -236,6 +241,32 @@ test('CLI threat-model: não grava sem --write, grava com --write, preserva deci
     assert.match(out.stderr, /ilegível/);
     assert.equal(fs.readFileSync(file, 'utf8'), '{ruim', 'arquivo inválido nunca é sobrescrito');
   } finally { cleanup(root); }
+});
+
+test('ameaça exposta só por falha real: achado só em teste conta como passou; baixo ou com risco aceito deixa sem prova', () => {
+  const f = (over) => ({ severity: 'high', message: 'achado', accepted: false, ...over });
+  const ctl = (findings) => ({ state: 'failed', findings });
+  assert.equal(TM.exposureState(ctl([f()])), 'failed');
+  assert.equal(TM.exposureState(ctl([f({ message: 'achado em arquivo de teste (tests/a.js)' })])), 'verified');
+  assert.equal(TM.exposureState(ctl([f({ severity: 'low' })])), 'unverified');
+  assert.equal(TM.exposureState(ctl([f({ accepted: true })])), 'unverified');
+  assert.equal(TM.exposureState(ctl([f({ severity: 'low' }), f({ severity: 'medium' })])), 'failed', 'um achado real basta');
+  assert.equal(TM.exposureState(ctl([])), 'failed', 'falha sem achado continua falha (fechado)');
+  assert.equal(TM.exposureState({ state: 'verified', findings: [] }), 'verified');
+});
+
+test('CORE-012: modelo gravado mas ignorado pelo Git diz que não está versionado; sem nenhum, "nenhum threat model"', async () => {
+  const { execFileSync } = require('node:child_process');
+  const root = makeProject({ ...FILES(), '.gitignore': '.lastro/\n', '.lastro/threat-model.json': '{}' });
+  const none = makeProject({ ...FILES(), '.gitignore': 'node_modules/\n' });
+  try {
+    for (const r of [root, none]) execFileSync('git', ['init', '-q'], { cwd: r, stdio: 'ignore' });
+    const c = (await runCheck({ root, now: NOW, only: ['CORE-012'] })).controls[0];
+    assert.equal(c.state, 'failed');
+    assert.match(c.findings[0].message, /existe, mas está fora do Git/);
+    const n = (await runCheck({ root: none, now: NOW, only: ['CORE-012'] })).controls[0];
+    assert.match(n.findings[0].message, /^Nenhum threat model versionado/);
+  } finally { cleanup(root); cleanup(none); }
 });
 
 test('CORE-012 com modelo estruturado: rascunho falha, pendência falha, revisado passa, vencido falha', async () => {
@@ -340,6 +371,10 @@ test('relatórios: Markdown e HTML mostram o modelo de ameaças, com as pistas, 
     for (const s of ['## Modelo de ameaças', '### Ativos', 'Rotas sem autenticação vista', 'DELETE /api/clientes/:id', 'Perguntas para a revisão', 'Rascunho gerado nesta execução']) assert.ok(md.includes(s), `faltou no Markdown: ${s}`);
     const html = formatHtml(r);
     for (const s of ['id="ameacas"', 'Modelo de ameaças', 'DELETE /api/clientes/:id', 'não quer dizer desprotegida', 'confirme se há dado sensível']) assert.ok(html.includes(s), `faltou no HTML: ${s}`);
+    // Ameaça por ameaça, com a pergunta, cada controle e o estado dele, o porquê do estado e a decisão; e o que cada decisão quer dizer.
+    for (const s of ['<h4>Ameaça por ameaça</h4>', '<details id="tm-TM-', 'Decisão: pendente.', '<strong>mitigar (mitigate)</strong>', 'O que não muda: ela só fica <em>mitigada</em>']) assert.ok(html.includes(s), `faltou no HTML: ${s}`);
+    assert.match(html, /<a href="#tm-TM-[A-Z]-[a-z]+">TM-/, 'a tabela leva ao detalhe da ameaça');
+    assert.match(html, /<p>(Exposta: [A-Z]+-\d{3}|Sem prova: |Mitigada: )/);
     assert.ok(!/<script|<link|<iframe|<img/i.test(html));
     assert.deepEqual(badHrefs(html), []);
     assert.ok(!/\bsrc=/i.test(html));

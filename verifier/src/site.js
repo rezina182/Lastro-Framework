@@ -1086,6 +1086,12 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
     if (next) right.push(`<p><strong>${h(next)}</strong></p>`);
     right.push(`<p><a href="limites.html#alcance">${h(`Alcance do LASTRO nesta aplicação: ${gradeText(s.grade)} de 10 → ver na aba Limites`)}</a></p></div>`);
     sections.push('<div class="ss-top">', ...left, ...right, '</div>');
+    // Governança do ciclo: transversal. Começa no desenho (fase 1) e acompanha todas as fases; nota própria.
+    const G = S.governance;
+    if (G) {
+      const gok = G.grade !== null && G.band !== 'nao-avaliavel';
+      sections.push(`<div class="panel" id="governanca" style="margin-top:18px"><p class="ss-label">Governança do ciclo</p><div class="ss-big"><span class="ss-num${gok ? '' : ' ss-na'}">${h(gok ? gradeText(G.grade) : 'pouca prova')}</span>${gok ? '<span class="ss-of">/ 10</span>' : ''}<span>${h(`${pctText(G.provenPct)} comprovado · ${G.counted} de ${G.total} controle(s) na conta`)}</span></div><p>Começa no desenho (fase 1) e acompanha todas as fases: política, papéis, critérios de risco e prazos (SAMM Governance e o grupo PO do NIST SSDF). Sem ela, os processos das outras fases não se sustentam.</p><p class="ss-small">Não entra na média das fases: a Nota SSDLC é a média do ciclo, e a governança tem nota própria. Os controles dela também contam nas fases em que atuam.</p></div>`); // lastro-ignore xss-sinks: textos e números escapados com h() e pctText()
+    }
   }
   const gate = `Portão de CI: ${VERDICT_PT[report.verdict]} (${num(report.summary.blocking)} achado(s) bloqueante(s)).`;
   const pr = S && S.process;
@@ -1105,7 +1111,7 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
       const st = `${p.band === 'preliminar' ? '' : `${p.bandText} · `}${pctText(p.provenPct)} comprovado`;
       sections.push(`<li><span class="rank-name">${h(p.name)}<small>${h(`${p.counted} de ${p.total} controle(s) na conta`)}</small></span><span class="ss-track" role="img" aria-label="${h(`${p.name}: nota ${val}, ${st}`)}"><span class="ss-proven" style="width:${num(clampPct(p.provenPct))}%"></span><span class="ss-fill${tone ? ` f-${tone}` : ''}" style="width:${num(p.grade === null ? 0 : Math.round(clamp10(p.grade) * 10))}%"></span></span><span class="ss-val">${h(val)}</span><span class="ss-st ${tone}">${h(st)}</span></li>`); // lastro-ignore xss-sinks: tom de lista fixa; textos com h() e números com num()
     }
-    sections.push('</ul><p class="why">Governança e planejamento reúne política, papéis, critérios de risco e prazos (SAMM Governance e o grupo PO do NIST SSDF): SECURITY.md, riscos aceitos, proteção de branch, chaves, classificação de dados, prazos de correção, CODEOWNERS do agente, integridade do kit e o processo com spec.</p></div></section>');
+    sections.push('</ul><p class="why">A governança do ciclo (SECURITY.md, riscos aceitos, proteção de branch, chaves, classificação de dados, prazos de correção, CODEOWNERS do agente, integridade do kit e o processo com spec) aparece acima, com nota própria: ela acompanha todas as fases.</p></div></section>');
 
     // Por escopo: um bloco por escopo, do mais alto para o mais baixo; sem prova suficiente, tracejado.
     const sc = [...S.scopes].map((x) => ({ ...x, okx: x.grade !== null && x.band !== 'nao-avaliavel' }))
@@ -1149,7 +1155,7 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
   return tabPage('dashboard.html', {
     report, theme, now, sections, title: `${report.profile.name}: dashboard do ciclo de desenvolvimento seguro`, docTitle: `Dashboard: ${report.profile.name}`, eyebrow: `Dashboard · ${report.profile.name}`,
     meta: [[`Rodada de ${fmtDate(report.generatedAt).split(',')[0]}`, runKind(report), S && S.process ? `processo: ${S.process.label}` : null].filter(Boolean).join(' · ')],
-    nav: [['nota', 'A nota'], ...(S ? [['fases-ssdlc', 'Por fase'], ['escopos-ssdlc', 'Por escopo'], ['fila', 'O que fazer agora']] : []), ['fases', 'As fases'], ['dimensoes', 'Por dimensão'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']],
+    nav: [['nota', 'A nota'], ...(S && S.governance ? [['governanca', 'Governança']] : []), ...(S ? [['fases-ssdlc', 'Por fase'], ['escopos-ssdlc', 'Por escopo'], ['fila', 'O que fazer agora']] : []), ['fases', 'As fases'], ['dimensoes', 'Por dimensão'], ['evolucao', 'Evolução'], ['registros', 'Registros'], ['mudancas', 'O que mudou'], ['exportar', 'Exportar']],
   });
 }
 

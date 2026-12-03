@@ -4,6 +4,7 @@
 //   { state: 'verified'|'failed'|'unverified'|'not_applicable', findings: [...], notes: [...] }
 // Princípio: "não sei" nunca vira "passou". Quando algo não pode ser avaliado, o estado é unverified.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { hasPrefix, parseDate, readJson } = require('../util');
@@ -256,7 +257,14 @@ function threatModel(ctx) {
     return verified([`Modelo de ameaças estruturado revisado por ${j.value.reviewedBy} em ${String(j.value.reviewedAt).slice(0, 10)}, com ${j.value.threats.length} ameaça(s) decidida(s).`]);
   }
   const f = ['THREAT-MODEL.md', 'threat-model.md', 'docs/THREAT-MODEL.md', 'docs/threat-model.md', '.lastro/threat-model.md'].find((p) => ctx.has(p));
-  if (!f) return failed([{ severity: 'high', key: 'no-threat-model', message: 'Nenhum threat model versionado (THREAT-MODEL.md).' }]);
+  if (!f) {
+    // O arquivo existe na pasta, mas o Git o ignora (por exemplo, .lastro/ no .gitignore): o modelo não é versionado
+    // nem revisado no PR. Diz isso, em vez de "nenhum threat model".
+    let onDisk = false;
+    try { onDisk = ctx.isGit && fs.existsSync(path.join(ctx.root, TM_FILE)); } catch (e) { onDisk = false; }
+    if (onDisk) return failed([{ severity: 'high', key: 'tm-not-versioned', location: TM_FILE, message: `${TM_FILE} existe, mas está fora do Git (ignorado pelo .gitignore): o modelo não é versionado nem revisado no PR. Versione o arquivo, por exemplo com a linha !${TM_FILE} no .gitignore, ou tire .lastro/ de lá.` }]);
+    return failed([{ severity: 'high', key: 'no-threat-model', message: 'Nenhum threat model versionado (THREAT-MODEL.md).' }]);
+  }
   const t = ctx.read(f) || '';
   const m = /(Última revisão|Ultima revisao|Last reviewed)\s*:\s*(\d{4}-\d{2}-\d{2})/i.exec(t);
   if (!m) return failed([{ severity: 'medium', key: 'tm-no-date', location: f, message: `${f} não registra "Última revisão: AAAA-MM-DD".` }]);

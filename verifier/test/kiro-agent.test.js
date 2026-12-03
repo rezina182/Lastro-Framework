@@ -19,6 +19,21 @@ const clean = (t, name) => {
   assert.ok(!/[A-Za-z]:\\Users\\|\/home\/[a-z]/i.test(t), `${name}: caminho pessoal`);
 };
 
+test('adapter kiro: sem LASTRO_CLI, avisa como configurar o hook lastro-stop; com ela, não avisa; nada é gravado no projeto', () => {
+  const root = makeProject({ '.lastro/profile.json': profileJson({}) });
+  try {
+    const env = { ...process.env };
+    delete env.LASTRO_CLI;
+    const sem = spawnSync(process.execPath, [CLI, 'adapter', 'kiro', '--root', root], { encoding: 'utf8', env });
+    assert.equal(sem.status, 0, sem.stderr);
+    assert.match(sem.stdout, /ATENÇÃO: o hook lastro-stop .* precisa saber onde está o kit/);
+    assert.match(sem.stdout, /SetEnvironmentVariable\('LASTRO_CLI', '.+lastro\.js', 'User'\)/);
+    const com = spawnSync(process.execPath, [CLI, 'adapter', 'kiro', '--root', root], { encoding: 'utf8', env: { ...env, LASTRO_CLI: CLI } });
+    assert.doesNotMatch(com.stdout, /LASTRO_CLI/);
+    assert.ok(!fs.existsSync(path.join(root, '.kiro')), 'sem --write, nada é criado');
+  } finally { cleanup(root); }
+});
+
 test('agente LASTRO: front matter válido para o IDE (sem "hooks"), recursos de steering e skills, e publicação negada', () => {
   const [agent] = listFiles('kiro', 'agents');
   assert.equal(agent.name, 'lastro.md');

@@ -125,6 +125,10 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const pn = pages['dashboard.html'];
     for (const re of [/A nota do ciclo de desenvolvimento seguro/, /Nota SSDLC/, /Comprovado pelo LASTRO/, /Por fase do ciclo/, /Por escopo/, /O que fazer agora, do maior risco para o menor/, /1\. Vulnerabilidades e falhas confirmadas/, /2\. O que falta comprovar/, /3\. Práticas que faltam no ciclo/, /<li><span class="pill [^"]*">(crítico|alto|médio|baixo)<\/span><div><p><strong>[^<]+<\/strong>[^<]*Ação: /, /class="ss-num"|class="ss-num ss-na"/, /Barra cheia = nota da fase/, /<ul class="ss-scopes">/, /O que muda: [^<]+ O que não muda:/, /href="limites\.html#alcance"/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);
     assert.match(pn, /<p class="eyebrow">Dashboard · App &lt;b&gt;x&lt;\/b&gt;<\/p>/);
+    // Governança do ciclo: transversal, com nota própria, fora das barras por fase.
+    assert.match(pn, /<div class="panel" id="governanca"[^>]*><p class="ss-label">Governança do ciclo<\/p>/);
+    assert.match(pn, /Começa no desenho \(fase 1\) e acompanha todas as fases/);
+    assert.doesNotMatch(pn.slice(pn.indexOf('id="fases-ssdlc"'), pn.indexOf('id="escopos-ssdlc"')), /<span class="rank-name">Governança/, 'não é uma barra de fase');
     // Limites: o alcance do LASTRO (a nota antiga) mora aqui, com o nome certo.
     assert.match(pages['limites.html'], /<section id="alcance"[^>]*><h2 id="t-alc">Alcance do LASTRO nesta aplicação<\/h2>/);
     assert.match(pages['controles.csv'], /^controle;titulo;escopo;natureza;gravidade;verificacao;estado;bloqueia_portao;prova;achado\r\n/);

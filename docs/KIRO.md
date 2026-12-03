@@ -51,7 +51,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-publish` | antes de comando de terminal | **Bloqueia** (saída 2) `git push`, `gh pr create/merge/review/ready`, `gh release create`, `gh api` de PR, merge ou release, e `npm publish` vindos do agente. `git stash push` e `gh pr view` passam |
 | `lastro-stop` | quando o agente termina | Roda `lastro check` (só leitura, sem rede). Com achado novo alto ou crítico, pede ao agente para continuar e tratar o achado, **uma vez por sessão**, para não entrar em ciclo |
 
-Os três usam só Node, sem rede. O `lastro-stop` acha o kit pela variável `LASTRO_CLI` (caminho do `verifier/bin/lastro.js`) ou pelo pacote instalado no projeto. O caminho nunca é gravado no repositório, para não expor a pasta pessoal de ninguém. Sem kit, sem perfil ou com erro, ele não faz nada.
+Os três usam só Node, sem rede. O `lastro-stop` acha o kit pela variável `LASTRO_CLI` (caminho do `verifier/bin/lastro.js`) ou pelo pacote instalado no projeto. O caminho nunca é gravado no repositório, para não expor a pasta pessoal de ninguém. Sem kit, sem perfil ou com erro, ele não faz nada. Por isso o `lastro adapter kiro` avisa quando a variável não está definida e mostra o comando para defini-la na sua conta, no Windows (`[Environment]::SetEnvironmentVariable('LASTRO_CLI', '...', 'User')`) e no macOS e Linux (`export LASTRO_CLI=...`).
 
 ## Limites do formato do Kiro (conferidos na documentação em 2026-11-17)
 
