@@ -37,8 +37,8 @@ const usesOf = (text) => [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gm)]
 test('action.yml: composite, com as entradas e saídas documentadas', () => {
   const t = read();
   assert.match(t, /^\s+using:\s*composite\s*$/m);
-  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
-  for (const output of ['verdict', 'exit-code', 'sarif']) assert.match(t, new RegExp(`^  ${output}:\\n    description:`, 'm'), output);
+  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version', 'pr-comment', 'token']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
+  for (const output of ['verdict', 'exit-code', 'sarif', 'comment']) assert.match(t, new RegExp(`^  ${output}:\\n    description:`, 'm'), output);
   assert.match(t, /allow-incomplete:\n(?:.*\n){2}\s+default: 'false'/, 'por padrão, incompleto falha o job');
 });
 
@@ -76,4 +76,9 @@ test('action.yml: o portão roda sempre, por último, e falha fechado sem códig
   assert.match(blocks[0], /"\$code" -le 2/);
   assert.ok(t.indexOf('upload-sarif@') < t.indexOf('Portão do LASTRO'), 'o envio vem antes do portão, para o painel receber os achados mesmo quando o portão falha');
   assert.ok(!/pull_request_target|write-all/.test(t));
+  // Comentário no PR: desligado por padrão, só em pull_request, e falhar no envio não derruba o job.
+  assert.match(t, /pr-comment:\n(?:.*\n){2}\s+default: 'false'/);
+  assert.match(t, /inputs\.pr-comment == 'true' && github\.event_name == 'pull_request'/);
+  assert.match(t, /if ! node .*pr-comment/);
+  assert.ok(t.indexOf('Comentário no PR') < t.indexOf('Portão do LASTRO'));
 });

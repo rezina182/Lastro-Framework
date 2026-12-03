@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -123,6 +123,10 @@ Uso:
                                              planilha, com proteção contra fórmula nas células.
                                              --redact termo1,termo2 troca esses termos por [omitido] em todo o
                                              relatório, para compartilhá-lo sem nomes de empresa ou produto.
+  lastro pr-comment --file ARQ.md --repo DONO/NOME --pr N
+                                             cria ou atualiza o comentário do LASTRO no PR (o gravado por
+                                             check --pr-comment), pela API do GitHub. Token em GITHUB_TOKEN, com
+                                             pull-requests: write. Usado pela Action
   lastro asvs [--level 1|2|3] [--state]      cobertura do ASVS 5.0 por capítulo (--state mostra o estado no projeto)
   lastro asvs verify --csv ARQUIVO           confere o mapa do kit contra o CSV oficial do ASVS
   lastro asvs sync --csv ARQUIVO [--write]   regenera catalog/asvs-map.json a partir do CSV oficial
@@ -156,6 +160,8 @@ Opções de check, baseline e backlog:
   --out ARQUIVO        grava o relatório JSON
   --sarif ARQUIVO      (só check) grava os achados em SARIF 2.1.0, para a aba Security do GitHub (code scanning).
                        Achado sem arquivo aponta para .lastro/profile.json; risco aceito sai como supressão
+  --pr-comment ARQ.md  (só check) grava o comentário do PR: o que é novo desde o baseline, a dívida, os riscos
+                       aceitos e o que falta provar. Só informa; o portão continua sendo o código de saída
   --allow-incomplete   exit 0 quando o veredito for "incompleto"
 
 Saída: 0 aprovado | 1 falha | 2 incompleto | 3 erro de uso ou configuração.`;
@@ -749,12 +755,33 @@ async function main(argv) {
     return 0;
   }
 
+  if (cmd === 'pr-comment') {
+    // Envia (cria ou atualiza) o comentário gravado por "check --pr-comment". Token só em GITHUB_TOKEN; nunca é mostrado.
+    const { postPrComment } = require('../src/prcomment');
+    const file = flags.file && flags.file !== true ? path.resolve(String(flags.file)) : null;
+    const repo = flags.repo && flags.repo !== true ? String(flags.repo) : null;
+    const pr = flags.pr && flags.pr !== true ? String(flags.pr) : null;
+    if (!file || !repo || !pr) { console.error('Uso: lastro pr-comment --file comentario.md --repo dono/nome --pr N (token em GITHUB_TOKEN)'); return 3; }
+    let body;
+    try { body = fs.readFileSync(file, 'utf8'); } catch (e) { console.error(`Não foi possível ler ${file}.`); return 3; }
+    try {
+      const r = await postPrComment({ repo, pr, body, token: process.env.GITHUB_TOKEN || '' });
+      console.log(`Comentário do LASTRO ${r.action === 'updated' ? 'atualizado' : 'criado'} no PR #${pr}.`);
+      return 0;
+    } catch (e) {
+      console.error(`Comentário não enviado: ${e.message}`);
+      return 3;
+    }
+  }
+
   if (['check', 'baseline', 'backlog'].includes(cmd)) {
     const only = flags.only ? String(flags.only).split(',').map((s) => s.trim()).filter(Boolean) : null;
     // Validado antes de qualquer requisição à aplicação.
-    if ('sarif' in flags && (cmd !== 'check' || !flags.sarif || flags.sarif === true || String(flags.sarif).startsWith('--'))) {
-      console.error(cmd !== 'check' ? '--sarif só vale com lastro check.' : 'Informe o arquivo: --sarif lastro.sarif');
-      return 3;
+    for (const opt of ['sarif', 'pr-comment']) {
+      if (opt in flags && (cmd !== 'check' || !flags[opt] || flags[opt] === true || String(flags[opt]).startsWith('--'))) {
+        console.error(cmd !== 'check' ? `--${opt} só vale com lastro check.` : `Informe o arquivo: --${opt} ${opt === 'sarif' ? 'lastro.sarif' : 'comentario.md'}`);
+        return 3;
+      }
     }
     printHttpNotice(root, flags);
     const report = await runCheck({ root, ...httpOptions(flags), only });
@@ -766,6 +793,12 @@ async function main(argv) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, `${JSON.stringify(require('../src/sarif').toSarif(report), null, 2)}\n`);
         console.error(`SARIF gravado em ${file}`);
+      }
+      if ('pr-comment' in flags) {
+        const file = path.resolve(String(flags['pr-comment']));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, require('../src/prcomment').formatPrComment(report));
+        console.error(`Comentário do PR gravado em ${file}`);
       }
       console.log(flags.json ? JSON.stringify(report, null, 2) : formatReport(report));
       if (report.verdict === 'fail') return 1;

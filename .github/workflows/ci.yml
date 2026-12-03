@@ -54,13 +54,15 @@ jobs:
           ./gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 .
 
   # A Action do proprio kit (action.yml), como quem adota vai usar: roda o check, envia o SARIF para a aba Security
-  # e aplica o portao. So este job tem escrita, e so em security-events. Em PR de fork o token e so leitura: nao envia.
+  # comenta o PR e aplica o portao. So este job tem escrita: security-events (SARIF) e pull-requests (comentario).
+  # Em PR de fork o token e so leitura: o SARIF nao e enviado e o comentario so vira aviso.
   lastro-action:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,4 +71,5 @@ jobs:
       - uses: ./
         with:
           allow-incomplete: 'true'
+          pr-comment: 'true'
           upload-sarif: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}

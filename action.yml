@@ -1,12 +1,12 @@
 name: LASTRO check
-description: Roda o lastro check no repositório, grava os achados em SARIF e os envia para a aba Security do GitHub. Sem dependências.
+description: Roda o lastro check no repositório, envia os achados em SARIF para a aba Security do GitHub e, se pedido, comenta o PR. Sem dependências.
 author: Renato do Nascimento Junior
 
 # Uso e permissões: docs/PIPELINE.md. Regras desta Action:
 #  - fixe a Action pelo SHA do commit, nunca por tag ou branch;
 #  - nenhum valor de entrada é colado no script: todos passam por variável de ambiente;
-#  - o check roda só leitura no repositório; a única escrita é o envio do SARIF, que exige
-#    "security-events: write" no job de quem chama;
+#  - o check roda só leitura no repositório; as escritas são o envio do SARIF ("security-events: write") e, se
+#    ligado, o comentário no PR ("pull-requests: write"), ambas declaradas no job de quem chama;
 #  - o portão é o código de saída do check, aplicado no último passo, depois do envio do SARIF.
 
 inputs:
@@ -34,6 +34,14 @@ inputs:
     description: Versão do Node.js (o kit exige 22 ou mais).
     required: false
     default: '22'
+  pr-comment:
+    description: '"true" cria ou atualiza, em pull_request, um comentário com o que é novo desde o baseline. Exige "pull-requests: write" no job.'
+    required: false
+    default: 'false'
+  token:
+    description: Token para o comentário no PR. O padrão é o token do job.
+    required: false
+    default: ${{ github.token }}
 
 outputs:
   verdict:
@@ -45,6 +53,9 @@ outputs:
   sarif:
     description: Caminho do SARIF gravado, ou vazio se não foi gravado.
     value: ${{ steps.check.outputs.sarif }}
+  comment:
+    description: Caminho do Markdown do comentário do PR, ou vazio se não foi gravado.
+    value: ${{ steps.check.outputs.comment }}
 
 runs:
   using: composite
@@ -61,15 +72,18 @@ runs:
         LASTRO_SARIF: ${{ inputs.sarif }}
         LASTRO_ALLOW_INCOMPLETE: ${{ inputs.allow-incomplete }}
         LASTRO_UPLOAD: ${{ inputs.upload-sarif }}
+        LASTRO_PR_COMMENT: ${{ inputs.pr-comment }}
       run: |
         set -uo pipefail
-        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD"; do
+        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD" "pr-comment=$LASTRO_PR_COMMENT"; do
           case "${pair#*=}" in
             true|false) ;;
             *) echo "::error::Entrada ${pair%%=*} deve ser true ou false."; echo "exit-code=3" >> "$GITHUB_OUTPUT"; echo "verdict=error" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
         done
-        args=(check --root "$LASTRO_ROOT" --sarif "$LASTRO_SARIF")
+        comment="$RUNNER_TEMP/lastro-pr-comment.md"
+        rm -f -- "$comment"
+        args=(check --root "$LASTRO_ROOT" --sarif "$LASTRO_SARIF" --pr-comment "$comment")
         if [ "$LASTRO_ALLOW_INCOMPLETE" = "true" ]; then args+=(--allow-incomplete); fi
         node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" "${args[@]}"
         code=$?
@@ -83,7 +97,22 @@ runs:
         echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
         # Só envia o SARIF desta execução: com erro de uso (3), o check não grava, e um arquivo antigo não sobe.
         if [ "$code" -le 2 ] && [ -f "$LASTRO_SARIF" ]; then echo "sarif=$LASTRO_SARIF" >> "$GITHUB_OUTPUT"; else echo "sarif=" >> "$GITHUB_OUTPUT"; fi
+        if [ "$code" -le 2 ] && [ -f "$comment" ]; then echo "comment=$comment" >> "$GITHUB_OUTPUT"; else echo "comment=" >> "$GITHUB_OUTPUT"; fi
         exit 0
+
+    - name: Comentário no PR
+      if: ${{ always() && inputs.pr-comment == 'true' && github.event_name == 'pull_request' && steps.check.outputs.comment != '' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        LASTRO_COMMENT: ${{ steps.check.outputs.comment }}
+        LASTRO_REPO: ${{ github.repository }}
+        LASTRO_PR: ${{ github.event.pull_request.number }}
+      run: |
+        # Falhar no envio (PR de fork, token sem permissão) só avisa: o portão continua sendo o check.
+        if ! node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" pr-comment --file "$LASTRO_COMMENT" --repo "$LASTRO_REPO" --pr "$LASTRO_PR"; then
+          echo "::warning::LASTRO: o comentário no PR não foi enviado (veja a linha acima). O portão não muda."
+        fi
 
     - name: Enviar o SARIF para o code scanning
       if: ${{ always() && inputs.upload-sarif == 'true' && steps.check.outputs.sarif != '' }}

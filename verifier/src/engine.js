@@ -462,6 +462,8 @@ async function runCheck(opts = {}) {
     context,
     scope: describeScope(catalog.packs, profile.flags),
     baselineView,
+    // O baseline lido (.lastro/baseline.json): só a contagem e a data, para dizer "o que é novo desde o baseline".
+    baseline: baselineFile ? { count: baselineFile.fingerprints.length, generatedAt: baselineFile.generatedAt || null } : null,
     legend: { packs: packLegend(catalog) },
     risk,
     threatModel,

@@ -86,4 +86,47 @@ Saídas: `verdict` (`pass`, `fail`, `incomplete` ou `error`), `exit-code` e `sar
 - Não roda sondas HTTP. As sondas ficam para execução manual em staging, com aviso, como em [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md).
 - Em PR vindo de fork, o GitHub dá ao token só leitura, e o envio do SARIF falha. Nesses repositórios, use `upload-sarif: 'false'` em `pull_request` e envie só no `push`.
 
-O próximo passo deste item é o comentário no PR com o que mudou desde o baseline.
+## Comentário no PR (`--pr-comment`)
+
+```
+lastro check --allow-incomplete --pr-comment comentario.md
+```
+
+Grava, em Markdown, o que a pessoa que revisa o PR precisa ver:
+
+- o veredito do portão e o porquê, numa frase;
+- contra qual baseline a comparação foi feita, ou o aviso de que sem baseline todo achado conta como novo;
+- a tabela dos achados **novos desde o baseline**, com o bloqueante primeiro (até 30 linhas; o resto fica no SARIF);
+- quantos achados são dívida conhecida, quantos têm risco aceito, quais controles altos ou críticos estão sem prova, e a Nota SSDLC.
+
+O comentário só informa. O portão continua sendo o código de saída do check, e confirmar, aceitar risco ou atestar continua sendo decisão de uma pessoa.
+
+O texto que vem do repositório (mensagem do achado, arquivo) é neutralizado antes de entrar no comentário: `@` não vira menção, `#12` não vira link de issue, HTML e links viram texto e a barra vertical não quebra a tabela. Assim um achado não consegue chamar alguém nem injetar conteúdo no PR.
+
+### Pela Action
+
+Na Action, ligue `pr-comment: 'true'` e dê `pull-requests: write` ao job:
+
+```yaml
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write     # só para o comentário
+    steps:
+      # ... checkout ...
+      - uses: rezina182/Lastro-Framework@SHA_DO_COMMIT # v0.1.0
+        with:
+          pr-comment: 'true'
+```
+
+| Entrada | Padrão | O que faz |
+|---|---|---|
+| `pr-comment` | `false` | `true` cria ou atualiza o comentário em `pull_request` |
+| `token` | o token do job | Token usado só no passo do comentário |
+
+- O comentário tem um marcador fixo. A cada novo push no PR, a Action **atualiza** o comentário anterior do LASTRO em vez de criar outro. Só atualiza comentário de bot com o marcador, nunca um de pessoa.
+- O envio só fala com `https://api.github.com`, sem seguir redirecionamento, com tempo limite. O token não aparece em log nem em erro.
+- Se o envio falhar (PR de fork com token só leitura, permissão faltando), o passo só avisa. O portão não muda.
+- Fora de `pull_request` (por exemplo, no `push`), o passo não roda.
+
+Pela CLI, o mesmo envio é `lastro pr-comment --file comentario.md --repo dono/nome --pr N`, com o token em `GITHUB_TOKEN`.
