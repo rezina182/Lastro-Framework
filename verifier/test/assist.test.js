@@ -326,6 +326,66 @@ test('AUTH-044: redefinir a senha, segunda etapa do MFA e convite são públicos
   });
 });
 
+test('AUTH-044: autenticação injetada na fábrica de rotas e montagem em várias linhas contam; sem autenticação, ou numa só montagem, continua achado', () => {
+  const rotas = [
+    "const express = require('express');",
+    'function criarRotasImagens(pool, config, { antesUpload, antesLeitura }) {',
+    '  const router = express.Router();',
+    "  router.post('/uploads/imagem', ...antesUpload, (req, res, next) => {",
+    '    next();',
+    '  });',
+    "  router.delete('/imagens/:chave', ...antesLeitura, h);",
+    '  return router;',
+    '}',
+    'module.exports = { criarRotasImagens };',
+    '',
+  ].join('\n');
+  const app = (antesUpload) => [
+    "const { criarRotasImagens } = require('./uploads/imagens');",
+    "const { criarRotasPedidos } = require('./pedidos');",
+    'const sessao = exigirSessao(pool, config);',
+    'const professor = [verificarOrigem, sessao];',
+    'app.use(',
+    "  '/api',",
+    '  criarRotasImagens(pool, config, {',
+    `    antesUpload: ${antesUpload},`,
+    '    antesLeitura: [sessao],',
+    '  })',
+    ');',
+    'app.use(',
+    "  '/api/pedidos', // painel do professor",
+    '  professor,',
+    '  criarRotasPedidos(pool)',
+    ');',
+    '',
+  ].join('\n');
+  const files = (antesUpload, extra = {}) => ({ 'src/app.js': app(antesUpload), 'src/uploads/imagens.js': rotas, 'src/pedidos.js': "router.post('/', criar);\nrouter.put('/:id', alterar);\n", ...extra });
+  // Bom: a montagem passa a sessão nas duas listas, e a montagem em várias linhas cobre o arquivo de pedidos.
+  withCtx(files('[verificarOrigemUpload, sessao, exigirCsrf]'), (ctx) => {
+    const d = discover(ctx);
+    assert.equal(d.routes.byAuth['nao-vista'] || 0, 0);
+    assert.equal(d.routes.authMounts, 1, 'a montagem em várias linhas com a lista professor conta');
+    const r = A.unauthWriteRoutes(d);
+    assert.deepEqual(r.findings, []);
+  });
+  // Ruim: a lista injetada não tem autenticação.
+  withCtx(files('[verificarOrigemUpload, limitador]'), (ctx) => {
+    const all = A.unauthWriteRoutes(discover(ctx)).findings.map((f) => f.message).join(' ');
+    assert.match(all, /POST \/uploads\/imagem/);
+    assert.doesNotMatch(all, /DELETE \/imagens/, 'a outra lista continua com a sessão');
+  });
+  // Ruim: uma segunda montagem da mesma fábrica sem autenticação derruba (falha fechada).
+  withCtx(files('[sessao]', { 'src/outra.js': "const { criarRotasImagens } = require('./uploads/imagens');\napp.use('/livre', criarRotasImagens(pool, config, { antesUpload: [], antesLeitura: [] }));\n" }), (ctx) => {
+    const all = A.unauthWriteRoutes(discover(ctx)).findings.map((f) => f.message).join(' ');
+    assert.match(all, /POST \/uploads\/imagem/);
+    assert.match(all, /DELETE \/imagens\/:chave/);
+  });
+  // Ruim: o nome injetado não é parâmetro de nenhuma função do arquivo (variável qualquer com o mesmo nome).
+  withCtx(files('[sessao]', { 'src/uploads/imagens.js': "const antesUpload = [];\nrouter.post('/uploads/imagem', ...antesUpload, h);\n" }), (ctx) => {
+    assert.match(A.unauthWriteRoutes(discover(ctx)).findings.map((f) => f.message).join(' '), /POST \/uploads\/imagem/);
+  });
+});
+
 test('AUTH-045: corpo cru gravado no ORM acusa; corpo validado por esquema e campos escolhidos não', () => {
   withCtx({
     'app/api/a/route.ts': 'export async function PUT(request) {\n  const body = await request.json()\n  return prisma.fonte.update({ where: { id }, data: body })\n}\n',

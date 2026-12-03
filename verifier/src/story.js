@@ -95,8 +95,10 @@ function scopes(report, { now = new Date() } = {}) {
 /** Sondas que a execução anterior rodou e esta não (registros antigos sem active/auth contam como não rodadas). */
 function probesLost(before, current) {
   if (!before || !current) return [];
-  if (before.http && !current.http) return ['as sondas HTTP'];
-  return [['active', 'as sondas ativas'], ['auth', 'as sondas autenticadas']].filter(([k]) => before[k] && !current[k]).map(([, t]) => t);
+  // Prova guardada (.lastro/probes.json) usada nesta execução: a medida continua a mesma, só com data mais antiga.
+  const reused = new Set(current.reusedModes || []);
+  if (before.http && !current.http && !reused.has('passive')) return ['as sondas HTTP'];
+  return [['active', 'as sondas ativas', 'active'], ['auth', 'as sondas autenticadas', 'auth']].filter(([k, , m]) => before[k] && !current[k] && !reused.has(m)).map(([, t]) => t);
 }
 
 const cap = (arr) => (arr.length > MAX_ITEMS ? [...arr.slice(0, MAX_ITEMS), `e mais ${arr.length - MAX_ITEMS}.`] : arr);
@@ -146,7 +148,9 @@ function buildStory(report, { history = [], current = null, now = new Date() } =
   if (tm && tm.surface && tm.surface.changes && tm.surface.changes.length) attention.push(`O código mudou a superfície desde a gravação do modelo de ameaças: ${tm.surface.changes.slice(0, 4).join('; ')}.`);
   if (tm && tm.surface && tm.surface.reviewBeforeChange) attention.push('A revisão do modelo de ameaças é anterior à última mudança da superfície.');
   if (tm && tm.counts.exposed) attention.push(`${tm.counts.exposed} ameaça(s) exposta(s): algum controle delas está falhando.`);
-  if (report.target && !report.target.url) attention.push('Nenhuma sonda HTTP rodou: cabeçalhos, cookies, CSP e HSTS ficaram sem prova. Rode com --url em local ou staging.');
+  const rp = report.target && report.target.reusedProbes;
+  if (report.target && !report.target.url && !rp) attention.push('Nenhuma sonda HTTP rodou: cabeçalhos, cookies, CSP e HSTS ficaram sem prova. Rode com --url em local ou staging.');
+  if (rp) attention.push(`Esta execução não rodou todas as sondas HTTP: ${rp.count} controle(s) usam a prova guardada (a mais antiga de ${rp.oldest.slice(8, 10)}/${rp.oldest.slice(5, 7)}/${rp.oldest.slice(0, 4)}, vale 30 dias). Rode com --url para renovar.`);
   if (report.catalogVersion && before && before.catalog && before.catalog !== report.catalogVersion) attention.push(`O catálogo mudou (${before.catalog} para ${report.catalogVersion}): parte da variação vem de controles novos.`);
 
   const todo = [];

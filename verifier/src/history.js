@@ -52,6 +52,8 @@ function snapshot(report) {
     // Que sondas rodaram: comparar uma execução com --active com outra só com --auth mistura medidas diferentes.
     active: !!(report.target.url && report.target.active),
     auth: !!(report.target.url && report.target.authProbes),
+    // Sondas que esta execução não rodou, mas cuja prova guardada (.lastro/probes.json) ainda valia e foi usada.
+    ...(report.target.reusedProbes ? { reusedModes: report.target.reusedProbes.modes } : {}),
     controls,
   };
 }
@@ -68,6 +70,7 @@ function validateSnapshot(s) {
   if (s.grade !== undefined && !(Number.isFinite(s.grade) && s.grade >= 0 && s.grade <= 10)) errs.push('grade: 0 a 10');
   if (s.level !== undefined && !(Number.isInteger(s.level) && s.level >= 0 && s.level <= 4)) errs.push('level (registro antigo): 0 a 4');
   for (const k of ['http', 'active', 'auth']) if (s[k] !== undefined && typeof s[k] !== 'boolean') errs.push(`${k}: verdadeiro ou falso`);
+  if (s.reusedModes !== undefined && !(Array.isArray(s.reusedModes) && s.reusedModes.length <= 3 && s.reusedModes.every((m) => ['passive', 'active', 'auth'].includes(m)))) errs.push('reusedModes: lista de passive, active e auth');
   if (s.partialPct !== undefined && !(Number.isFinite(s.partialPct) && s.partialPct >= 0 && s.partialPct <= 100)) errs.push('partialPct: 0 a 100');
   if (s.ssdlcGrade !== undefined && s.ssdlcGrade !== null && !(Number.isFinite(s.ssdlcGrade) && s.ssdlcGrade >= 0 && s.ssdlcGrade <= 10)) errs.push('ssdlcGrade: 0 a 10 ou null');
   if (s.ssdlcProvenPct !== undefined && !(Number.isFinite(s.ssdlcProvenPct) && s.ssdlcProvenPct >= 0 && s.ssdlcProvenPct <= 100)) errs.push('ssdlcProvenPct: 0 a 100');

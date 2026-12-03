@@ -130,9 +130,103 @@ function isAuthMiddleware(mw, text) {
 }
 
 /**
+ * Chamadas .use('/prefixo', ...) do arquivo, inclusive as que ocupam várias linhas: devolve o texto dos argumentos
+ * depois do prefixo. Acompanha parênteses e pula o conteúdo de strings e comentários de linha.
+ */
+function mountCalls(text) {
+  const out = [];
+  const re = /\.use\s*\(/g;
+  let m;
+  while ((m = re.exec(text)) && out.length < 500) {
+    let depth = 1;
+    let i = re.lastIndex;
+    let quote = null;
+    for (; i < text.length && depth > 0 && i - re.lastIndex < 6000; i += 1) {
+      const ch = text[i];
+      if (quote) { if (ch === '\\') i += 1; else if (ch === quote) quote = null; continue; }
+      if (ch === '/' && text[i + 1] === '/') { const nl = text.indexOf('\n', i); i = nl < 0 ? text.length : nl; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+      else if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
+    }
+    if (depth !== 0) continue;
+    const inner = text.slice(re.lastIndex, i - 1);
+    const p = /^\s*(['"`])\/[^'"`]*\1\s*,([\s\S]*)$/.exec(inner);
+    if (p) out.push(p[2].replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ').trim());
+  }
+  return out;
+}
+
+/** Arquivo do alvo de uma montagem: require('./x'), um nome importado ou uma fábrica importada (pelo nome inicial). */
+function mountTarget(fileSet, file, imports, target) {
+  const req = /require\(\s*['"]([^'"]+)['"]\s*\)/.exec(target);
+  if (req) return resolveSpec(fileSet, file, req[1]);
+  const id = /^([A-Za-z_$][\w$]*)/.exec(target);
+  return id && imports.has(id[1]) ? imports.get(id[1]) : null;
+}
+
+/** O valor tem autenticação: um middleware com pista, ou uma lista ([a, b]) em que algum item tem. */
+function valueHasAuth(value, text) {
+  const v = value.trim();
+  const items = v.startsWith('[') && v.endsWith(']') ? splitArgs(v.slice(1, -1)) : [v];
+  return items.some((x) => isAuthMiddleware(x, text));
+}
+
+/**
+ * Middleware injetado na fábrica de rotas: app.use('/api', criarRotas(pool, { antesUpload: [sessao, csrf] })), e no
+ * arquivo das rotas, router.post('/x', ...antesUpload, h). Devolve arquivo -> (nome do parâmetro -> tem autenticação).
+ * Vale só se TODAS as montagens daquele arquivo passam autenticação naquele nome: uma que não passa derruba (falha fechada).
+ */
+function injectedAuth(ctx, files) {
+  const fileSet = new Set(ctx.files);
+  const out = new Map();
+  for (const f of files) {
+    if (f.endsWith('.py')) continue;
+    const text = ctx.read(f);
+    if (!text || !text.includes('.use')) continue;
+    const imports = importMap(ctx, fileSet, f, text);
+    for (const argsText of mountCalls(text)) {
+      const args = splitArgs(argsText);
+      const target = args[args.length - 1] || '';
+      const call = /^([A-Za-z_$][\w$]*)\s*\(([\s\S]*)\)$/.exec(target);
+      if (!call) continue;
+      const file = mountTarget(fileSet, f, imports, target);
+      if (!file) continue;
+      for (const a of splitArgs(call[2])) {
+        if (!(a.startsWith('{') && a.endsWith('}'))) continue;
+        for (const prop of splitArgs(a.slice(1, -1))) {
+          const kv = /^([A-Za-z_$][\w$]*)\s*:\s*([\s\S]+)$/.exec(prop);
+          const short = /^([A-Za-z_$][\w$]*)$/.exec(prop);
+          const key = kv ? kv[1] : short ? short[1] : null;
+          if (!key) continue;
+          const has = valueHasAuth(kv ? kv[2] : short[1], text);
+          if (!out.has(file)) out.set(file, new Map());
+          const m = out.get(file);
+          m.set(key, (m.has(key) ? m.get(key) : true) && has);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** O resto da linha da rota usa um parâmetro injetado com autenticação (...antesUpload ou antesUpload) que a fábrica do arquivo recebe. */
+function usesInjectedAuth(rest, text, injected) {
+  if (!injected) return false;
+  for (const [key, has] of injected) {
+    if (!has) continue;
+    const esc = key.replace(/\$/g, '\\$');
+    if (!new RegExp(`(?:^|[,(\\s])(?:\\.\\.\\.)?${esc}\\s*(?:,|\\))`).test(rest)) continue;
+    // O nome precisa ser parâmetro de uma função do arquivo (a fábrica), não uma variável qualquer.
+    if (new RegExp(`(?:function\\s*[\\w$]*\\s*\\(|\\(|=>)[^)]*\\b${esc}\\b[^)]*\\)\\s*(?:=>|\\{)`).test(text)) return true;
+  }
+  return false;
+}
+
+/**
  * Arquivos de rotas cobertos por um middleware de autenticação aplicado na montagem, como
- * app.use('/api', requireAuth, require('./rotas')) ou router.use('/x', auth, sub). A cobertura desce pelos roteadores
- * montados por um arquivo coberto. Heurística de texto: não segue importações dinâmicas nem fábricas complexas.
+ * app.use('/api', requireAuth, require('./rotas')) ou router.use('/x', auth, sub), também em várias linhas. A cobertura
+ * desce pelos roteadores montados por um arquivo coberto. Heurística de texto: não segue importações dinâmicas.
  */
 function authMountedFiles(ctx, files) {
   const fileSet = new Set(ctx.files);
@@ -140,22 +234,14 @@ function authMountedFiles(ctx, files) {
   for (const f of files) {
     if (f.endsWith('.py')) continue;
     const text = ctx.read(f);
-    if (!text || !text.includes('.use(')) continue;
+    if (!text || !text.includes('.use')) continue;
     const imports = importMap(ctx, fileSet, f, text);
-    for (const line of text.split(/\r?\n/)) {
-      const m = /\.use\s*\(\s*(['"`])\/[^'"`]*\1\s*,(.*)\)\s*;?\s*$/.exec(line);
-      if (!m) continue;
-      const args = splitArgs(m[2]);
+    for (const argsText of mountCalls(text)) {
+      const args = splitArgs(argsText);
       if (!args.length) continue;
       const target = args[args.length - 1];
       const mws = args.slice(0, -1);
-      let file = null;
-      const req = /require\(\s*['"]([^'"]+)['"]\s*\)/.exec(target);
-      if (req) file = resolveSpec(fileSet, f, req[1]);
-      else {
-        const id = /^([A-Za-z_$][\w$]*)/.exec(target);
-        if (id && imports.has(id[1])) file = imports.get(id[1]);
-      }
+      const file = mountTarget(fileSet, f, imports, target);
       if (file) edges.push({ from: f, to: file, auth: mws.some((a) => isAuthMiddleware(a, text)) });
     }
   }
@@ -185,6 +271,7 @@ function targetResolver(ctx) {
 function discoverRoutes(ctx, files) {
   const routes = [];
   const mounted = authMountedFiles(ctx, files);
+  const injected = injectedAuth(ctx, files);
   for (const f of files) {
     const text = ctx.read(f);
     if (!text) continue;
@@ -223,6 +310,8 @@ function discoverRoutes(ctx, files) {
       else if (AUTH_HINT.test(rest)) auth = 'visivel';
       else if (!isPy && i + 1 > globalAuthLine) auth = 'global';
       else if (mounted.has(f)) auth = 'montagem';
+      // Middleware que a montagem injeta na fábrica de rotas (app.use('/api', criar({ antes: [sessao] }))).
+      else if (!isPy && usesInjectedAuth(rest, text, injected.get(f))) auth = 'montagem';
       else auth = 'nao-vista';
       routes.push({ method, path: route.slice(0, 120), file: f, line: i + 1, auth });
     });
@@ -295,10 +384,8 @@ function countAuthMounts(ctx, files) {
   for (const f of files) {
     if (f.endsWith('.py')) continue;
     const text = ctx.read(f) || '';
-    for (const line of text.split(/\r?\n/)) {
-      const m = /\.use\s*\(\s*(['"`])\/[^'"`]*\1\s*,(.*)\)/.exec(line);
-      if (m && splitArgs(m[2]).slice(0, -1).some((a) => isAuthMiddleware(a, text))) n += 1;
-    }
+    if (!text.includes('.use')) continue;
+    for (const argsText of mountCalls(text)) if (splitArgs(argsText).slice(0, -1).some((a) => isAuthMiddleware(a, text))) n += 1;
   }
   return n;
 }

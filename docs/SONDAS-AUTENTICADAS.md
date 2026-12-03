@@ -150,6 +150,19 @@ lastro check --url https://staging.exemplo --auth --confirm-non-production
 - **Passou:** o controle **não** vira `verified`. A sonda testou só as rotas que o perfil declara, e a nota diz isso. O controle continua dependendo de atestação. Desconhecido não é aprovado.
 - **Inconclusivo:** login recusado, rota `protected` aberta a anônimos, objeto que a conta não consegue ler ou requisição legítima recusada. Nenhum achado é gerado, e a nota diz o motivo. Falha de configuração da sonda nunca vira "passou" nem "falhou".
 
+## Prova guardada das sondas
+
+Depois de um teste no staging, o ambiente costuma voltar ao normal: o anti-robô real é religado e as contas de teste são desativadas. Sem a prova guardada, a próxima rodada só com o repositório perderia tudo o que as sondas mediram, e a Nota SSDLC cairia sem que nada tivesse mudado na aplicação.
+
+- **Grava:** toda execução com `--url` grava em `.lastro/probes.json` o que as sondas mediram em cada controle: estado, achados (gravidade, chave, mensagem e local) e até cinco notas, com a data e a origem do alvo. O que não foi medido de novo continua guardado enquanto vale.
+- **Usa:** a execução que não mede uma sonda usa a última medida dela por até **30 dias**. Isso vale para a execução sem `--url`, para a sem `--active` (só nas sondas ativas) e para a sem `--auth` (só nas autenticadas). A nota do controle diz de quando é a prova, de qual alvo e até quando vale. O topo do relatório e do portal mostra quantos controles usam prova guardada.
+- **O que a execução de agora mede vale sempre mais.** Com `--url`, as sondas passivas rodam de novo; se o alvo não responde, o controle fica sem prova, e a medida antiga não volta.
+- **Falha guardada volta como falha**, e continua bloqueando o portão se for crítica ou alta. Prova antiga não esconde problema.
+- **Sonda autenticada que passou continua só prova parcial** (meio ponto na Nota SSDLC), como na execução que mediu.
+- **Fica de fora, com aviso:** arquivo ilegível ou inválido, de outro catálogo, de outro alvo (a origem não bate com `urls` do perfil) ou vencido. O controle volta a "sem prova".
+- **Sem segredo:** o arquivo não guarda senha, token, cookie nem e-mail, só estados, mensagens com caminho e status HTTP e a origem do alvo, que já está no perfil. Pode ser versionado.
+- **Opções:** `--fresh` ignora a prova guardada; `--no-save-probes` não grava a desta execução.
+
 ## O que ela não prova
 
 - **Só testa as rotas do perfil.** Uma rota esquecida não é testada.

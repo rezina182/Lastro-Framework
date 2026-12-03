@@ -96,6 +96,8 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
     { tool_name: 'str_replace', tool_input: { path: '/app/.lastro/threat-model.json' } },
     { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/risks/RISK-0001.json' } },
     { tool_name: 'execute_pwsh', tool_input: { command: 'node lastro.js baseline --write' } },
+    // A prova guardada das sondas: forjar o arquivo seria inventar prova de máquina.
+    { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/probes.json', text: '{}' } },
   ]) {
     const out = ask(p);
     assert.equal(out && out.permissionDecision, 'ask', JSON.stringify(p));

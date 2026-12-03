@@ -128,6 +128,9 @@ Opções de check, baseline e backlog:
                        Exige --url, --confirm-non-production e o bloco authProbes no perfil. As contas de teste vêm de
                        variáveis de ambiente; o perfil só guarda os nomes delas. Recusada contra a URL de produção.
   --confirm-non-production   confirma que o alvo é staging ou homologação sob seu controle
+  --fresh              não usa a prova guardada das sondas (.lastro/probes.json). Sem esta opção, o que a execução
+                       não mede (sem --url, --active ou --auth) usa a última medida, por até 30 dias, com a data à vista
+  --no-save-probes     com --url, não grava a prova destas sondas em .lastro/probes.json
   --audit-file ARQ     resultado de "npm audit --json" gerado por você (o kit não consulta a internet). Traz as
                        vulnerabilidades conhecidas das dependências (GHSA, CWE, CVSS) para a análise de risco.
   --allow-external-repos
@@ -146,6 +149,9 @@ function httpOptions(flags) {
   if (flags.delay !== undefined) opts.delayMs = Number(flags.delay);
   if (flags['audit-file'] && flags['audit-file'] !== true) opts.auditFile = flags['audit-file'];
   if (flags['allow-external-repos']) opts.allowExternalRepos = true;
+  // Prova guardada das sondas (.lastro/probes.json): --fresh ignora a guardada; --no-save-probes não grava a de agora.
+  if (flags.fresh) opts.reuseProbes = false;
+  if (flags['no-save-probes']) opts.saveProbes = false;
   return opts;
 }
 

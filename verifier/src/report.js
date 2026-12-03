@@ -61,6 +61,8 @@ function formatReport(r) {
   }
   if (r.baselineView) out.push(`Portão: ${r.baselineView.findings} achado(s) bloqueante(s) em ${r.baselineView.causes} causa(s). Registrada como baseline, essa dívida deixaria o portão ${r.baselineView.verdictIfAdopted === 'pass' ? 'aprovado' : 'incompleto'}: só achado novo bloquearia.`);
   if (r.target.url) out.push(`Alvo HTTP: ${r.target.url}${r.target.active ? ' (sondas ativas ligadas)' : ' (somente sondas passivas)'} | ${r.target.requestsSent} requisições, intervalo mínimo de ${r.target.delayMs} ms`);
+  if (r.target.reusedProbes) out.push(`Prova guardada das sondas: ${r.target.reusedProbes.count} controle(s) usam a medida de ${r.target.reusedProbes.oldest.slice(0, 10)} (.lastro/probes.json, vale 30 dias)`);
+  if (r.target.probesSaved) out.push(`Prova das sondas gravada em ${r.target.probesSaved}: a próxima execução sem --url pode usá-la por 30 dias.`);
 
   const blocking = r.controls.flatMap((c) => c.findings.filter((f) => f.blocking).map((f) => ({ c, f })));
   if (blocking.length) {

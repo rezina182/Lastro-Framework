@@ -126,9 +126,11 @@ function fmtDate(iso) {
 /** Que tipo de execução gerou o relatório: só o repositório, ou com as sondas HTTP (e quais). */
 function runKind(report) {
   const t = report.target || {};
-  if (!t.url) return 'estática (só o repositório)';
+  const rp = t.reusedProbes;
+  const kept = rp ? `; prova guardada das sondas de ${fmtDate(rp.oldest).split(',')[0]} em ${rp.count} controle(s)` : '';
+  if (!t.url) return `estática (só o repositório)${kept}`;
   const extra = [t.active ? 'ativas' : null, t.authProbes ? 'autenticadas' : null].filter(Boolean);
-  return `com sondas HTTP${extra.length ? ` ${extra.join(' e ')}` : ' passivas'}`;
+  return `com sondas HTTP${extra.length ? ` ${extra.join(' e ')}` : ' passivas'}${kept}`;
 }
 
 // ---- Nota SSDLC: o número da aplicação (docs/SCORE.md). Vale sempre junto do comprovado. ----
@@ -418,13 +420,13 @@ function landingPage({ report, now, theme, landing = null }) {
     try { src = fs.readFileSync(LANDING_FILE, 'utf8'); } catch { src = ''; }
   }
   if (src.includes(LANDING_CTA) && src.includes(LANDING_NAV)) {
-    const cta = `<div class="cta app-cta"><a class="btn primary" href="dashboard.html">${h(`Abrir a interface de ${name}`)} →</a><span>${h(line)}</span></div>`;
+    const cta = `<div class="cta app-cta"><a class="btn primary" href="dashboard.html">${h(`Abrir a interface de ${name}`)} →</a><span>${h(line)}</span></div>`; // lastro-ignore xss-sinks: textos escapados com h()
     // split/join em vez de replace: o nome da aplicação pode ter "$", que o replace leria como padrão.
     return src
       .split(LANDING_CTA).join(cta)
       .split(LANDING_NAV).join('<a href="dashboard.html">Dashboard</a>')
       .split('<a class="btn primary" href="#comecar">').join('<a class="btn ghost" href="#comecar">')
-      .replace(/<title>[^<]*<\/title>/, () => `<title>${h(`Portal LASTRO: ${name}`)}</title>`);
+      .replace(/<title>[^<]*<\/title>/, () => `<title>${h(`Portal LASTRO: ${name}`)}</title>`); // lastro-ignore xss-sinks: nome escapado com h()
   }
   const sections = [
     '<section id="entrar" aria-labelledby="t-entrar"><h2 id="t-entrar">A interface desta aplicação</h2>',

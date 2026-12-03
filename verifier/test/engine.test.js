@@ -224,9 +224,13 @@ test('sondas ativas: com confirmação e alvo que não é produção, rodam, com
     assert.equal(rep.target.active, true);
     assert.equal(rep.target.requestsSent, 2);
     assert.equal(rep.target.delayMs, 50);
+    // Sem --active a sonda ativa não roda: vale a prova guardada da rodada ativa, com a data (probestore.js).
     const passive = await run(root, { url: server.url, only: ['WEB-009'], delayMs: 50 });
-    assert.equal(byId(passive, 'WEB-009').state, 'unverified', 'sem --active a sonda ativa não roda');
+    assert.equal(byId(passive, 'WEB-009').state, 'verified');
+    assert.match(byId(passive, 'WEB-009').notes[0], /^Prova das sondas ativas de .* --url e --active para renovar\.$/);
     assert.equal(passive.target.requestsSent, 0);
+    const fresh = await run(root, { url: server.url, only: ['WEB-009'], delayMs: 50, reuseProbes: false });
+    assert.equal(byId(fresh, 'WEB-009').state, 'unverified', 'sem a prova guardada, a sonda ativa que não rodou fica sem prova');
   } finally {
     cleanup(root);
     await server.close();

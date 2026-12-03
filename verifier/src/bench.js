@@ -215,10 +215,12 @@ async function startServer(dir, script) {
 
 async function runApp(baseDir, app, now) {
   const dir = path.join(baseDir, app.dir);
-  if (!app.server) return runCheck({ root: dir, now });
+  // O banco de falhas mede o kit de agora: nunca usa nem grava a prova guardada das sondas (.lastro/probes.json).
+  const fresh = { reuseProbes: false, saveProbes: false };
+  if (!app.server) return runCheck({ root: dir, now, ...fresh });
   const srv = await startServer(dir, app.server);
   try {
-    return await runCheck({ root: dir, now, url: srv.url, active: true, auth: !!app.auth, env: app.env || {}, confirmNonProduction: true, delayMs: 50 });
+    return await runCheck({ root: dir, now, url: srv.url, active: true, auth: !!app.auth, env: app.env || {}, confirmNonProduction: true, delayMs: 50, ...fresh });
   } finally {
     await srv.stop();
   }

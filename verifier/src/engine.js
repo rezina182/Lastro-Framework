@@ -29,6 +29,7 @@ const { loadSystem, resolveRepos, FILE: SYSTEM_FILE } = require('./system');
 const { discover } = require('./discover');
 const { packLegend } = require('./legend');
 const SSDLC = require('./ssdlc');
+const PS = require('./probestore');
 const { isInstructionFile } = require('./checks/repo');
 
 class ConfigError extends Error {}
@@ -267,6 +268,17 @@ async function runCheck(opts = {}) {
   const assists = opts.noAssist ? {} : await runAssists(ctx, profile, { active: !!opts.active, disc: discover(ctx), want: (id) => wanted.has(id) });
   const validRisk = (rk) => U.parseDate(rk.expires) > now.getTime();
 
+  // A última prova das sondas HTTP (probestore.js): volta para o que esta execução não mediu, com a data à vista.
+  const runMode = { url: !!opts.url, active: !!opts.active, auth: !!authProbe };
+  const stored = opts.reuseProbes === false ? { record: null, warning: null } : PS.loadRecord(root, { catalogVersion: catalog.version });
+  if (stored.warning) warnings.push(stored.warning);
+  const allowedOrigins = new Set(Object.values(profile.urls || {}).map((u) => { try { return new URL(u).origin; } catch { return null; } }).filter(Boolean));
+  if (opts.url) allowedOrigins.add(new URL(opts.url).origin);
+  const runOrigin = opts.url ? new URL(opts.url).origin : null;
+  const measured = {};
+  const reused = [];
+  const reuseEvidence = (e) => ({ source: 'verifier-http', collectedAt: e.collectedAt, expiresAt: PS.expiresAt(e), reused: true });
+
   const controls = [];
   let notApplicable = 0;
   for (const c of catalog.controls) {
@@ -286,10 +298,34 @@ async function runCheck(opts = {}) {
       }
       if (!r || !STATES.has(r.state)) r = { state: 'unverified', findings: [], notes: ['A verificação devolveu um resultado inválido.'] };
       r.evidence = { source: chk.kind === 'http' ? 'verifier-http' : 'verifier-repo', collectedAt: now.toISOString() };
+      if (chk.kind === 'http') {
+        if (runOrigin && r.state !== 'unverified') {
+          measured[c.id] = PS.entryOf({ kind: 'automated', check: c.check.id, mode: PS.NEEDS_ACTIVE.has(c.check.id) ? 'active' : 'passive', state: r.state, findings: r.findings, notes: r.notes, tested: 1, now, origin: runOrigin });
+        } else if (r.state === 'unverified') {
+          const e = PS.reusable(stored.record, c.id, { kind: 'automated', check: c.check.id, run: runMode, now, allowedOrigins });
+          if (e) {
+            r = { state: e.state, findings: e.findings.map(({ soft, ...f }) => f), notes: [PS.reuseNote(e), ...e.notes], evidence: reuseEvidence(e) };
+            reused.push({ id: c.id, mode: e.mode, at: e.collectedAt });
+          }
+        }
+      }
     } else {
       r = evaluateManual(c, status, now);
-      const probe = mergeProbes(authProbe && authProbe.results[c.id], assists[c.id]);
+      const live = authProbe && authProbe.results[c.id];
+      const probe = mergeProbes(live, assists[c.id]);
       if (probe) r = overlayProbe(r, probe, now);
+      if (live && runOrigin && (live.tested > 0 || live.findings.length)) {
+        measured[c.id] = PS.entryOf({ kind: 'manual', mode: 'auth', state: live.findings.some((f) => !f.soft) ? 'failed' : 'unverified', findings: live.findings, notes: live.notes, tested: live.tested, now, origin: runOrigin });
+      } else if (!live || !(live.tested > 0 || live.findings.length)) {
+        const e = PS.reusable(stored.record, c.id, { kind: 'manual', run: runMode, now, allowedOrigins });
+        if (e && r.state !== 'not_applicable' && !(r.state === 'failed' && !e.findings.length)) {
+          const before = r;
+          r = overlayProbe(r, { findings: e.findings, notes: [PS.reuseNote(e), ...e.notes], tested: e.tested, source: 'verifier-http' }, now);
+          if (r.state === 'failed' && before.state !== 'failed') r.evidence = reuseEvidence(e);
+          if (r.partial) r.partial = { ...r.partial, reusedAt: e.collectedAt };
+          if (r !== before) reused.push({ id: c.id, mode: e.mode, at: e.collectedAt });
+        }
+      }
     }
 
     const controlRisk = risks.find((rk) => rk.control === c.id && rk.scope === 'control' && validRisk(rk)) || null;
@@ -310,6 +346,16 @@ async function runCheck(opts = {}) {
       state: r.state, notes: r.notes || [], evidence: r.evidence || null, findings, partial: r.partial || null,
       controlRiskAccepted: r.state === 'unverified' && !!controlRisk ? controlRisk.id : null,
     });
+  }
+
+  // Grava o que as sondas mediram agora, junto do que estava guardado e ainda vale. Erro ao gravar vira aviso.
+  let probesSaved = null;
+  if (runOrigin && opts.saveProbes !== false && Object.keys(measured).length) {
+    try { probesSaved = PS.saveRecord(root, PS.mergeRecord(stored.record, measured, { now, catalogVersion: catalog.version })); } catch (e) { warnings.push(`Não foi possível gravar ${PS.FILE} (${String(e.message).slice(0, 120)}): a próxima execução sem --url não terá a prova destas sondas.`); }
+  }
+  if (reused.length) {
+    const oldest = reused.map((x) => x.at).sort()[0];
+    warnings.push(`${reused.length} controle(s) usam a prova das sondas HTTP guardada em ${PS.FILE} (a mais antiga de ${oldest.slice(0, 10)}, vale ${PS.TTL_DAYS} dias). Rode com --url para renovar.`);
   }
 
   const count = (s) => controls.filter((x) => x.state === s).length;
@@ -391,7 +437,12 @@ async function runCheck(opts = {}) {
     tool: { name: 'lastro', version: kitVersion() },
     catalogVersion: catalog.version,
     generatedAt: now.toISOString(),
-    target: { root: path.basename(root), url: opts.url || null, active: !!opts.active, authProbes: !!authProbe, requestsSent: ctx.requestCount(), delayMs },
+    target: {
+      root: path.basename(root), url: opts.url || null, active: !!opts.active, authProbes: !!authProbe, requestsSent: ctx.requestCount(), delayMs,
+      // Prova das sondas guardada e usada nesta execução (o que esta não mediu), e o arquivo gravado agora.
+      reusedProbes: reused.length ? { count: reused.length, oldest: reused.map((x) => x.at).sort()[0], modes: [...new Set(reused.map((x) => x.mode))].sort() } : null,
+      probesSaved,
+    },
     authProbe: authProbe ? { ran: true, inconclusive: authProbe.inconclusive } : null,
     profile: { name: profile.name, flags: profile.flags, derived: !!opts.profile },
     verdict,
