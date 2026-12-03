@@ -576,6 +576,38 @@ function legendHtml(r) {
   return out;
 }
 
+/**
+ * A Nota SSDLC no relatório técnico: a nota com o comprovado, por fase, por escopo, o processo e a fila do que fazer,
+ * do maior risco para o menor. Texto do projeto sempre com h(); números com num() e pctText().
+ */
+function ssdlcHtml(S) {
+  const ok = S.grade !== null && S.band !== 'nao-avaliavel';
+  const c = S.composition;
+  const out = ['<section id="nota-ssdlc" aria-labelledby="t-nota-ssdlc"><h2 id="t-nota-ssdlc">Nota SSDLC</h2>', '<div class="cards">'];
+  out.push(card('Nota SSDLC', ok ? `${h(gradeText(S.grade))} de 10` : 'não avaliável ainda', ok ? `${S.bandText}${S.capReason ? `; ${S.capReason}` : ''}` : 'a nota aparece a partir de 30% comprovado'));
+  out.push(card('Comprovado', h(pctText(S.provenPct)), `máquina ${pctText(c.machinePct)}, validado ${pctText(c.validatedPct)}, autodeclarado ${pctText(c.selfPct)}`));
+  if (S.process) out.push(card('Processo', '', `${S.process.label}${S.process.confirmed && S.process.declared ? `; confirmado por ${S.process.declared.by} em ${S.process.declared.at}` : ''}`));
+  out.push('</div>');
+  out.push('<p>O quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. Abaixo de 30% comprovado, não é avaliável; de 30% a 69%, é preliminar; 70% ou mais, consistente.</p>');
+  if (S.process && S.process.contradiction) out.push(`<p class="note">${h(S.process.contradiction)}</p>`);
+  out.push(table('Nota SSDLC por fase do ciclo', ['Fase', 'Nota', 'Comprovado', 'Controles na conta'],
+    S.phases.map((p) => [h(p.name), h(p.grade === null ? 'sem dado' : gradeText(p.grade)), h(`${pctText(p.provenPct)}${p.band === 'nao-avaliavel' ? ' (pouca prova)' : ''}`), h(`${p.counted} de ${p.total}`)]), [1, 2]));
+  out.push(table('Nota SSDLC por escopo', ['Escopo', 'Nota', 'Comprovado'],
+    S.scopes.map((x) => [h(x.pack), h(x.grade === null || x.band === 'nao-avaliavel' ? 'não avaliável' : gradeText(x.grade)), h(pctText(x.provenPct))]), [1, 2]));
+  out.push('<h3>O que fazer agora, do maior risco para o menor</h3>');
+  const list = (title, items, empty) => {
+    out.push(`<h4>${h(`${title} (${items.length})`)}</h4>`);
+    if (!items.length) { out.push(`<p class="empty">${h(empty)}</p>`); return; }
+    out.push('<ul>', ...items.slice(0, 8).map((i) => `<li><strong>${h(i.id.startsWith('PROCESSO-') ? 'Processo' : i.id)}</strong> ${h(i.title)}: ${h(`${i.why}. Ação: ${i.action}.`)}<br><span class="why">${h(`O que muda: ${i.changes}. O que não muda: ${i.keeps}.`)}</span></li>`), '</ul>'); // lastro-ignore xss-sinks: textos escapados com h()
+    if (items.length > 8) out.push(`<p class="why">${h(`E mais ${items.length - 8}.`)}</p>`);
+  };
+  list('1. Vulnerabilidades e falhas confirmadas', S.queue.fix, 'Nenhuma vulnerabilidade ou falha confirmada no código de produção.');
+  list('2. O que falta comprovar', S.queue.prove, 'Nada a comprovar.');
+  list('3. Práticas que faltam no ciclo', S.queue.practices, 'Nenhuma prática do ciclo sem evidência.');
+  out.push(`<p class="empty">${h(S.disclaimer)}</p>`, '</section>');
+  return out;
+}
+
 function formatHtml(r, { coverage = null, theme = null } = {}) {
   const k = r.score;
   const s = r.summary;
@@ -597,6 +629,7 @@ function formatHtml(r, { coverage = null, theme = null } = {}) {
   out.push(`<p class="meta">${scope}</p>`);
   out.push('<nav class="toc" aria-label="Seções do relatório">');
   const links = [];
+  if (r.ssdlc) links.push(['nota-ssdlc', 'Nota SSDLC']);
   if (k) links.push(['em-resumo', 'Em resumo']);
   if (r.risk) links.push(['risco', 'Análise de risco']);
   if (r.threatModel) links.push(['ameacas', 'Modelo de ameaças']);
@@ -611,6 +644,7 @@ function formatHtml(r, { coverage = null, theme = null } = {}) {
   for (const [id, text] of links) out.push(`<a href="#${id}">${text}</a>`);
   out.push('</nav>', '</div></header>', '<main><div class="wrap">');
 
+  if (r.ssdlc) out.push(...ssdlcHtml(r.ssdlc));
   if (k) out.push(...storySectionHtml(STORY.buildStory(r)));
   if (r.risk) out.push(...riskHtml(r));
   if (r.threatModel) out.push(...threatHtml(r));
@@ -623,7 +657,7 @@ function formatHtml(r, { coverage = null, theme = null } = {}) {
     if (k.grades) {
       const g = k.grades;
       const cls = g.overall >= 8 ? 'ok' : g.overall >= 6 ? 'info' : g.overall >= 4 ? 'warn' : 'bad';
-      out.push(card('Nota geral', `<span class="${cls}">${h(gradeText(g.overall))}</span> de 10`, `${g.band}${g.capReason ? `; ${g.capReason}` : ''}`));
+      out.push(card('Alcance do LASTRO', `<span class="${cls}">${h(gradeText(g.overall))}</span> de 10`, `${g.band}${g.capReason ? `; ${g.capReason}` : ''}; quanto do catálogo o kit provou (a nota da aplicação é a Nota SSDLC)`));
       out.push(card('Postura', `${h(gradeText(g.posture))} de 10`, 'do que foi decidido, quanto passou'));
       out.push(card('Cobertura', `${h(gradeText(g.coverage))} de 10`, 'quanto do peso tem prova'));
     }

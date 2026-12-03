@@ -94,6 +94,17 @@ test('ssdlc: escopo sem nada na conta fica sem nota, nunca 10', () => {
   assert.equal(s.grade, null);
 });
 
+test('ssdlc: governança e planejamento é a primeira fase, e o mapeamento aprovado está no catálogo', () => {
+  const s = run([ctl('SEC-1', 'verified', { phase: ['govern', 'respond'] }), ctl('SEC-2', 'failed', { phase: ['build'] })]);
+  assert.equal(s.phases[0].key, 'govern');
+  assert.equal(s.phases[0].name, 'Governança e planejamento');
+  assert.equal(s.phases[0].grade, 10);
+  const cat = require('../src/catalog').loadCatalog();
+  const gov = cat.controls.filter((c) => c.phase.includes('govern')).map((c) => c.id).sort();
+  assert.deepEqual(gov, ['AG-003', 'AG-014', 'AG-015', 'CORE-011', 'CORE-013', 'CORE-014', 'CORE-043', 'CORE-050', 'CORE-053']);
+  assert.ok(cat.controls.filter((c) => c.phase.includes('govern')).every((c) => c.phase.length >= 2), 'continuam também nas fases de antes');
+});
+
 test('ssdlc: a spec documenta a prática de desenho (parcial); sem o tema na spec, continua sem evidência', () => {
   // O tema vem do catálogo (specTopic do AUTH-026).
   const topic = require('../src/catalog').loadCatalog().controls.find((x) => x.id === 'AUTH-026').specTopic;

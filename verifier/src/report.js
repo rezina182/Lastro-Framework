@@ -25,6 +25,45 @@ function gradeLine(k) {
   return `Nota ${gradeText(g.overall)} de 10 (${g.band}) | postura ${gradeText(g.posture)} | cobertura ${gradeText(g.coverage)}${g.capReason ? ` | ${g.capReason}` : ''}`;
 }
 
+const pctPt = (v) => `${String(v).replace('.', ',')}%`;
+
+/**
+ * A Nota SSDLC no relatório (Markdown): a nota com o comprovado, por fase, por escopo, o processo e a fila do que fazer,
+ * do maior risco para o menor, cada item com o que muda e o que não muda. Regra em docs/SCORE.md.
+ */
+function ssdlcMd(S) {
+  const ok = S.grade !== null && S.band !== 'nao-avaliavel';
+  const c = S.composition;
+  const out = ['## Nota SSDLC', ''];
+  out.push(ok
+    ? `**${gradeText(S.grade)} de 10 (${S.bandText})**, com ${pctPt(S.provenPct)} comprovado (máquina ${pctPt(c.machinePct)}, validado por outra pessoa ${pctPt(c.validatedPct)}, autodeclarado ${pctPt(c.selfPct)}).${S.capReason ? ` Nota ${S.capReason}.` : ''}`
+    : `**Não avaliável ainda**: ${pctPt(S.provenPct)} comprovado (máquina ${pctPt(c.machinePct)}, validado por outra pessoa ${pctPt(c.validatedPct)}, autodeclarado ${pctPt(c.selfPct)}). A nota aparece a partir de 30% comprovado.`, '');
+  out.push('O quanto a aplicação segue o ciclo de desenvolvimento seguro, fase por fase, no que foi comprovado. Abaixo de 30% comprovado, não é avaliável; de 30% a 69%, é preliminar; 70% ou mais, consistente.', '');
+  out.push('| Fase | Nota | Comprovado | Controles na conta |', '|---|---|---|---|');
+  for (const p of S.phases) out.push(`| ${md(p.name)} | ${p.grade === null ? 'sem dado' : gradeText(p.grade)} | ${pctPt(p.provenPct)}${p.band === 'nao-avaliavel' ? ' (pouca prova)' : ''} | ${p.counted} de ${p.total} |`);
+  out.push('', '| Escopo | Nota | Comprovado |', '|---|---|---|');
+  for (const x of S.scopes) out.push(`| ${md(x.pack)} | ${x.grade === null || x.band === 'nao-avaliavel' ? 'não avaliável' : gradeText(x.grade)} | ${pctPt(x.provenPct)} |`);
+  out.push('');
+  if (S.process) {
+    const p = S.process;
+    out.push(`Processo: ${md(p.label)}.${p.confirmed && p.declared ? ` Confirmado por ${md(p.declared.by)} em ${p.declared.at}.` : p.declared ? '' : ' Detectado no repositório; confirme com `lastro processo`.'}`, '');
+    if (p.contradiction) out.push(`> ${md(p.contradiction)}`, '');
+  }
+  out.push('### O que fazer agora, do maior risco para o menor', '');
+  const list = (title, items, empty) => {
+    out.push(`**${title} (${items.length})**`, '');
+    if (!items.length) { out.push(`- ${empty}`, ''); return; }
+    for (const i of items.slice(0, 8)) out.push(`- **${i.id.startsWith('PROCESSO-') ? 'Processo' : i.id}** ${md(i.title)}: ${md(i.why)}. Ação: ${md(i.action)}. O que muda: ${md(i.changes)}. O que não muda: ${md(i.keeps)}.`);
+    if (items.length > 8) out.push(`- ... e mais ${items.length - 8}.`);
+    out.push('');
+  };
+  list('1. Vulnerabilidades e falhas confirmadas', S.queue.fix, 'Nenhuma vulnerabilidade ou falha confirmada no código de produção.');
+  list('2. O que falta comprovar', S.queue.prove, 'Nada a comprovar.');
+  list('3. Práticas que faltam no ciclo', S.queue.practices, 'Nenhuma prática do ciclo sem evidência.');
+  out.push(`> ${S.disclaimer}`, '');
+  return out;
+}
+
 function formatReport(r) {
   const s = r.summary;
   const out = [];
@@ -367,6 +406,7 @@ function formatMarkdown(r, { coverage = null } = {}) {
     ? `Alvo HTTP: ${md(r.target.url)} (${r.target.active ? 'sondas ativas ligadas' : 'somente sondas passivas'}, ${r.target.requestsSent} requisições).`
     : 'Escopo: somente verificações estáticas do repositório. Nenhuma requisição foi feita à aplicação, então cabeçalhos, cookies, CSP e HSTS ficaram sem verificação.');
   out.push('');
+  if (r.ssdlc) out.push(...ssdlcMd(r.ssdlc));
   if (k) out.push(...storyMd(buildStory(r)));
   if (r.risk) out.push(...riskMd(r));
   if (r.threatModel) out.push(...threatMd(r));
@@ -374,7 +414,7 @@ function formatMarkdown(r, { coverage = null } = {}) {
     out.push('## Maturidade', '');
     if (k.grades) {
       const g = k.grades;
-      out.push(`**Nota ${gradeText(g.overall)} de 10: ${g.band}.** Postura ${gradeText(g.posture)} (do que foi decidido, quanto passou) e cobertura ${gradeText(g.coverage)} (quanto do peso tem prova).${g.capReason ? ` Nota ${g.capReason}.` : ''} Método em docs/SCORE.md.`, '');
+      out.push(`**Alcance do LASTRO: ${gradeText(g.overall)} de 10: ${g.band}.** Quanto do catálogo inteiro o kit provou nesta aplicação; serve para o kit evoluir, e a nota da aplicação é a Nota SSDLC. Postura ${gradeText(g.posture)} (do que foi decidido, quanto passou) e cobertura ${gradeText(g.coverage)} (quanto do peso tem prova).${g.capReason ? ` Nota ${g.capReason}.` : ''} Método em docs/SCORE.md.`, '');
     }
     out.push('| Provado | Por máquina | Autodeclarado | Falhando | Sem prova |', '|---|---|---|---|---|');
     out.push(`| ${k.provenPct}% | ${k.machinePct}% | ${k.attestedPct}% | ${k.failedPct}% | ${k.unverifiedPct}% |`, '');

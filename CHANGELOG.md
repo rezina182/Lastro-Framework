@@ -4,6 +4,12 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (Nota SSDLC no relatório técnico e "o que muda / o que não muda")
+- **Relatório técnico (HTML e Markdown) abre pela Nota SSDLC**: a nota com o comprovado e a composição, as tabelas por fase e por escopo, o processo e a fila do que fazer em três partes, cada item com o que muda e o que não muda. A nota antiga aparece como "Alcance do LASTRO" na seção de maturidade.
+- **Decisões para agora** (aba Priorização) dizem, cada uma, o que muda quando a pessoa confirma e o que não muda.
+- **Fase "Governança e planejamento"** (`govern`, SAMM Governance e grupo PO do NIST SSDF), a sétima da Nota SSDLC: CORE-011, CORE-013, CORE-014, CORE-043, CORE-050, CORE-053, AG-003, AG-014 e AG-015, que continuam também nas fases de antes. Na simulação só com o repositório, o App B ficou em 6,5 e o kit foi de 5,7 para 5,5.
+- [docs/PLATAFORMA.md](docs/PLATAFORMA.md): o que ligar na plataforma (proteção de branch, alertas e atualizações do Dependabot) e quando registrar como risco aceito.
+
 ### Adicionado (processo declarado, AG-015 e temas da spec no catálogo)
 - **`lastro processo`** e o bloco `process` do perfil (`declared`: `ai-dlc`, `assistido` ou `sem-ia`; `confirmedBy`; `confirmedAt`): compara o processo declarado por uma pessoa com o que o repositório mostra. Confere: o dashboard mostra "confirmado". Declarar menos que o repositório mostra é contradição (vale o mais exigente); declarar mais não sobe a nota. Skill nova `lastro-processo`; o agente valida o processo antes de apresentar a Nota SSDLC, e o hook `lastro-protect` pede confirmação para `lastro processo ... --write`.
 - **AG-015** (automático, `repo.process.spec-fraction`, lição L-B17): a fração das mudanças de código dos últimos 90 dias que atualizaram a spec no mesmo commit. 80% ou mais é verificado; abaixo, falha média, sem bloquear o portão. Sem Git ou sem mudança de código, sem prova. Na Nota SSDLC vale a fração medida e substitui o item PROCESSO-SPEC.

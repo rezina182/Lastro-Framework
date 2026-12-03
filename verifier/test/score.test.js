@@ -144,7 +144,13 @@ test('CLI report: grava o Markdown, inclui o ASVS e cria a pasta de destino', ()
     const md = fs.readFileSync(out, 'utf8');
     assert.ok(md.includes('## Maturidade'));
     assert.ok(md.includes('## Cobertura do ASVS 5.0.0 (até L2)'));
-    assert.match(md, /\*\*Nota \d+,\d de 10: (Inicial|Em evolução)\.\*\*/);
+    assert.match(md, /\*\*Alcance do LASTRO: \d+,\d de 10: (Inicial|Em evolução)\.\*\*/);
+    // A nota da aplicação é a Nota SSDLC, e ela vem antes de tudo, com o comprovado, as fases e a fila.
+    assert.ok(md.indexOf('## Nota SSDLC') >= 0 && md.indexOf('## Nota SSDLC') < md.indexOf('## Maturidade'));
+    assert.match(md, /\*\*(\d+,\d de 10 \((preliminar|consistente)\)\*\*, com|Não avaliável ainda\*\*: )[\d,]+% comprovado/);
+    assert.match(md, /\| Fase \| Nota \| Comprovado \| Controles na conta \|/);
+    assert.match(md, /### O que fazer agora, do maior risco para o menor/);
+    assert.match(md, /\*\*1\. Vulnerabilidades e falhas confirmadas \(\d+\)\*\*/);
     assert.ok(!/Nível \d/.test(md), 'o nível de 0 a 4 não aparece mais');
     const stdout = spawnSync(process.execPath, [CLI, 'report', '--root', root], { encoding: 'utf8' });
     assert.equal(stdout.status, 0);

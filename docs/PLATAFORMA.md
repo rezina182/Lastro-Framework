@@ -29,6 +29,14 @@ Passar nunca verifica o controle sozinho: a pessoa confere o resto e registra co
 - Protegida pela regra clássica, mas sem permissão para ler o detalhe: o kit não afirma que falta PR; a nota pede para conferir ou dar a leitura de administração ao token.
 - O aviso no início da execução diz que a leitura vai acontecer e se há token.
 
+## O que ligar na plataforma (recomendação do processo)
+
+Ligue estas configurações quando o repositório receber mudanças de mais de uma pessoa, ou de agentes de IA com permissão de push. Num projeto de uma pessoa só, em fase inicial, registre a decisão como risco aceito com prazo (`.lastro/risks/`), e o kit volta a cobrar quando ele vencer.
+
+1. **Proteção da branch de produção (CORE-014):** em Settings, Rules, Rulesets, crie uma regra para a branch padrão com *Require a pull request before merging*, *Block force pushes* e *Restrict deletions*. Com outra pessoa no projeto, exija ao menos uma aprovação: é o que também prova a revisão independente (CORE-018).
+2. **Alertas do Dependabot (CORE-053):** em Settings, Advanced Security (ou Code security), ligue *Dependabot alerts*. Sem eles, ninguém fica sabendo de dependência vulnerável, e o kit não tem o que ler.
+3. **Atualizações do Dependabot (CORE-005):** o arquivo `.github/dependabot.yml`, que o `lastro fix` cria.
+
 ## O que ela não prova
 
 - Que a regra é aplicada na prática (alguns planos mostram a regra sem aplicá-la): por isso o CORE-014 continua pedindo o teste de um push recusado.

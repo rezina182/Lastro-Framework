@@ -14,6 +14,7 @@ const pct = (n, d) => (d === 0 ? 0 : Math.round((n / d) * 1000) / 10);
 
 // Fases do ciclo de vida de desenvolvimento seguro (SSDLC), na ordem em que acontecem.
 const PHASES = [
+  ['govern', 'Governança'],
   ['design', 'Projeto'],
   ['build', 'Desenvolvimento'],
   ['test', 'Teste'],

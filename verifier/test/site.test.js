@@ -118,7 +118,9 @@ test('portal: páginas sem script, com CSP, links só para as próprias páginas
     const pr = pages['priorizacao.html'];
     for (const re of [/Controles que exigem ação/, /por que importam/, /Risco para o negócio/, /id="em-resumo"/, /Já foi feito/, /Precisa de atenção/, /O que alguém precisa decidir/, /Pioraram desde o registro anterior: CORE-007/, /Para quem desenvolve/, /Para o time de segurança/, /Atestações que vencem/]) assert.match(pr, re);
     assert.match(pr, /<article class="why-card w-bad"><h3>CORE-007 ·/);
-    assert.match(pr, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3>/);
+    assert.match(pr, /<li class="decide d-bad"><p class="decide-who">Quem desenvolve<\/p><h3>Corrigir \d+ controle\(s\) que bloqueiam o portão<\/h3><p>[^<]+<\/p><p class="why">O que muda: o portão volta a aprovar[^<]+ O que não muda: [^<]+<\/p>/);
+    const decisions = (pr.match(/<li class="decide d-[a-z]+">/g) || []).length;
+    assert.ok(decisions > 0 && decisions <= (pr.match(/<p class="why">O que muda: /g) || []).length, 'toda decisão diz o que muda e o que não muda');
     // Dashboard: a Nota SSDLC com o comprovado, as fases, os escopos, a fila por risco, a evolução e as exportações.
     const pn = pages['dashboard.html'];
     for (const re of [/A nota do ciclo de desenvolvimento seguro/, /Nota SSDLC/, /Comprovado pelo LASTRO/, /Por fase do ciclo/, /Por escopo/, /O que fazer agora, do maior risco para o menor/, /1\. Vulnerabilidades e falhas confirmadas/, /2\. O que falta comprovar/, /3\. Práticas que faltam no ciclo/, /<li><span class="pill [^"]*">(crítico|alto|médio|baixo)<\/span><div><p><strong>[^<]+<\/strong>[^<]*Ação: /, /class="ss-num"|class="ss-num ss-na"/, /Barra cheia = nota da fase/, /<ul class="ss-scopes">/, /O que muda: [^<]+ O que não muda:/, /href="limites\.html#alcance"/, /<svg role="img"/, /ponto\(s\) desde o último registro/, /Para exportar/, /As notas, por dimensão/, /Segurança/, /Qualidade \(QA\)/, /Boas práticas/, /Maturidade do SSDLC/, /Conformidade com o catálogo/, /href="controles\.csv"/, /href="notas\.csv"/]) assert.match(pn, re);

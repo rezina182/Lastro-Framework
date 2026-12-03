@@ -277,6 +277,10 @@ test('relatórios: Markdown, texto e HTML mostram a análise de risco sem script
     assert.match(formatReport(rep), /Risco de segurança confirmado:/);
     const html = formatHtml(rep, { coverage: null });
     for (const t of ['id="risco"', 'Matriz de risco', 'heat-', 'Privacidade e LGPD', 'CWE-295', 'GHSA-p6mc-m468-83gw', 'Pilares da segurança da informação']) assert.ok(html.includes(t), `faltou no HTML: ${t}`);
+    // O relatório técnico abre pela Nota SSDLC (a nota da aplicação), antes do risco, com a fila em três partes.
+    assert.ok(html.indexOf('id="nota-ssdlc"') > 0 && html.indexOf('id="nota-ssdlc"') < html.indexOf('id="risco"'));
+    for (const t of ['<a href="#nota-ssdlc">Nota SSDLC</a>', 'Nota SSDLC por fase do ciclo', 'Nota SSDLC por escopo', 'O que fazer agora, do maior risco para o menor', '1. Vulnerabilidades e falhas confirmadas (', 'O que muda: ']) assert.ok(html.includes(t), `faltou no HTML: ${t}`);
+    assert.ok(md.indexOf('## Nota SSDLC') < md.indexOf('## Análise de risco'), 'no Markdown também');
     assert.ok(!/<script|<link|<iframe|<img/i.test(html));
     assert.deepEqual(badHrefs(html), [], 'só âncoras internas e fontes oficiais');
     assert.ok(!/\bsrc=/i.test(html));

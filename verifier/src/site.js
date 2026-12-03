@@ -363,6 +363,7 @@ function decisionsNow(report) {
       tone: 'bad', who: 'Quem desenvolve', title: `Corrigir ${blockers.length} controle(s) que bloqueiam o portão`,
       why: `${idList(blockers)}. Enquanto existirem, a nota fica limitada a ${s.grades ? s.grades.cap : 6}. O que não der para corrigir agora vira risco aceito, com dono e validade.`,
       href: 'priorizacao.html#acao', link: 'Ver o que corrigir',
+      changes: 'o portão volta a aprovar e a nota sai do teto', keeps: 'nada chega à produção sem o PR revisado; um risco aceito continua visível, com dono e prazo',
     });
   }
   const openHigh = ctl.filter((c) => c.state === 'unverified' && (c.severity === 'critical' || c.severity === 'high') && !c.controlRiskAccepted).sort(bySevId);
@@ -371,6 +372,7 @@ function decisionsNow(report) {
       tone: 'warn', who: 'Quem testa (QA ou segurança)', title: `Provar ${openHigh.length} controle(s) alto(s) ou crítico(s) sem prova`,
       why: `Começando por ${idList(openHigh)}. O playbook traz o passo a passo e a atestação pronta para registrar.`,
       href: 'validacao.html#manuais', link: 'Ver o que testar',
+      changes: 'o comprovado sobe, e validada por outra pessoa a atestação vale inteira na Nota SSDLC', keeps: 'o código não muda; uma sonda que acha a falha continua vencendo a atestação',
     });
   }
   const gaps = PM.analyzeGaps({ ...report, controls: ctl });
@@ -379,6 +381,7 @@ function decisionsNow(report) {
       tone: 'info', who: 'Segurança', title: `Confirmar ${gaps.likelyNA.length} controle(s) que provavelmente não se aplicam`,
       why: `${idList(gaps.likelyNA, 4)}. Registrar "não se aplica", com a justificativa, tira o controle da conta (o trecho pronto sai em lastro gaps).`,
       href: 'validacao.html#nao-se-aplica', link: 'Ver os controles',
+      changes: 'o controle sai da conta, com a justificativa à vista', keeps: 'a decisão vence em até 366 dias, e outra pessoa pode discordar no PR',
     });
   }
   const tm = report.threatModel;
@@ -387,6 +390,7 @@ function decisionsNow(report) {
       tone: 'info', who: 'Segurança', title: tm.reviewed ? `Decidir ${tm.counts.pending} ameaça(s) pendente(s)` : 'Revisar o modelo de ameaças',
       why: tm.persisted ? `${tm.counts.pending} ameaça(s) sem decisão. Cada uma é mitigar, aceitar com prazo ou não se aplica; a revisão registrada libera o CORE-012.` : 'Gravar o rascunho (lastro threat-model --write), decidir cada ameaça e registrar quem revisou.',
       href: 'desenho.html#ameacas', link: 'Ver o modelo de ameaças',
+      changes: 'cada ameaça ganha uma decisão registrada; mitigar é o compromisso de tratar', keeps: 'a ameaça só fica mitigada quando os controles dela tiverem prova; aceitar exige motivo, dono e prazo',
     });
   }
   const ctx = report.context || {};
@@ -397,6 +401,7 @@ function decisionsNow(report) {
         ? 'A meta vem do risco desta aplicação. As decisões acima são o caminho até ela: confirme a meta e defina o prazo.'
         : `${s.nextStep} Confirme a meta e defina o prazo.`,
       href: 'diagnostico.html#sumario', link: 'Ver o diagnóstico',
+      changes: 'a meta e o prazo ficam combinados com quem desenvolve', keeps: 'a nota só muda com prova, não com a meta',
     });
   }
   return out;
@@ -969,7 +974,7 @@ function priorityPage({ report, history, current, tickets, now, theme, catalog }
   const list = decisionsNow(report);
   sections.push('<section id="decisoes-agora" aria-labelledby="t-dec-agora"><h2 id="t-dec-agora">Decisões para agora</h2>');
   sections.push(list.length
-    ? ['<ol class="decide-grid">', ...list.map((d) => `<li class="decide d-${d.tone}"><p class="decide-who">${h(d.who)}</p><h3>${h(d.title)}</h3><p>${h(d.why)}</p><p class="decide-link"><a href="${h(d.href)}">${h(d.link)} →</a></p></li>`), '</ol>'].join('') // lastro-ignore xss-sinks: tone vem de lista fixa; textos e links escapados com h()
+    ? ['<ol class="decide-grid">', ...list.map((d) => `<li class="decide d-${d.tone}"><p class="decide-who">${h(d.who)}</p><h3>${h(d.title)}</h3><p>${h(d.why)}</p>${d.changes ? `<p class="why">${h(`O que muda: ${d.changes}. O que não muda: ${d.keeps}.`)}</p>` : ''}<p class="decide-link"><a href="${h(d.href)}">${h(d.link)} →</a></p></li>`), '</ol>'].join('') // lastro-ignore xss-sinks: tone vem de lista fixa; textos e links escapados com h()
     : '<p class="empty">Nenhuma decisão pendente.</p>');
   sections.push('</section>');
 
@@ -1100,7 +1105,7 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
       const st = `${p.band === 'preliminar' ? '' : `${p.bandText} · `}${pctText(p.provenPct)} comprovado`;
       sections.push(`<li><span class="rank-name">${h(p.name)}<small>${h(`${p.counted} de ${p.total} controle(s) na conta`)}</small></span><span class="ss-track" role="img" aria-label="${h(`${p.name}: nota ${val}, ${st}`)}"><span class="ss-proven" style="width:${num(clampPct(p.provenPct))}%"></span><span class="ss-fill${tone ? ` f-${tone}` : ''}" style="width:${num(p.grade === null ? 0 : Math.round(clamp10(p.grade) * 10))}%"></span></span><span class="ss-val">${h(val)}</span><span class="ss-st ${tone}">${h(st)}</span></li>`); // lastro-ignore xss-sinks: tom de lista fixa; textos com h() e números com num()
     }
-    sections.push('</ul><p class="why">Governança e planejamento entra como fase própria quando o catálogo ganhar o mapeamento revisado das fases.</p></div></section>');
+    sections.push('</ul><p class="why">Governança e planejamento reúne política, papéis, critérios de risco e prazos (SAMM Governance e o grupo PO do NIST SSDF): SECURITY.md, riscos aceitos, proteção de branch, chaves, classificação de dados, prazos de correção, CODEOWNERS do agente, integridade do kit e o processo com spec.</p></div></section>');
 
     // Por escopo: um bloco por escopo, do mais alto para o mais baixo; sem prova suficiente, tracejado.
     const sc = [...S.scopes].map((x) => ({ ...x, okx: x.grade !== null && x.band !== 'nao-avaliavel' }))

@@ -35,7 +35,7 @@ function fakeReport(over = {}) {
 test('HTML: estrutura, idioma, seções, âncoras internas e aviso de que a nota mede evidência', () => {
   const html = formatHtml(fakeReport());
   assert.ok(html.startsWith('<!doctype html>'));
-  for (const trecho of ['<html lang="pt-BR">', '<title>Relatório LASTRO: App de teste</title>', 'id="resumo"', 'id="pacotes"', 'id="bloqueantes"', 'id="achados"', 'id="sem-prova"', 'id="limites"', 'Nota geral', 'não a segurança da aplicação']) {
+  for (const trecho of ['<html lang="pt-BR">', '<title>Relatório LASTRO: App de teste</title>', 'id="resumo"', 'id="pacotes"', 'id="bloqueantes"', 'id="achados"', 'id="sem-prova"', 'id="limites"', 'Alcance do LASTRO', 'não a segurança da aplicação']) {
     assert.ok(html.includes(trecho), `faltou: ${trecho}`);
   }
   assert.ok(html.includes('role="img" aria-label="Provado por máquina'), 'a barra tem texto alternativo');

@@ -11,7 +11,9 @@ const FLAGS = [
   'minorsData', 'thirdPartyAssets', 'aiCodingAgents', 'publicInternet', 'federatedLogin', 'tokenAuth', 'oauthProvider',
 ];
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
-const PHASES = ['design', 'build', 'test', 'deploy', 'runtime', 'respond'];
+// "govern": governança e planejamento (política, papéis, critérios de risco, prazos), como o SAMM Governance e o
+// grupo PO do NIST SSDF. Os demais seguem a ordem do ciclo.
+const PHASES = ['govern', 'design', 'build', 'test', 'deploy', 'runtime', 'respond'];
 const ENFORCEMENT = ['hard', 'soft', 'advisory'];
 const PACKS = ['core', 'web', 'auth', 'pii', 'realtime', 'uploads', 'assets', 'agent'];
 const PACK_PREFIX = {

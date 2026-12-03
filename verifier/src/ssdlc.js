@@ -21,6 +21,7 @@ const WEIGHT = { critical: 10, high: 7.5, medium: 5, low: 2.5 };
 // Controle do catálogo que mede a fração das mudanças de código que passaram pela spec (checks/process.js).
 const SPEC_CONTROL = 'AG-015';
 const PHASES = [
+  ['govern', 'Governança e planejamento'],
   ['design', 'Requisitos e desenho'],
   ['build', 'Desenvolvimento'],
   ['test', 'Verificação e teste'],
