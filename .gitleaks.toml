@@ -4,6 +4,9 @@ title = "LASTRO gitleaks"
 useDefault = true
 
 # Os fixtures do banco de falhas plantadas contêm segredos falsos de propósito (fixtures/planted/README.md).
+# O valor em "regexes" é o token falso que verifier/test/github.test.js usou até o commit f047eb2. Ele continua no
+# histórico do Git; o teste hoje monta outro valor em tempo de execução. A exceção vale só para esse texto exato.
 [allowlist]
-description = "Banco de falhas plantadas (valores falsos, só para medir o recall do kit)"
+description = "Banco de falhas plantadas e o token falso antigo do teste do GitHub (valores falsos)"
 paths = ['''^fixtures/planted/''']
+regexes = ['''ghp_SEGREDO_DE_TESTE_123''']

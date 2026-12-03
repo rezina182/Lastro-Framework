@@ -276,7 +276,7 @@ Regra: cada framework entra com ID e link, registrado em `RESEARCH-REGISTER.md` 
 
 ### 5.10 Pipeline como produto
 
-O portão de CI existe (`lastro check`). **Feito:** saída SARIF para o painel de segurança (`lastro check --sarif`, [PIPELINE.md](PIPELINE.md)). Para uso em pipeline de verdade falta: uma GitHub Action reutilizável (com versão fixada por SHA), comentário no PR com o que mudou desde o baseline, e o `lastro bench` (5.1) rodando no CI do próprio kit. Outros CIs (GitLab, Azure Pipelines) ficam depois.
+O portão de CI existe (`lastro check`). **Feito:** saída SARIF para o painel de segurança (`lastro check --sarif`) e a Action reutilizável `action.yml`, que roda o check, envia o SARIF e aplica o portão ([PIPELINE.md](PIPELINE.md)). Para uso em pipeline de verdade falta: comentário no PR com o que mudou desde o baseline, e o `lastro bench` (5.1) rodando no CI do próprio kit. Outros CIs (GitLab, Azure Pipelines) ficam depois.
 
 ## 6. Interface gráfica: vale a pena?
 

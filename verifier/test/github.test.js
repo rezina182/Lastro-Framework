@@ -11,7 +11,8 @@ const G = require('../src/github');
 const { makeProject, profileJson, cleanup } = require('./helpers');
 
 const NOW = new Date('2026-12-01T12:00:00Z');
-const TOKEN = 'ghp_SEGREDO_DE_TESTE_123';
+// Valor falso, montado em tempo de execução e sem formato de token real, para a varredura de segredos não confundir.
+const TOKEN = ['valor', 'falso', 'do', 'teste', 'github'].join('-');
 const REPO = 'dono-x/app-x';
 const IDS = ['CORE-014', 'CORE-018', 'CORE-053'];
 const old = (days) => new Date(NOW.getTime() - days * 86400000).toISOString();

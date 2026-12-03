@@ -30,4 +30,60 @@ O arquivo não leva o caminho da sua máquina: as localizações são relativas 
 
 Um passo depois do check, com a Action oficial de envio de SARIF fixada por SHA e a permissão `security-events: write` só nesse job. O envio de SARIF em repositório privado depende do plano do GitHub (code scanning). Veja a [documentação do GitHub sobre SARIF](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning).
 
-O próximo passo deste item é uma Action reutilizável do LASTRO que já faz isso, e depois o comentário no PR com o que mudou desde o baseline.
+A Action do LASTRO, descrita abaixo, já faz esse envio.
+
+## Action reutilizável (`action.yml`)
+
+A Action roda o `lastro check` no repositório de quem a usa, grava o SARIF, envia para o code scanning e por último aplica o portão. O kit vem junto com a Action, sem `npm install` e sem dependência.
+
+```yaml
+name: LASTRO
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lastro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write   # só para enviar o SARIF
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0             # o AG-015 lê o histórico do Git
+          persist-credentials: false
+      - uses: rezina182/Lastro-Framework@SHA_DO_COMMIT # v0.1.0
+        with:
+          allow-incomplete: 'true'   # enquanto há controle alto sem prova
+```
+
+Troque `SHA_DO_COMMIT` pelo SHA completo (40 caracteres) do commit do LASTRO que você revisou. Tag ou branch podem mudar depois, e o SHA não muda.
+
+| Entrada | Padrão | O que faz |
+|---|---|---|
+| `root` | `.` | Pasta do projeto, relativa ao workspace |
+| `sarif` | `lastro.sarif` | Arquivo SARIF a gravar |
+| `upload-sarif` | `true` | `false` só grava o arquivo, sem enviar |
+| `allow-incomplete` | `false` | `true` não falha o job no veredito "incompleto". Achado bloqueante falha sempre |
+| `category` | `lastro` | Categoria do envio no code scanning |
+| `node-version` | `22` | Versão do Node.js |
+
+Saídas: `verdict` (`pass`, `fail`, `incomplete` ou `error`), `exit-code` e `sarif`.
+
+**O que a Action faz e o que não faz**
+- O check só lê o repositório. A única escrita é o envio do SARIF, que precisa de `security-events: write` no job. Uma Action composta não declara permissão própria: quem decide é o job que a chama. Por isso deixe a permissão só nesse job.
+- O SARIF é enviado antes do portão. Com o portão falhando, o painel recebe os achados do mesmo jeito.
+- Nenhum valor de entrada é colado no script. Todos passam por variável de ambiente, o que evita injeção de comando por entrada.
+- Entrada booleana fora de `true` ou `false` é erro. Sem código de saída do check, o portão falha (falha fechada).
+- Se o check não rodar nesta execução, por erro de uso ou de configuração, nenhum SARIF é enviado. Assim um arquivo antigo não sobe.
+- Não roda sondas HTTP. As sondas ficam para execução manual em staging, com aviso, como em [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md).
+- Em PR vindo de fork, o GitHub dá ao token só leitura, e o envio do SARIF falha. Nesses repositórios, use `upload-sarif: 'false'` em `pull_request` e envie só no `push`.
+
+O próximo passo deste item é o comentário no PR com o que mudou desde o baseline.

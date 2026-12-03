@@ -51,4 +51,22 @@ jobs:
           curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
           echo "${SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
-          ./gitleaks git --config .gitleaks.toml --redact --exit-code 1 .
+          ./gitleaks git --config .gitleaks.toml --redact --verbose --exit-code 1 .
+
+  # A Action do proprio kit (action.yml), como quem adota vai usar: roda o check, envia o SARIF para a aba Security
+  # e aplica o portao. So este job tem escrita, e so em security-events. Em PR de fork o token e so leitura: nao envia.
+  lastro-action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./
+        with:
+          allow-incomplete: 'true'
+          upload-sarif: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}

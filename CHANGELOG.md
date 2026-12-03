@@ -5,6 +5,7 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 ## [0.1.0] - não publicado
 
 ### Adicionado (pipeline)
+- **Action reutilizável** (`action.yml` na raiz, [docs/PIPELINE.md](docs/PIPELINE.md)): uma Action composta que roda o `lastro check` com o kit que vem junto, grava o SARIF, envia pela Action oficial de upload (fixada por SHA, v4.39.5) e só então aplica o portão. As entradas passam por variável de ambiente, nunca coladas no script. Booleano inválido ou falta de código de saída falha o job. SARIF de execução que não rodou não é enviado. Por padrão, "incompleto" falha (`allow-incomplete: 'false'`). Não roda sondas HTTP.
 - **`lastro check --sarif ARQ`** (`verifier/src/sarif.js`, [docs/PIPELINE.md](docs/PIPELINE.md)): grava os achados em SARIF 2.1.0 para a aba Security do GitHub. Uma regra por controle com achado e um resultado por achado de controle que falhou, com nível e severidade de segurança. A identidade do alerta é a impressão digital do kit. Risco aceito vira supressão com o ID e achado do baseline sai como `unchanged`. Achado sem arquivo aponta para `.lastro/profile.json`, com o lugar real na mensagem. Controle sem prova não entra. O caminho local da máquina não vai para o arquivo, e o código de saída do check não muda.
 
 ### Ajustes vindos do teste completo no App B

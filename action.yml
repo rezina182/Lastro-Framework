@@ -1,0 +1,111 @@
+name: LASTRO check
+description: Roda o lastro check no repositório, grava os achados em SARIF e os envia para a aba Security do GitHub. Sem dependências.
+author: Renato do Nascimento Junior
+
+# Uso e permissões: docs/PIPELINE.md. Regras desta Action:
+#  - fixe a Action pelo SHA do commit, nunca por tag ou branch;
+#  - nenhum valor de entrada é colado no script: todos passam por variável de ambiente;
+#  - o check roda só leitura no repositório; a única escrita é o envio do SARIF, que exige
+#    "security-events: write" no job de quem chama;
+#  - o portão é o código de saída do check, aplicado no último passo, depois do envio do SARIF.
+
+inputs:
+  root:
+    description: Pasta do projeto, relativa ao workspace.
+    required: false
+    default: '.'
+  sarif:
+    description: Arquivo SARIF a gravar, relativo ao workspace.
+    required: false
+    default: lastro.sarif
+  upload-sarif:
+    description: '"true" envia o SARIF para o code scanning; "false" só grava o arquivo.'
+    required: false
+    default: 'true'
+  allow-incomplete:
+    description: '"true" não falha o job quando o veredito é "incompleto" (controle alto sem prova). Achado bloqueante falha sempre.'
+    required: false
+    default: 'false'
+  category:
+    description: Categoria do envio no code scanning.
+    required: false
+    default: lastro
+  node-version:
+    description: Versão do Node.js (o kit exige 22 ou mais).
+    required: false
+    default: '22'
+
+outputs:
+  verdict:
+    description: pass, fail, incomplete ou error.
+    value: ${{ steps.check.outputs.verdict }}
+  exit-code:
+    description: Código de saída do lastro check (0 aprovado, 1 falha, 2 incompleto, 3 erro).
+    value: ${{ steps.check.outputs.exit-code }}
+  sarif:
+    description: Caminho do SARIF gravado, ou vazio se não foi gravado.
+    value: ${{ steps.check.outputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - id: check
+      name: lastro check
+      shell: bash
+      env:
+        LASTRO_ROOT: ${{ inputs.root }}
+        LASTRO_SARIF: ${{ inputs.sarif }}
+        LASTRO_ALLOW_INCOMPLETE: ${{ inputs.allow-incomplete }}
+        LASTRO_UPLOAD: ${{ inputs.upload-sarif }}
+      run: |
+        set -uo pipefail
+        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD"; do
+          case "${pair#*=}" in
+            true|false) ;;
+            *) echo "::error::Entrada ${pair%%=*} deve ser true ou false."; echo "exit-code=3" >> "$GITHUB_OUTPUT"; echo "verdict=error" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+        done
+        args=(check --root "$LASTRO_ROOT" --sarif "$LASTRO_SARIF")
+        if [ "$LASTRO_ALLOW_INCOMPLETE" = "true" ]; then args+=(--allow-incomplete); fi
+        node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" "${args[@]}"
+        code=$?
+        case "$code" in
+          0) verdict=pass ;;
+          1) verdict=fail ;;
+          2) verdict=incomplete ;;
+          *) verdict=error ;;
+        esac
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+        # Só envia o SARIF desta execução: com erro de uso (3), o check não grava, e um arquivo antigo não sobe.
+        if [ "$code" -le 2 ] && [ -f "$LASTRO_SARIF" ]; then echo "sarif=$LASTRO_SARIF" >> "$GITHUB_OUTPUT"; else echo "sarif=" >> "$GITHUB_OUTPUT"; fi
+        exit 0
+
+    - name: Enviar o SARIF para o code scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.check.outputs.sarif != '' }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ steps.check.outputs.sarif }}
+        category: ${{ inputs.category }}
+
+    - name: Portão do LASTRO
+      if: ${{ always() }}
+      shell: bash
+      env:
+        LASTRO_EXIT: ${{ steps.check.outputs.exit-code }}
+      run: |
+        case "$LASTRO_EXIT" in
+          0) echo "LASTRO: aprovado." ;;
+          2) echo "::error::LASTRO: incompleto. Há controle alto ou crítico sem prova (veja o resultado do check)." ;;
+          1) echo "::error::LASTRO: achado novo alto ou crítico bloqueia o portão." ;;
+          *) echo "::error::LASTRO: erro de uso ou de configuração (código ${LASTRO_EXIT:-ausente})." ;;
+        esac
+        case "$LASTRO_EXIT" in
+          0) exit 0 ;;
+          1|2) exit "$LASTRO_EXIT" ;;
+          *) exit 3 ;;
+        esac
