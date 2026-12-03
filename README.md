@@ -42,7 +42,7 @@ O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação no
 | Requisitos do ASVS 5.0 | os 345 estão mapeados; os 253 até o nível 2 têm controle no catálogo |
 | Falhas plantadas detectadas no banco de testes | 33 de 37, sem nenhum falso positivo nas aplicações limpas |
 | Dependências para instalar | 0 (só Node 22 ou mais novo) |
-| Peças para a IA | 1 agente, 5 skills, 7 arquivos de steering e 3 hooks |
+| Peças para a IA | 1 agente, 6 skills, 7 arquivos de steering e 3 hooks |
 
 ## Começar em cinco minutos
 
@@ -72,7 +72,7 @@ Depois, escolha o agente **lastro** no seletor de agentes do chat.
 | Peça | Quantas | Para que serve |
 |---|---|---|
 | Agente `lastro` | 1 | Pergunta se a aplicação é nova ou existente. Na nova, entrega requisitos, ameaças e testes **antes** do código. Na existente, mede, corrige, prova e prepara o PR. Não pode fazer commit, push nem abrir PR |
-| Skills | 5 | `lastro-requisitos` (antes de uma funcionalidade nova), `lastro-triagem` (ler o resultado e montar o plano), `lastro-corrigir` (correção numa branch), `lastro-testes` (teste manual vira teste automático), `lastro-pr` (descrição do PR para o revisor) |
+| Skills | 6 | `lastro-requisitos` (antes de uma funcionalidade nova), `lastro-triagem` (ler o resultado e montar o plano), `lastro-corrigir` (correção numa branch), `lastro-testes` (teste manual vira teste automático), `lastro-atestar` (atestação e validação por outra pessoa), `lastro-pr` (descrição do PR para o revisor) |
 | Steering | 7 | As regras que valem sempre (rodar o `check` antes de terminar, nunca atestar nem aceitar risco sozinho, não desligar TLS) e as de cada assunto, carregadas quando o arquivo aberto é de autenticação, dados, web, upload ou tempo real, mais a condução da revisão de ameaças |
 | Hooks | 3 | `lastro-protect` pede confirmação antes de mexer nas decisões em `.lastro/`; `lastro-publish` **bloqueia** push, PR e publicação vindos do agente; `lastro-stop` roda o `check` quando o agente termina e pede para tratar achado novo grave |
 

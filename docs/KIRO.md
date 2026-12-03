@@ -29,6 +29,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-triagem` | Ler o `lastro check` e montar o plano: o que bloqueia, o que tem correção previsível, o que exige código, o que falta provar |
 | `lastro-corrigir` | `lastro fix` numa branch nova, com confirmação de rede e de testes |
 | `lastro-testes` | Transformar controles manuais (acesso por objeto, CSRF, logout, cookies) em testes no projeto, conferindo que o teste falha sem o controle |
+| `lastro-atestar` | Preparar a atestação de um controle manual e a validação por outra pessoa com `lastro atestar`, mostrando o que muda e o que não muda; quem grava é a pessoa |
 | `lastro-pr` | Preparar a descrição do PR para o tech lead e entregar ao usuário os comandos de commit, push e PR |
 
 ## Steering
@@ -45,7 +46,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 
 | Hook | Gatilho | O que faz |
 |---|---|---|
-| `lastro-protect` | antes de escrita e de terminal | Pede confirmação antes de mexer em `.lastro/status.json`, `.lastro/risks/`, `.lastro/threat-model.json`, `.lastro/baseline.json`, `.lastro/system.json` ou `lastro baseline --write` |
+| `lastro-protect` | antes de escrita e de terminal | Pede confirmação antes de mexer em `.lastro/status.json`, `.lastro/risks/`, `.lastro/threat-model.json`, `.lastro/baseline.json`, `.lastro/system.json`, `.lastro/probes.json`, ou rodar `lastro baseline --write` ou `lastro atestar ... --write` |
 | `lastro-publish` | antes de comando de terminal | **Bloqueia** (saída 2) `git push`, `gh pr create/merge/review/ready`, `gh release create`, `gh api` de PR, merge ou release, e `npm publish` vindos do agente. `git stash push` e `gh pr view` passam |
 | `lastro-stop` | quando o agente termina | Roda `lastro check` (só leitura, sem rede). Com achado novo alto ou crítico, pede ao agente para continuar e tratar o achado, **uma vez por sessão**, para não entrar em ciclo |
 

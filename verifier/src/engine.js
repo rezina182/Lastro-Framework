@@ -30,6 +30,7 @@ const { discover } = require('./discover');
 const { packLegend } = require('./legend');
 const SSDLC = require('./ssdlc');
 const PS = require('./probestore');
+const { runGithubProbes } = require('./github');
 const { isInstructionFile } = require('./checks/repo');
 
 class ConfigError extends Error {}
@@ -168,12 +169,16 @@ function evaluateManual(control, status, now) {
       evidence: { source: 'manual-attestation', attestedBy: a.attestedBy, collectedAt: a.collectedAt, expiresAt: a.expiresAt, ref: a.evidenceRef || null, decision: 'not_applicable' },
     };
   }
-  return {
-    state: 'verified',
-    findings: [],
-    notes: [`Atestado por ${a.attestedBy} (autodeclaração com prazo, até ${a.expiresAt.slice(0, 10)}).`],
-    evidence: { source: 'manual-attestation', attestedBy: a.attestedBy, collectedAt: a.collectedAt, expiresAt: a.expiresAt, ref: a.evidenceRef || null },
-  };
+  // Validada por outra pessoa (o esquema garante que não é quem atestou). Validação com data no futuro não vale.
+  const va = a.validatedBy ? U.parseDate(a.validatedAt) : null;
+  const validated = va !== null && va <= now.getTime() + DAY_MS;
+  const evidence = { source: 'manual-attestation', attestedBy: a.attestedBy, collectedAt: a.collectedAt, expiresAt: a.expiresAt, ref: a.evidenceRef || null };
+  if (validated) Object.assign(evidence, { validatedBy: a.validatedBy, validatedAt: a.validatedAt, validationRef: a.validationRef || null });
+  const notes = [validated
+    ? `Atestado por ${a.attestedBy} e validado por ${a.validatedBy} em ${a.validatedAt.slice(0, 10)} (até ${a.expiresAt.slice(0, 10)}).`
+    : `Atestado por ${a.attestedBy} (autodeclaração com prazo, até ${a.expiresAt.slice(0, 10)}).`];
+  if (a.validatedBy && !validated) notes.push('A validação tem data no futuro: a atestação conta como autodeclarada até lá.');
+  return { state: 'verified', findings: [], notes, evidence };
 }
 
 /**
@@ -202,7 +207,7 @@ function overlayProbe(r, probe, now) {
 function mergeProbes(a, b) {
   if (!a) return b || null;
   if (!b) return a;
-  return { findings: [...a.findings, ...b.findings], notes: [...a.notes, ...b.notes], tested: (a.tested || 0) + (b.tested || 0), source: b.findings.length && !a.findings.length ? b.source : 'verifier-http' };
+  return { findings: [...a.findings, ...b.findings], notes: [...a.notes, ...b.notes], tested: (a.tested || 0) + (b.tested || 0), source: b.findings.length && !a.findings.length ? b.source : a.source || 'verifier-http' };
 }
 
 async function runCheck(opts = {}) {
@@ -266,6 +271,8 @@ async function runCheck(opts = {}) {
   // Prova assistida dos controles manuais (assist.js): só os que se aplicam e foram pedidos.
   const wanted = new Set(catalog.controls.filter((c) => c.check.type === 'manual' && (!only || only.has(c.id)) && isApplicable(c, catalog.packs, profile.flags)).map((c) => c.id));
   const assists = opts.noAssist ? {} : await runAssists(ctx, profile, { active: !!opts.active, disc: discover(ctx), want: (id) => wanted.has(id) });
+  // Leitura da plataforma (GitHub), só com --github: proteção de branch, revisão dos PRs e prazos do Dependabot.
+  const platform = opts.github ? await runGithubProbes({ root, repo: opts.githubRepo || null, env: opts.env || process.env, now, fetchImpl: opts.githubFetch }) : null;
   const validRisk = (rk) => U.parseDate(rk.expires) > now.getTime();
 
   // A última prova das sondas HTTP (probestore.js): volta para o que esta execução não mediu, com a data à vista.
@@ -312,7 +319,7 @@ async function runCheck(opts = {}) {
     } else {
       r = evaluateManual(c, status, now);
       const live = authProbe && authProbe.results[c.id];
-      const probe = mergeProbes(live, assists[c.id]);
+      const probe = mergeProbes(mergeProbes(live, assists[c.id]), platform && platform.results[c.id]);
       if (probe) r = overlayProbe(r, probe, now);
       if (live && runOrigin && (live.tested > 0 || live.findings.length)) {
         measured[c.id] = PS.entryOf({ kind: 'manual', mode: 'auth', state: live.findings.some((f) => !f.soft) ? 'failed' : 'unverified', findings: live.findings, notes: live.notes, tested: live.tested, now, origin: runOrigin });
@@ -442,6 +449,8 @@ async function runCheck(opts = {}) {
       // Prova das sondas guardada e usada nesta execução (o que esta não mediu), e o arquivo gravado agora.
       reusedProbes: reused.length ? { count: reused.length, oldest: reused.map((x) => x.at).sort()[0], modes: [...new Set(reused.map((x) => x.mode))].sort() } : null,
       probesSaved,
+      // Leitura do GitHub (--github): o repositório lido, quantas requisições e se ficou inconclusiva. Nunca o token.
+      github: platform ? { repo: platform.repo, requests: platform.requests, inconclusive: platform.inconclusive } : null,
     },
     authProbe: authProbe ? { ran: true, inconclusive: authProbe.inconclusive } : null,
     profile: { name: profile.name, flags: profile.flags, derived: !!opts.profile },

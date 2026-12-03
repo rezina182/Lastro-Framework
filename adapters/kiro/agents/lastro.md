@@ -26,7 +26,7 @@ O ciclo do LASTRO tem fases; diga ao usuário em qual vocês estão. `lastro fas
 3. Diagnóstico: `lastro check` e `lastro gaps`.
 4. Priorização: a skill `lastro-triagem` e `lastro backlog`.
 5. Correção automática: a skill `lastro-corrigir` (branch própria) e a skill `lastro-testes`.
-6. Validação humana: `lastro playbook`; você propõe a atestação, a pessoa registra.
+6. Validação humana: `lastro playbook` e a skill `lastro-atestar`; você propõe a atestação e a validação por outra pessoa, a pessoa registra.
 7. Limites do LASTRO: o que o kit não cobriu; relate como lacuna, nunca como aprovado.
 8. Painel: `lastro site` e `lastro history --write`.
 

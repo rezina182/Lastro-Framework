@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -60,6 +60,12 @@ Uso:
                                              --write-system ARQ grava o rascunho de system.json para você corrigir;
                                              --system ARQ usa o corrigido. --out-dir DIR grava também um relatório
                                              por repositório. Aceita --theme, --redact e --allow-external-repos.
+  lastro atestar ID --by NOME [--ref LINK] [--note TEXTO] [--days N] [--na] [--replace] [--write]
+  lastro atestar ID --validated-by NOME [--validation-ref LINK] [--write]
+                                             registra a atestação de um controle manual em .lastro/status.json, ou
+                                             a validação de outra pessoa (vale inteira na Nota SSDLC; só de quem
+                                             fez, vale metade). Sem --write, só mostra o trecho e os passos do PR.
+                                             --na registra "não se aplica" e exige --note com o motivo
   lastro playbook [--scope auth] [--only ID,ID] [--all] [--out ARQ.md|.html]
                                              roteiro passo a passo para testar cada controle manual sem prova:
                                              o que preparar, passos, o que conferir, evidência, o que fazer se
@@ -131,6 +137,11 @@ Opções de check, baseline e backlog:
   --fresh              não usa a prova guardada das sondas (.lastro/probes.json). Sem esta opção, o que a execução
                        não mede (sem --url, --active ou --auth) usa a última medida, por até 30 dias, com a data à vista
   --no-save-probes     com --url, não grava a prova destas sondas em .lastro/probes.json
+  --github             lê a configuração do repositório no GitHub (só GET em api.github.com): proteção da branch
+                       padrão (CORE-014), aprovação de outra pessoa nos PRs mesclados (CORE-018) e alertas do
+                       Dependabot críticos e altos abertos há mais de 30 dias (CORE-053). Token só de leitura em
+                       LASTRO_GITHUB_TOKEN (sem ele, só repositório público). Passar vira prova parcial.
+  --github-repo D/N    repositório no GitHub, quando o remoto origin do Git não diz
   --audit-file ARQ     resultado de "npm audit --json" gerado por você (o kit não consulta a internet). Traz as
                        vulnerabilidades conhecidas das dependências (GHSA, CWE, CVSS) para a análise de risco.
   --allow-external-repos
@@ -152,11 +163,18 @@ function httpOptions(flags) {
   // Prova guardada das sondas (.lastro/probes.json): --fresh ignora a guardada; --no-save-probes não grava a de agora.
   if (flags.fresh) opts.reuseProbes = false;
   if (flags['no-save-probes']) opts.saveProbes = false;
+  // Leitura do GitHub (só GET em api.github.com, token só de leitura em LASTRO_GITHUB_TOKEN).
+  if (flags.github) opts.github = true;
+  if (flags['github-repo'] && flags['github-repo'] !== true) opts.githubRepo = String(flags['github-repo']);
   return opts;
 }
 
 /** Aviso antes de qualquer requisição à aplicação. Vai para stderr para não sujar a saída em JSON. */
 function printHttpNotice(root, flags) {
+  if (flags.github) {
+    const tok = process.env.LASTRO_GITHUB_TOKEN ? 'com o token de LASTRO_GITHUB_TOKEN (use um token só de leitura)' : 'sem token (só repositório público; defina LASTRO_GITHUB_TOKEN, só de leitura, para os privados)';
+    console.error(`AVISO: leitura da configuração do repositório no GitHub (api.github.com), só GET, até 40 requisições, ${tok}. O token nunca é gravado nem mostrado.`);
+  }
   if (!flags.url || flags.url === true) return;
   let origin = String(flags.url);
   try { origin = new URL(flags.url).origin; } catch (e) { /* o motor recusa URL inválida */ }
@@ -385,6 +403,34 @@ async function main(argv) {
       console.log(`Relatórios por repositório gravados em ${dir}`);
     }
     return 0;
+  }
+
+  if (cmd === 'atestar') {
+    const AT = require('../src/attest');
+    const id = String(pos[1] || '').toUpperCase();
+    if (!/^[A-Z]+-\d{3}$/.test(id)) { console.error('Informe o controle: lastro atestar AUTH-027 --by "NOME" --ref "LINK" [--write]'); return 3; }
+    const str = (k) => (flags[k] && flags[k] !== true ? String(flags[k]) : undefined);
+    try {
+      const status = AT.loadStatus(root);
+      const plan = AT.planAttestation(loadCatalog(), status, {
+        id, by: str('by'), ref: str('ref'), note: str('note'), days: str('days') === undefined ? undefined : Number(str('days')),
+        na: !!flags.na, validatedBy: str('validated-by'), validationRef: str('validation-ref'), replace: !!flags.replace,
+      });
+      const title = { nova: 'Atestação nova', troca: 'Atestação trocada', validacao: 'Validação por outra pessoa' }[plan.mode];
+      console.log(`${title} de ${id} (${plan.control.title}):\n`);
+      console.log(JSON.stringify({ [id]: plan.entry }, null, 2));
+      for (const w of plan.warnings) console.log(`\nATENÇÃO: ${w}`);
+      if (!flags.write) {
+        console.log(`\nNada foi gravado. Para gravar em ${AT.FILE}, rode de novo com --write. Depois:`);
+      } else {
+        console.log(`\nGravado em ${AT.writeStatus(root, plan.status)}. Próximos passos:`);
+      }
+      for (const s of AT.nextSteps(plan)) console.log(`- ${s}`);
+      return 0;
+    } catch (e) {
+      if (e instanceof AT.AttestError) { console.error(e.message); return 3; }
+      throw e;
+    }
   }
 
   if (cmd === 'playbook') {

@@ -4,6 +4,14 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (leitura da plataforma: GitHub)
+- **`--github`** (`verifier/src/github.js`, [docs/PLATAFORMA.md](docs/PLATAFORMA.md)): lê, com token só de leitura em `LASTRO_GITHUB_TOKEN`, a proteção da branch padrão (CORE-014), a aprovação de outra pessoa nos últimos PRs mesclados (CORE-018) e os alertas do Dependabot críticos e altos abertos há mais de 30 dias (CORE-053). Só GET em `api.github.com`, sem redirecionamento, com tempo limite e teto de 40 requisições; o token nunca aparece no resultado. Passar vira prova parcial; push direto aceito e alerta vencido são achados altos; erro de permissão ou de rede é inconclusivo. O repositório vem do remoto `origin`, ou de `--github-repo`.
+
+### Adicionado (atestação validada por outra pessoa e lastro atestar)
+- **`validatedBy`, `validatedAt` e `validationRef`** no registro de atestação (`.lastro/status.json`): validada por outra pessoa, a atestação vale inteira na Nota SSDLC; só de quem fez, metade. O esquema recusa a mesma pessoa e validação anterior à coleta; validação com data no futuro conta como autodeclarada até lá.
+- **`lastro atestar ID`** (`verifier/src/attest.js`): monta a atestação de um controle manual (`--by`, `--ref`, `--note`, `--days`, `--na`) ou a validação da que existe (`--validated-by`, `--validation-ref`). Sem `--write`, só mostra o trecho e os passos do PR; com `--write`, valida o arquivo inteiro antes de gravar e só troca uma atestação com `--replace`. Recusa controle automático.
+- **Skill `lastro-atestar`** e o hook `lastro-protect` passando a pedir confirmação para `lastro atestar ... --write`. O playbook mostra o comando em "Como registrar".
+
 ### Adicionado (prova guardada das sondas e AUTH-044 entre arquivos)
 - **Prova guardada das sondas HTTP** (`verifier/src/probestore.js`, `.lastro/probes.json`): a execução com `--url` grava o que as sondas mediram; a que não mede usa a última medida por até 30 dias, com a data na nota do controle, no topo do relatório e na barra do portal. Falha guardada volta como falha; sonda autenticada que passou continua prova parcial; arquivo inválido, de outro catálogo, de outro alvo ou vencido fica de fora com aviso. `--fresh` ignora a prova guardada e `--no-save-probes` não grava. O histórico marca a prova reaproveitada (`reusedModes`), e a comparação entre execuções não acusa "perdeu as sondas" quando ela foi usada. Item 11 dos ajustes do App B.
 - **AUTH-044 segue o middleware entre arquivos**: montagens `app.use(...)` em várias linhas e o middleware que a montagem injeta na fábrica de rotas (`criarRotas(pool, { antesUpload: [sessao] })`, usado na rota como `...antesUpload`). Só conta se todas as montagens da fábrica passam autenticação naquele nome e se o nome é parâmetro da função. Tira o falso positivo de `POST /uploads/imagem` do App B. Item 5 dos ajustes do App B.

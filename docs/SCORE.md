@@ -25,6 +25,7 @@ Base: OWASP SAMM (resposta parcial vale fração, nota pela média das partes, u
 - **Teto:** vulnerabilidade de segurança confirmada, fora de arquivo de teste e sem risco aceito: crítica, no máximo 4; alta, no máximo 6.
 - **Processo:** a fração das mudanças de código dos últimos 90 dias que passaram pela spec (requisitos, desenho ou tarefas no mesmo commit) entra na fase Requisitos e desenho, medida pelo histórico do Git. Sem Git, a fração é desconhecida e fica fora, nunca zero.
 - **Comprovado:** o peso com prova (prova parcial e autodeclarado valem metade) sobre o peso de tudo o que se aplica. A composição separa máquina, validado por outra pessoa e autodeclarado.
+- **Validado por outra pessoa:** a atestação em `.lastro/status.json` traz `validatedBy` (quem validou, nunca quem atestou), `validatedAt` (não anterior à coleta) e, de preferência, `validationRef` (o PR aprovado). Registre com `lastro atestar ID --validated-by "NOME" --validation-ref "LINK" --write`. Validação com data no futuro conta como autodeclarada até lá.
 
 | Comprovado | O que a interface mostra |
 |---|---|

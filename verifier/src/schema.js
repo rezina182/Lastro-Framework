@@ -310,7 +310,20 @@ function validateStatus(s) {
     const w = `status.attestations.${id}`;
     if (!ID_CONTROL.test(id)) errs.push(`${w}: id de controle inválido`);
     if (!isObj(a)) { errs.push(`${w}: deve ser objeto`); continue; }
-    checkKeys(a, ['state', 'attestedBy', 'collectedAt', 'expiresAt'], ['evidenceRef', 'note'], w, errs);
+    checkKeys(a, ['state', 'attestedBy', 'collectedAt', 'expiresAt'], ['evidenceRef', 'note', 'validatedBy', 'validatedAt', 'validationRef'], w, errs);
+    // Validação por outra pessoa (AppSec ou par, por exemplo pela aprovação do PR): a atestação passa a valer inteira na
+    // Nota SSDLC. Quem valida não pode ser quem atestou, e a validação não pode ser anterior ao teste.
+    const hasValidation = ['validatedBy', 'validatedAt', 'validationRef'].some((k) => a[k] !== undefined);
+    if (hasValidation) {
+      text(a.validatedBy, `${w}.validatedBy`, errs, 120);
+      date(a.validatedAt, `${w}.validatedAt`, errs);
+      if (a.validationRef !== undefined) text(a.validationRef, `${w}.validationRef`, errs, 300);
+      const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (typeof a.validatedBy === 'string' && norm(a.validatedBy) === norm(a.attestedBy)) errs.push(`${w}.validatedBy: quem valida precisa ser outra pessoa, não quem atestou`);
+      const va = parseDate(a.validatedAt);
+      const ca = parseDate(a.collectedAt);
+      if (va !== null && ca !== null && va < ca - 24 * 60 * 60 * 1000) errs.push(`${w}.validatedAt: a validação não pode ser anterior à coleta`);
+    }
     oneOf(a.state, ['verified', 'not_applicable'], `${w}.state`, errs);
     // "Não se aplica" tira o controle da conta: exige o motivo por escrito, para outra pessoa poder discordar.
     if (a.state === 'not_applicable' && (typeof a.note !== 'string' || a.note.trim().length < 20)) errs.push(`${w}: "not_applicable" exige note com a justificativa (ao menos 20 caracteres)`);

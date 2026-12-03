@@ -163,7 +163,7 @@ function itemMd(i, n) {
   out.push('- [ ] O resultado foi conferido por mais uma pessoa' + (i.attestation.highNeedsReviewer ? ' (obrigatório para gravidade alta ou crítica).' : ' (recomendado).'), '');
   out.push('**Evidência a guardar**', '', `- Data, ambiente (local ou staging), quem fez e o resultado de cada passo.${extraHint(i) ? ` O catálogo pede também: ${md(extraHint(i))}` : ''}`, '- Print, log ou link (PR, ticket, configuração). Sem segredo, senha ou dado pessoal real.', '');
   out.push('**Se falhar**', '', `${md(i.fix)}`, '', 'Depois de corrigir, repita o passo a passo inteiro. Para acompanhar a correção, `lastro backlog --write` cria o ticket.', '');
-  out.push('**Como registrar**', '', `Acrescente em \`.lastro/status.json\`, dentro de \`"attestations"\` (validade sugerida: ${i.attestation.validityDays} dias):`, '', '```json', JSON.stringify(i.attestation.json, null, 2).slice(2, -2), '```', '');
+  out.push('**Como registrar**', '', `Pela CLI, numa branch para o PR: \`lastro atestar ${i.id} --by "NOME" --ref "LINK DA EVIDÊNCIA" --write\`. Quem revisa o PR (outra pessoa) valida com \`lastro atestar ${i.id} --validated-by "NOME" --validation-ref "LINK DO PR" --write\`: validada, a atestação vale inteira na Nota SSDLC; só de quem fez, vale metade.`, '', `Ou acrescente à mão em \`.lastro/status.json\`, dentro de \`"attestations"\` (validade sugerida: ${i.attestation.validityDays} dias):`, '', '```json', JSON.stringify(i.attestation.json, null, 2).slice(2, -2), '```', '');
   return out;
 }
 
@@ -209,7 +209,7 @@ function formatPlaybookHtml(p, { theme = null } = {}) {
       `<li>O resultado foi conferido por mais uma pessoa${i.attestation.highNeedsReviewer ? ' (obrigatório para gravidade alta ou crítica)' : ' (recomendado)'}.</li>`, '</ul>');
     s.push('<h3>Evidência a guardar</h3><ul>', `<li>Data, ambiente (local ou staging), quem fez e o resultado de cada passo.${extraHint(i) ? ` O catálogo pede também: ${h(extraHint(i))}` : ''}</li>`, '<li>Print, log ou link (PR, ticket, configuração). Sem segredo, senha ou dado pessoal real.</li>', '</ul>');
     s.push('<h3>Se falhar</h3>', `<p>${h(i.fix)}</p>`, '<p>Depois de corrigir, repita o passo a passo inteiro. Para acompanhar a correção, <code>lastro backlog --write</code> cria o ticket.</p>');
-    s.push('<h3>Como registrar</h3>', `<p>Acrescente em <code>.lastro/status.json</code>, dentro de <code>"attestations"</code> (validade sugerida: ${num(i.attestation.validityDays)} dias):</p>`);
+    s.push('<h3>Como registrar</h3>', `<p>Pela CLI, numa branch para o PR: <code>${h(`lastro atestar ${i.id} --by "NOME" --ref "LINK DA EVIDÊNCIA" --write`)}</code>. Quem revisa o PR (outra pessoa) valida com <code>${h(`lastro atestar ${i.id} --validated-by "NOME" --validation-ref "LINK DO PR" --write`)}</code>: validada, a atestação vale inteira na Nota SSDLC; só de quem fez, vale metade.</p>`, `<p>Ou acrescente à mão em <code>.lastro/status.json</code>, dentro de <code>"attestations"</code> (validade sugerida: ${num(i.attestation.validityDays)} dias):</p>`); // lastro-ignore xss-sinks: id do catálogo e textos fixos, escapados com h()
     s.push(`<pre><code>${h(JSON.stringify(i.attestation.json, null, 2).slice(2, -2))}</code></pre>`, '</details>');
   });
   s.push('</section>');

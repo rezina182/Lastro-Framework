@@ -10,7 +10,7 @@
 // Sem dependências e sem rede. Se o script falhar, o Kiro segue sem bloquear (limite do formato de hook): por isso a
 // regra principal também está no steering "lastro-base.md" e a trava de verdade fica no CI.
 
-const PROTECTED = /\.lastro[\\/](status\.json|risks[\\/]|threat-model\.json|baseline\.json|system\.json|probes\.json)|lastro(\.js)?\s+baseline\s+--write/i;
+const PROTECTED = /\.lastro[\\/](status\.json|risks[\\/]|threat-model\.json|baseline\.json|system\.json|probes\.json)|lastro(\.js)?\s+baseline\s+--write|lastro(\.js)?\s+atestar\b.{0,400}--write/i;
 
 let input = '';
 process.stdin.setEncoding('utf8');

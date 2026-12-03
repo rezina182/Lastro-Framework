@@ -150,7 +150,7 @@ function howToProve(i) {
   if (i.why === 'prova parcial da máquina') return 'a máquina já testou parte; falta uma pessoa completar e registrar a atestação (playbook)';
   if (/spec/.test(i.why)) return 'está documentado na spec; uma pessoa confere que a aplicação faz o que o documento diz e registra (playbook)';
   if (/não rodou/.test(i.why)) return 'rode o kit no ambiente certo (lastro check --url, em local ou staging)';
-  if (i.via === 'plataforma') return 'pela configuração da plataforma (GitHub): hoje, atestação com o link da configuração; a leitura automática está no plano do kit';
+  if (i.via === 'plataforma') return 'pela configuração da plataforma: rode lastro check --github com um token só de leitura (LASTRO_GITHUB_TOKEN), e uma pessoa confirma na prática e registra (lastro atestar)';
   if (i.via === 'codigo') return 'lendo o código: o agente mostra o trecho e propõe a atestação, e uma pessoa confirma (playbook)';
   if (i.via === 'sonda-auth') return i.runsToday ? 'rode as sondas com duas contas de teste (--auth) e registre o que elas não cobrem' : 'teste com duas contas, seguindo o playbook, e registre a atestação';
   if (i.via === 'sonda') return i.runsToday ? 'rode as sondas do kit (--url, --active em staging) e registre o que elas não cobrem' : 'teste seguindo o playbook e registre a atestação';

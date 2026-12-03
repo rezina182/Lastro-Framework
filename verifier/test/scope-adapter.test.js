@@ -98,6 +98,8 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
     { tool_name: 'execute_pwsh', tool_input: { command: 'node lastro.js baseline --write' } },
     // A prova guardada das sondas: forjar o arquivo seria inventar prova de máquina.
     { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/probes.json', text: '{}' } },
+    // Gravar uma atestação pela CLI também é decisão de uma pessoa.
+    { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js atestar AUTH-027 --by "Ana" --ref "https://x/pr/1" --write' } },
   ]) {
     const out = ask(p);
     assert.equal(out && out.permissionDecision, 'ask', JSON.stringify(p));
@@ -106,6 +108,7 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
   for (const p of [
     { tool_name: 'fs_write', tool_input: { path: '/app/src/server.js', text: 'const a = 1;' } },
     { tool_name: 'execute_pwsh', tool_input: { command: 'npm test' } },
+    { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js atestar AUTH-027 --by "Ana"' } },
     { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/profile.json' } },
   ]) assert.equal(ask(p), null, JSON.stringify(p));
   assert.equal(run('texto que não é json').stdout, '');
