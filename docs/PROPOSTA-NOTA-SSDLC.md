@@ -1,6 +1,6 @@
 # Proposta: Nota SSDLC da aplicação
 
-Estado: **etapa 1 implementada** (cálculo em `verifier/src/ssdlc.js`, Dashboard no portal, Nota SSDLC no topo de todas as páginas, alcance do LASTRO na aba Limites; regra em [SCORE.md](SCORE.md)), com a prova guardada das sondas HTTP e o `validatedBy` no registro de atestação, com o comando `lastro atestar` e a skill `lastro-atestar`, e a leitura da plataforma (`--github`, [PLATAFORMA.md](PLATAFORMA.md)). Falta: fase de governança no catálogo, controle próprio para a fração AI-DLC, tema da spec como campo do catálogo, campo "processo" no perfil e a skill `lastro-processo`, e a Nota SSDLC no relatório técnico. Simulação com dados reais do App B na seção 9.
+Estado: **etapa 1 implementada** (cálculo em `verifier/src/ssdlc.js`, Dashboard no portal, Nota SSDLC no topo de todas as páginas, alcance do LASTRO na aba Limites; regra em [SCORE.md](SCORE.md)), com a prova guardada das sondas HTTP e o `validatedBy` no registro de atestação, com o comando `lastro atestar` e a skill `lastro-atestar`, a leitura da plataforma (`--github`, [PLATAFORMA.md](PLATAFORMA.md)), o processo declarado no perfil (`lastro processo` e a skill `lastro-processo`), o controle AG-015 para a fração AI-DLC e o tema da spec como campo do catálogo (`specTopic`). Falta: fase de governança no catálogo, a Nota SSDLC no relatório técnico e a linguagem "o que muda / o que não muda" nas demais páginas. Simulação com dados reais do App B na seção 9.
 
 ## 1. A ideia
 

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "RISK-0001",
+  "control": "CORE-014",
+  "fingerprints": ["ce9cc85d30f13c48"],
+  "owner": "Renato N. Jr.",
+  "approvedBy": "Renato N. Jr.",
+  "justification": "Mantenedor único na fase inicial: os commits vão direto para a main. A proteção de branch com PR será ligada quando o projeto receber contribuições de outras pessoas.",
+  "compensating": ["CI roda os testes em cada push", "hook lastro-publish impede o agente de publicar"],
+  "createdAt": "2026-12-03",
+  "expires": "2027-03-03"
+}

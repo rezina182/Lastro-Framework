@@ -350,7 +350,7 @@ async function runCheck(opts = {}) {
     });
     controls.push({
       id: c.id, title: c.title, pack: c.pack, tier: c.tier, severity: c.severity, enforcement: c.enforcement, phase: c.phase, remediation: c.remediation, checkType: c.check.type,
-      state: r.state, notes: r.notes || [], evidence: r.evidence || null, findings, partial: r.partial || null,
+      state: r.state, notes: r.notes || [], evidence: r.evidence || null, findings, partial: r.partial || null, ...(c.specTopic ? { specTopic: c.specTopic } : {}),
       controlRiskAccepted: r.state === 'unverified' && !!controlRisk ? controlRisk.id : null,
     });
   }
@@ -438,7 +438,7 @@ async function runCheck(opts = {}) {
   const risk = analyzeRisk({ controls }, { riskMap: catalog.riskMap, catalog, profile, audit, threatLikelihood: TM.likelihoodOverrides(threatModel) });
   const baselineView = blocking > 0 ? { findings: blocking, causes: blockingCauses, verdictIfAdopted: incomplete ? 'incomplete' : 'pass' } : null;
   // Nota SSDLC da aplicação (docs/SCORE.md): o ciclo seguro, fase por fase, no que foi comprovado.
-  const processInfo = SSDLC.processSignals({ root, files: ctx.files, read: (rel) => ctx.read(rel), isGit: ctx.isGit, isInstructionFile, now, declaredAi: !!(profile.flags && profile.flags.aiCodingAgents) });
+  const processInfo = SSDLC.processSignals({ root, files: ctx.files, read: (rel) => ctx.read(rel), isGit: ctx.isGit, isInstructionFile, now, declaredAi: !!(profile.flags && profile.flags.aiCodingAgents), process: profile.process || null });
   const ssdlc = SSDLC.computeSsdlc({ controls, riskMap: catalog.riskMap, risk, disc: threatModel.discovery, process: processInfo });
   return {
     tool: { name: 'lastro', version: kitVersion() },

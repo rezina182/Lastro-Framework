@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -60,6 +60,10 @@ Uso:
                                              --write-system ARQ grava o rascunho de system.json para você corrigir;
                                              --system ARQ usa o corrigido. --out-dir DIR grava também um relatório
                                              por repositório. Aceita --theme, --redact e --allow-external-repos.
+  lastro processo [--declare ai-dlc|assistido|sem-ia] [--by NOME --write]
+                                             o processo de desenvolvimento: spec, agente de IA e a fração das
+                                             mudanças que passaram pela spec, comparados com o declarado no perfil.
+                                             Com --write, grava o bloco "process" confirmado por uma pessoa
   lastro atestar ID --by NOME [--ref LINK] [--note TEXTO] [--days N] [--na] [--replace] [--write]
   lastro atestar ID --validated-by NOME [--validation-ref LINK] [--write]
                                              registra a atestação de um controle manual em .lastro/status.json, ou
@@ -402,6 +406,40 @@ async function main(argv) {
       }
       console.log(`Relatórios por repositório gravados em ${dir}`);
     }
+    return 0;
+  }
+
+  if (cmd === 'processo') {
+    // O processo de desenvolvimento: o que o repositório mostra, o que o perfil declara, e o bloco para uma pessoa confirmar.
+    const schema = require('../src/schema');
+    const report = await runCheck({ root, saveProbes: false });
+    const p = report.ssdlc && report.ssdlc.process;
+    if (!p) { console.error('Sem dados de processo.'); return 3; }
+    const detected = { 'ai-dlc': 'ai-dlc', assistido: 'assistido', 'sem-sinais': 'sem-ia' }[p.kind];
+    console.log(`Processo no repositório: ${p.label}.`);
+    console.log(`- Spec com requisitos e desenho (.kiro/specs): ${p.specs.length ? p.specs.join(', ') : 'nenhuma'}`);
+    console.log(`- Arquivos de instrução de agente de IA: ${p.agentFiles}`);
+    console.log(`- Mudanças de código dos últimos ${p.aidlc ? p.aidlc.days : 90} dias que passaram pela spec: ${p.aidlc ? (p.aidlc.recent ? `${p.aidlc.withSpec} de ${p.aidlc.recent}` : 'nenhuma mudança de código') : 'desconhecido (sem histórico do Git)'}`);
+    console.log(`- Declarado no perfil: ${p.declared ? `${p.declared.kind}, por ${p.declared.by} em ${p.declared.at}` : 'nada'}${p.confirmed ? ' (confere com o repositório)' : ''}`);
+    if (p.contradiction) console.log(`\nATENÇÃO: ${p.contradiction}`);
+    const declare = flags.declare && flags.declare !== true ? String(flags.declare) : detected;
+    const by = flags.by && flags.by !== true ? String(flags.by) : null;
+    if (!schema.PROCESS_KINDS.includes(declare)) { console.error(`--declare: use ${schema.PROCESS_KINDS.join(', ')}.`); return 3; }
+    const block = { declared: declare, confirmedBy: by || 'NOME DE QUEM CONFIRMA', confirmedAt: new Date().toISOString().slice(0, 10) };
+    console.log('\nO que cada um quer dizer: ai-dlc = as mudanças passam por requisitos e desenho (spec) antes do código; assistido = usa agente de IA, sem spec; sem-ia = ninguém usa IA para escrever código (o kit não consegue provar isso: ele só vê o repositório).');
+    console.log('Na dúvida, vale o mais exigente. Bloco para o perfil (.lastro/profile.json):\n');
+    console.log(JSON.stringify({ process: block }, null, 2));
+    if (!flags.write) { console.log('\nNada foi gravado. Uma pessoa confere e grava com --by "NOME" --write (e --declare, se for diferente do detectado).'); return 0; }
+    if (!by) { console.error('--write exige --by com o nome de quem confirma.'); return 3; }
+    const file = path.join(root, '.lastro', 'profile.json');
+    const prof = loadProfile(root);
+    const next = { ...prof, process: block };
+    const errs = schema.validateProfile(next);
+    if (errs.length) { console.error(`Perfil inválido: ${errs[0]}`); return 3; }
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
+    fs.renameSync(tmp, file);
+    console.log(`\nGravado em .lastro/profile.json. O que muda: o dashboard mostra o processo como confirmado quando ele confere com o repositório. O que não muda: a conta usa o que o repositório mostra; declarar não sobe a nota.`);
     return 0;
   }
 

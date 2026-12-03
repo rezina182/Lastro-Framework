@@ -18,6 +18,8 @@ const { execFileSync } = require('node:child_process');
 const PM = require('./proofmap');
 
 const WEIGHT = { critical: 10, high: 7.5, medium: 5, low: 2.5 };
+// Controle do catálogo que mede a fração das mudanças de código que passaram pela spec (checks/process.js).
+const SPEC_CONTROL = 'AG-015';
 const PHASES = [
   ['design', 'Requisitos e desenho'],
   ['build', 'Desenvolvimento'],
@@ -34,18 +36,18 @@ const CAP = { critical: 4, high: 6 };
 const RECENT_DAYS = 90;
 const MAX_SPEC_BYTES = 400 * 1024;
 
-// Práticas de desenho que uma spec (requisitos e desenho) pode documentar, com o tema que o kit procura no texto.
-// Documentar não prova que se faz: vale como prova parcial, e uma pessoa confirma.
-const SPEC_TOPICS = {
-  'AUTH-026': /autoriza|dono do objeto|outro (usu[áa]rio|professor|cliente)|IDOR|papel|perfil de acesso/i,
-  'CORE-040': /regra de neg[óo]cio|valida[çc][ãa]o|RF-\d|requisito funcional/i,
-  'CORE-050': /LGPD|dados? pessoa(l|is)|sens[íi]ve(l|is)|classifica[çc][ãa]o de dados/i,
-  'CORE-043': /\bchaves?\b|cifr|criptogra/i,
-  'CORE-023': /\blogs?\b|auditoria|registro de eventos/i,
-  'PII-001': /coleta|m[íi]nim|LGPD|finalidade/i,
-  'PII-002': /reten[çc][ãa]o|exclus[ãa]o|apagar|elimina[çc][ãa]o/i,
-  'UP-004': /upload|imagem|arquivo enviado/i,
-};
+// Práticas de desenho que uma spec (requisitos e desenho) pode documentar: o tema vem do catálogo (campo specTopic
+// do controle). Documentar não prova que se faz: vale como prova parcial, e uma pessoa confirma.
+const topicCache = new Map();
+function topicOf(c) {
+  if (!c.specTopic) return null;
+  if (!topicCache.has(c.specTopic)) {
+    let re = null;
+    try { re = new RegExp(c.specTopic, 'i'); } catch (e) { re = null; }
+    topicCache.set(c.specTopic, re);
+  }
+  return topicCache.get(c.specTopic);
+}
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const pct1 = (x) => round1(x * 100);
@@ -63,7 +65,7 @@ const BAND_PT = { 'nao-avaliavel': 'não avaliável ainda', preliminar: 'prelimi
  * IA e a fração das mudanças recentes de código que passaram pela spec (histórico do Git). Só nomes e contagens;
  * nenhum conteúdo de commit sai daqui. Erro ou falta de Git: a fração fica desconhecida (null), nunca zero.
  */
-function processSignals({ root, files = [], read = () => null, isGit = false, isInstructionFile = () => false, now = new Date(), declaredAi = false }) {
+function processSignals({ root, files = [], read = () => null, isGit = false, isInstructionFile = () => false, now = new Date(), declaredAi = false, process = null }) {
   const specDirs = [...new Set(files.filter((f) => /^\.kiro\/specs\/[^/]+\/(requirements|design)\.md$/.test(f)).map((f) => f.split('/')[2]))]
     .filter((d) => files.includes(`.kiro/specs/${d}/requirements.md`) && files.includes(`.kiro/specs/${d}/design.md`)).sort();
   let specText = '';
@@ -93,20 +95,42 @@ function processSignals({ root, files = [], read = () => null, isGit = false, is
   const label = kind === 'ai-dlc'
     ? `ciclo com spec (AI-DLC) em ${String(aidlc.pct).replace('.', ',')}% das mudanças de código dos últimos ${RECENT_DAYS} dias; o resto, assistido por IA`
     : kind === 'assistido' ? 'assistido por IA, sem mudanças recentes passando por spec de requisitos e desenho' : 'sem sinais de IA no repositório (o uso fora do repositório não é visível)';
-  const contradiction = !declaredAi && (agentFiles > 0 || specDirs.length > 0)
-    ? 'O perfil não declara agente de IA (aiCodingAgents), mas o repositório tem arquivos de agente ou spec: vale o mais exigente até uma pessoa confirmar.'
-    : null;
-  return { kind, label, specs: specDirs, specText, agentFiles, aidlc, declaredAi: !!declaredAi, contradiction, confirmed: false };
+  const contradictions = [];
+  if (!declaredAi && (agentFiles > 0 || specDirs.length > 0)) contradictions.push('O perfil não declara agente de IA (aiCodingAgents), mas o repositório tem arquivos de agente ou spec: vale o mais exigente até uma pessoa confirmar.');
+  // Processo declarado por uma pessoa (profile.process). Na dúvida, vale o mais exigente: declarar menos que o
+  // encontrado não rebaixa a conta, e declarar mais que o encontrado não vale até o repositório mostrar.
+  const asDeclared = { 'ai-dlc': 'ai-dlc', assistido: 'assistido', 'sem-sinais': 'sem-ia' }[kind];
+  let declared = null;
+  let confirmed = false;
+  if (process && process.declared) {
+    const at = Date.parse(process.confirmedAt);
+    const valid = Number.isFinite(at) && at <= now.getTime() + 24 * 60 * 60 * 1000;
+    declared = { kind: process.declared, by: process.confirmedBy, at: String(process.confirmedAt).slice(0, 10), valid };
+    if (!valid) contradictions.push('A confirmação do processo no perfil tem data inválida ou no futuro: vale o que o repositório mostra.');
+    else if (PROC_RANK[process.declared] < PROC_RANK[asDeclared]) contradictions.push(`O perfil declara "${PROC_LABEL[process.declared]}", mas o repositório mostra "${PROC_LABEL[asDeclared]}": vale o mais exigente, o do repositório.`);
+    else if (PROC_RANK[process.declared] > PROC_RANK[asDeclared]) contradictions.push(`O perfil declara "${PROC_LABEL[process.declared]}", mas o repositório ainda não mostra isso (${PROC_LABEL[asDeclared]}): a conta usa o que o repositório mostra até as mudanças passarem pela spec.`);
+    else confirmed = true;
+  }
+  const contradiction = contradictions.length ? contradictions.join(' ') : null;
+  return { kind, label, specs: specDirs, specText, agentFiles, aidlc, declaredAi: !!declaredAi, declared, contradiction, confirmed };
 }
 
+// Processo, do menos para o mais exigente: com IA, a spec e a revisão do que o agente faz entram no ciclo.
+const PROC_RANK = { 'sem-ia': 0, assistido: 1, 'ai-dlc': 2 };
+const PROC_LABEL = { 'sem-ia': 'sem IA', assistido: 'assistido por IA', 'ai-dlc': 'AI-DLC (com spec)' };
+
 /** Como cada controle entra na conta. */
-function classify(c, { riskMap, disc, specText }) {
+function classify(c, { riskMap, disc, specText, aidlc = null }) {
   // gap: ok | falha | parcial | autodeclarado | auto (não rodou) | na | sem-evidencia | fora (o kit não alcança).
   // team: a prova depende de processo do time (prática, ou configuração da plataforma), não do código.
   const kind = (riskMap[c.id] || {}).kind || 'practice';
   const p = c.state === 'unverified' && c.checkType !== 'automated' ? PM.proofFor(c, disc) : null;
   const via = p ? p.via : undefined;
   const base = { id: c.id, title: c.title, pack: c.pack, severity: c.severity, phases: c.phase || [], kind, via, team: kind === 'practice' || via === 'plataforma' };
+  // AG-015 (fração das mudanças que passaram pela spec): vale a fração medida, não só passou ou falhou.
+  if (c.id === SPEC_CONTROL && (c.state === 'verified' || c.state === 'failed') && aidlc && aidlc.recent > 0) {
+    return { ...base, v: aidlc.withSpec / aidlc.recent, proof: 1, origin: 'maquina', gap: c.state === 'verified' ? 'ok' : 'falha', why: `${aidlc.withSpec} de ${aidlc.recent} mudança(s) de código nos últimos ${aidlc.days} dias passaram pela spec` };
+  }
   if (c.state === 'verified') {
     const e = c.evidence || {};
     if (e.source === 'manual-attestation') {
@@ -120,7 +144,7 @@ function classify(c, { riskMap, disc, specText }) {
   }
   // sem prova
   if (c.partial) return { ...base, v: 0.5, proof: 0.5, origin: 'maquina', gap: 'parcial', why: 'prova parcial da máquina' };
-  if (kind === 'practice' && SPEC_TOPICS[c.id] && specText && SPEC_TOPICS[c.id].test(specText)) {
+  if (kind === 'practice' && specText && topicOf(c) && topicOf(c).test(specText)) {
     return { ...base, v: 0.5, proof: 0.5, origin: 'maquina', gap: 'parcial', why: 'documentado na spec de requisitos e desenho (falta uma pessoa confirmar)' };
   }
   if (c.checkType === 'automated') return { ...base, v: null, proof: 0, origin: null, gap: 'auto', why: 'verificação automática que não rodou nesta execução' };
@@ -164,10 +188,11 @@ function howToProve(i) {
 function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, process = null }) {
   const applicable = controls.filter((c) => c.state !== 'not_applicable');
   const specText = (process && process.specText) || '';
-  const items = applicable.map((c) => classify(c, { riskMap, disc, specText }));
-  // Sinal de processo medido pela máquina: a fração das mudanças recentes que passaram por requisitos e desenho.
   const a = process && process.aidlc;
-  if (a && a.recent > 0) {
+  const items = applicable.map((c) => classify(c, { riskMap, disc, specText, aidlc: a }));
+  // Sinal de processo medido pela máquina: a fração das mudanças recentes que passaram por requisitos e desenho.
+  // Com o controle AG-015 no catálogo (pacote do agente de IA), a fração entra por ele; sem ele, por este item.
+  if (a && a.recent > 0 && !applicable.some((c) => c.id === SPEC_CONTROL)) {
     items.push({ id: 'PROCESSO-SPEC', title: 'Mudanças de código passam por requisitos e desenho antes (spec)', pack: 'core', severity: 'high', phases: ['design'], kind: 'practice', v: a.withSpec / a.recent, proof: 1, origin: 'maquina', why: `${a.withSpec} de ${a.recent} mudança(s) de código nos últimos ${a.days} dias passaram pela spec` });
   }
 
@@ -201,8 +226,10 @@ function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, proces
     action: howToProve(i), changes: 'o comprovado sobe e o controle passa a contar na nota', keeps: 'o código não muda: é a prova que falta' }));
   const practices = items.filter((i) => i.team && ['falha', 'sem-evidencia', 'parcial', 'autodeclarado'].includes(i.gap) && !proc(i)).sort((x, y) => (WEIGHT[y.severity] - WEIGHT[x.severity]) || x.id.localeCompare(y.id)).map((i) => ({ id: i.id, title: i.title, severity: i.severity, why: i.why, phases: i.phases,
     action: howToProve(i), changes: 'a fase sobe: é uma lacuna do ciclo, não do código', keeps: 'a aplicação no ar não muda' }));
-  const spec = items.find((i) => i.id === 'PROCESSO-SPEC');
-  if (spec && spec.v < 1) {
+  const spec = items.find((i) => i.id === 'PROCESSO-SPEC' || (i.id === SPEC_CONTROL && i.v !== null && i.why && /passaram pela spec/.test(i.why)));
+  if (spec && spec.v < 1 && (spec.id === 'PROCESSO-SPEC' || spec.gap === 'falha')) {
+    const at = practices.findIndex((x) => x.id === spec.id);
+    if (at >= 0) practices.splice(at, 1);
     practices.unshift({ id: spec.id, title: spec.title, severity: spec.severity, why: spec.why, phases: spec.phases,
       action: 'passe as próximas mudanças pela spec: atualize requisitos, desenho ou tarefas no mesmo PR do código', changes: 'a fase Requisitos e desenho sobe a cada mudança que passa pela spec', keeps: 'nada a atestar: o kit mede sozinho pelo histórico do Git' });
   }
@@ -216,7 +243,7 @@ function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, proces
     phases: phases.map((p) => ({ ...p, bandText: p.band === 'nao-avaliavel' ? 'pouca prova' : BAND_PT[p.band] })),
     weakest: graded.length ? [...graded].sort((x, y) => x.grade - y.grade)[0].name : null,
     scopes: scopes.map((s) => ({ ...s, bandText: BAND_PT[s.band] })),
-    process: process ? { kind: process.kind, label: process.label, specs: process.specs, agentFiles: process.agentFiles, aidlc: process.aidlc, declaredAi: process.declaredAi, contradiction: process.contradiction, confirmed: process.confirmed } : null,
+    process: process ? { kind: process.kind, label: process.label, specs: process.specs, agentFiles: process.agentFiles, aidlc: process.aidlc, declaredAi: process.declaredAi, declared: process.declared || null, contradiction: process.contradiction, confirmed: process.confirmed } : null,
     counts: {
       applicable: applicable.length,
       verified: count((i) => i.gap === 'ok' && !proc(i)), partial: count((i) => i.gap === 'parcial'), selfAttested: count((i) => i.gap === 'autodeclarado'),
@@ -228,4 +255,4 @@ function computeSsdlc({ controls, riskMap = {}, risk = null, disc = null, proces
   };
 }
 
-module.exports = { computeSsdlc, processSignals, classify, bandOf, WEIGHT, PHASES, SPEC_TOPICS, MIN_PROVEN, SOLID_PROVEN, BAND_PT };
+module.exports = { computeSsdlc, processSignals, classify, bandOf, WEIGHT, PHASES, SPEC_CONTROL, MIN_PROVEN, SOLID_PROVEN, BAND_PT };

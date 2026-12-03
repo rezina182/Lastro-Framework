@@ -101,6 +101,13 @@ test('GitHub sem permissão ou fora do ar: tudo inconclusivo, sem achado e sem p
   }
   assert.match(r.target.github.inconclusive, /não respondeu \(sem permissão ou limite de requisições \(403\)\)/);
 
+  // Alertas do Dependabot desligados no repositório: inconclusivo, com o caminho para ligar (sem repetir o texto do GitHub).
+  const off = (await run({ ...goodRoutes, [`/repos/${REPO}/dependabot/alerts?state=open&per_page=100`]: [403, { message: 'Dependabot alerts are disabled for this repository.' }] })).byId('CORE-053');
+  assert.equal(off.state, 'unverified');
+  assert.equal(off.partial, null);
+  assert.match(off.notes[0], /estão desligados neste repositório: ligue em Settings/);
+  assert.doesNotMatch(off.notes[0], /are disabled/);
+
   // Protegida pela regra clássica, mas sem leitura do detalhe: não dá para afirmar que falta PR.
   const classicOnly = { ...goodRoutes, [`/repos/${REPO}/rules/branches/main`]: [200, []] };
   const c = (await run(classicOnly)).byId('CORE-014');

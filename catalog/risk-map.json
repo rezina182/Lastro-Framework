@@ -16,6 +16,7 @@
     "AG-012": { "kind": "security", "pillars": "CI", "cwe": [1427, 668] },
     "AG-013": { "kind": "practice", "pillars": "I", "cwe": [] },
     "AG-014": { "kind": "security", "pillars": "I", "cwe": [345] },
+    "AG-015": { "kind": "practice", "pillars": "I", "cwe": [] },
     "AST-001": { "kind": "practice", "pillars": "L", "cwe": [] },
     "AUTH-001": { "kind": "security", "pillars": "A", "cwe": [308] },
     "AUTH-002": { "kind": "security", "pillars": "C", "cwe": [916], "reach": "internal" },

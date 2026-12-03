@@ -37,7 +37,7 @@ test('agente LASTRO: front matter válido para o IDE (sem "hooks"), recursos de 
 
 test('skills: nome igual à pasta, minúsculas, descrição dentro do limite e sem caractere oculto', () => {
   const skills = listFiles('kiro', 'skills');
-  assert.deepEqual(skills.map((s) => s.name.split('/')[0]), ['lastro-atestar', 'lastro-corrigir', 'lastro-pr', 'lastro-requisitos', 'lastro-testes', 'lastro-triagem']);
+  assert.deepEqual(skills.map((s) => s.name.split('/')[0]), ['lastro-atestar', 'lastro-corrigir', 'lastro-pr', 'lastro-processo', 'lastro-requisitos', 'lastro-testes', 'lastro-triagem']);
   for (const s of skills) {
     const t = fs.readFileSync(s.file, 'utf8');
     clean(t, s.name);

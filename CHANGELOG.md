@@ -4,6 +4,11 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (processo declarado, AG-015 e temas da spec no catálogo)
+- **`lastro processo`** e o bloco `process` do perfil (`declared`: `ai-dlc`, `assistido` ou `sem-ia`; `confirmedBy`; `confirmedAt`): compara o processo declarado por uma pessoa com o que o repositório mostra. Confere: o dashboard mostra "confirmado". Declarar menos que o repositório mostra é contradição (vale o mais exigente); declarar mais não sobe a nota. Skill nova `lastro-processo`; o agente valida o processo antes de apresentar a Nota SSDLC, e o hook `lastro-protect` pede confirmação para `lastro processo ... --write`.
+- **AG-015** (automático, `repo.process.spec-fraction`, lição L-B17): a fração das mudanças de código dos últimos 90 dias que atualizaram a spec no mesmo commit. 80% ou mais é verificado; abaixo, falha média, sem bloquear o portão. Sem Git ou sem mudança de código, sem prova. Na Nota SSDLC vale a fração medida e substitui o item PROCESSO-SPEC.
+- **Campo `specTopic` no catálogo**: o tema que a spec pode documentar sai do código (`ssdlc.js`) e vai para o controle (AUTH-026, CORE-023, CORE-040, CORE-043, CORE-050, PII-001, PII-002 e UP-004). O esquema confere a expressão e recusa quantificador aninhado.
+
 ### Adicionado (leitura da plataforma: GitHub)
 - **`--github`** (`verifier/src/github.js`, [docs/PLATAFORMA.md](docs/PLATAFORMA.md)): lê, com token só de leitura em `LASTRO_GITHUB_TOKEN`, a proteção da branch padrão (CORE-014), a aprovação de outra pessoa nos últimos PRs mesclados (CORE-018) e os alertas do Dependabot críticos e altos abertos há mais de 30 dias (CORE-053). Só GET em `api.github.com`, sem redirecionamento, com tempo limite e teto de 40 requisições; o token nunca aparece no resultado. Passar vira prova parcial; push direto aceito e alerta vencido são achados altos; erro de permissão ou de rede é inconclusivo. O repositório vem do remoto `origin`, ou de `--github-repo`.
 

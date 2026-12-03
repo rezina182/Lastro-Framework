@@ -100,6 +100,7 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
     { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/probes.json', text: '{}' } },
     // Gravar uma atestação pela CLI também é decisão de uma pessoa.
     { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js atestar AUTH-027 --by "Ana" --ref "https://x/pr/1" --write' } },
+    { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js processo --declare ai-dlc --by "Ana" --write' } },
   ]) {
     const out = ask(p);
     assert.equal(out && out.permissionDecision, 'ask', JSON.stringify(p));

@@ -95,7 +95,12 @@ test('ssdlc: escopo sem nada na conta fica sem nota, nunca 10', () => {
 });
 
 test('ssdlc: a spec documenta a prática de desenho (parcial); sem o tema na spec, continua sem evidência', () => {
-  const c = ctl('AUTH-026', 'unverified', { checkType: 'manual', phase: ['design'] });
+  // O tema vem do catálogo (specTopic do AUTH-026).
+  const topic = require('../src/catalog').loadCatalog().controls.find((x) => x.id === 'AUTH-026').specTopic;
+  assert.ok(topic, 'o AUTH-026 tem o tema da spec no catálogo');
+  const c = ctl('AUTH-026', 'unverified', { checkType: 'manual', phase: ['design'], specTopic: topic });
+  // Sem o tema no controle, a spec não conta.
+  assert.equal(run([ctl('AUTH-026', 'unverified', { checkType: 'manual', phase: ['design'] })], { process: { specText: 'autorização por objeto' } }).counts.partial, 0);
   const com = run([c], { process: { specText: 'O servidor confere a autorização por objeto: um professor não vê o quiz de outro professor.' } });
   assert.equal(com.counts.partial, 1);
   assert.match(com.queue.practices[0].why, /spec/);

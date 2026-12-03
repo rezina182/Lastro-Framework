@@ -29,6 +29,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-triagem` | Ler o `lastro check` e montar o plano: o que bloqueia, o que tem correção previsível, o que exige código, o que falta provar |
 | `lastro-corrigir` | `lastro fix` numa branch nova, com confirmação de rede e de testes |
 | `lastro-testes` | Transformar controles manuais (acesso por objeto, CSRF, logout, cookies) em testes no projeto, conferindo que o teste falha sem o controle |
+| `lastro-processo` | Confirmar com o usuário se o processo é AI-DLC (com spec), assistido por IA ou sem IA, comparar com `lastro processo` e preparar o bloco `process` do perfil |
 | `lastro-atestar` | Preparar a atestação de um controle manual e a validação por outra pessoa com `lastro atestar`, mostrando o que muda e o que não muda; quem grava é a pessoa |
 | `lastro-pr` | Preparar a descrição do PR para o tech lead e entregar ao usuário os comandos de commit, push e PR |
 

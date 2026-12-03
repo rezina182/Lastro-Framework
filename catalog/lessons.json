@@ -233,6 +233,13 @@
       "controls": ["AUTH-040", "AUTH-041"]
     },
     {
+      "id": "L-B17",
+      "source": "app-b",
+      "title": "Spec criada no começo e esquecida nas mudanças seguintes",
+      "summary": "O App B nasceu com a spec do Kiro (requisitos, desenho e tarefas), mas só metade das mudanças de código dos últimos 90 dias atualizou a spec no mesmo commit. O resto foi pedido direto ao agente, sem requisito nem desenho registrado. Lição: ter a spec não prova o processo; o que prova é a fração das mudanças que passam por ela, medida pelo histórico do Git.",
+      "controls": ["AG-015"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",

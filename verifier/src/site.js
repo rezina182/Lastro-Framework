@@ -1083,7 +1083,9 @@ function dashboardPage({ report, history, current, now, theme, catalog, coverage
     sections.push('<div class="ss-top">', ...left, ...right, '</div>');
   }
   const gate = `Portão de CI: ${VERDICT_PT[report.verdict]} (${num(report.summary.blocking)} achado(s) bloqueante(s)).`;
-  sections.push(`<p class="why">${h(`${gate}${S && S.process ? ` Processo: ${S.process.label}.` : ''}`)}</p>`);
+  const pr = S && S.process;
+  const confirm = pr ? (pr.confirmed ? ` Confirmado por ${pr.declared.by} em ${pr.declared.at}.` : pr.declared ? '' : ' Detectado no repositório; confirme com lastro processo.') : '';
+  sections.push(`<p class="why">${h(`${gate}${pr ? ` Processo: ${pr.label}.${confirm}` : ''}`)}</p>`);
   if (S && S.process && S.process.contradiction) sections.push(`<p class="note">${h(S.process.contradiction)}</p>`);
   if (lostProbes.length) sections.push(`<p class="note">A execução anterior rodou ${h(lostProbes.join(' e '))} e esta não: a variação desde o último registro mistura medidas diferentes. Compare execuções do mesmo tipo.</p>`);
   sections.push('</section>');

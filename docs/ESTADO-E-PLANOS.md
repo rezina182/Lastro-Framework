@@ -16,7 +16,7 @@ Um kit, sem dependências de execução, que mede **quanta evidência** existe d
 
 | Parte | Comando | O que faz | Documento |
 |---|---|---|---|
-| Catálogo | `lastro catalog validate` | 163 controles em 8 pacotes, 55 lições de origem, 42 verificações automáticas, mapa dos 345 requisitos do ASVS 5.0 | [ARCHITECTURE.md](../ARCHITECTURE.md), [GLOSSARIO.md](GLOSSARIO.md) |
+| Catálogo | `lastro catalog validate` | 164 controles em 8 pacotes, 56 lições de origem, 43 verificações automáticas, mapa dos 345 requisitos do ASVS 5.0 | [ARCHITECTURE.md](../ARCHITECTURE.md), [GLOSSARIO.md](GLOSSARIO.md) |
 | Perfil | `lastro init` | Flags que dizem o que a aplicação tem (web, login, upload, dados de menores...), derivadas do código como rascunho, com o motivo de cada uma e as perguntas do que o código não mostra. Decidem o escopo e o contexto | [PROFILE.md](PROFILE.md) |
 | Verificação | `lastro check` | Roda as verificações automáticas, lê as atestações e dá o portão de CI (bloqueia achado novo alto ou crítico) | [README](../README.md) |
 | Sondas HTTP | `lastro check --url` | Cabeçalhos, CSP, HSTS, cookies, erros, arquivos sensíveis; `--active` para TRACE e CORS | [README](../README.md) |

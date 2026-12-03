@@ -245,6 +245,25 @@
         { "std": "OWASP-AST10", "id": "AST07" }
       ],
       "origin": ["L-R01"]
+    },
+    {
+      "id": "AG-015",
+      "title": "Mudanças de código passam por requisitos e desenho antes (spec)",
+      "summary": "Com agente de IA escrevendo código, cada mudança passa por requisitos e desenho registrados (a spec do Kiro ou os documentos do AI-DLC), atualizados no mesmo PR do código.",
+      "pack": "agent",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["design"],
+      "check": { "type": "automated", "id": "repo.process.spec-fraction" },
+      "enforcement": "advisory",
+      "rationale": "A spec criada no começo e esquecida depois deixa o agente decidir sozinho o que muda a cada pedido: requisito de segurança, ameaça e teste ficam para trás sem ninguém perceber.",
+      "remediation": "Passe as próximas mudanças pela spec: atualize requisitos, desenho ou tarefas em .kiro/specs/ no mesmo PR do código. Mudança pequena também conta: uma linha na tarefa basta.",
+      "refs": [
+        { "std": "SSDF", "id": "PO.1.1", "note": "requisitos de segurança documentados" },
+        { "std": "SSDF", "id": "PW.1.1", "note": "desenho e risco antes do código" },
+        { "std": "AWS", "id": "aidlc-workflows", "note": "AI-DLC: requisitos e desenho aprovados antes da construção" }
+      ],
+      "origin": ["L-B17"]
     }
   ]
 }

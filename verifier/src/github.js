@@ -60,7 +60,8 @@ function makeClient({ token, fetchImpl = globalThis.fetch, maxRequests = MAX_REQ
 }
 
 const empty = () => Object.fromEntries(CONTROLS.map((id) => [id, { findings: [], notes: [], tested: 0, source: 'verifier-platform' }]));
-const why = (res) => (res.status === 401 ? 'o token foi recusado (401)' : res.status === 403 ? 'sem permissão ou limite de requisições (403)' : res.status === 404 ? 'não encontrado ou sem acesso (404)' : res.status ? `HTTP ${res.status}` : res.error || 'sem resposta');
+// O texto do GitHub não é mostrado: só a causa reconhecida (alertas desligados) vira uma frase do kit.
+const why = (res) => (res.status === 403 && res.body && /disabled/i.test(String(res.body.message || '')) ? 'o recurso está desligado neste repositório (403)' : res.status === 401 ? 'o token foi recusado (401)' : res.status === 403 ? 'sem permissão ou limite de requisições (403)' : res.status === 404 ? 'não encontrado ou sem acesso (404)' : res.status ? `HTTP ${res.status}` : res.error || 'sem resposta');
 
 async function branchProtection(client, slug, branch, out) {
   const enc = encodeURIComponent(branch);
@@ -119,7 +120,13 @@ async function independentReview(client, slug, out) {
 
 async function dependabotDeadlines(client, slug, now, out) {
   const r = await client.get(`/repos/${slug}/dependabot/alerts?state=open&per_page=100`);
-  if (!r.ok || !Array.isArray(r.body)) { out.notes.push(`${NOTE} alertas do Dependabot inconclusivos: ${why(r)}. O token precisa de leitura de alertas do Dependabot, e os alertas precisam estar ligados.`); return; }
+  if (!r.ok || !Array.isArray(r.body)) {
+    const off = r.status === 403 && r.body && /disabled/i.test(String(r.body.message || ''));
+    out.notes.push(off
+      ? `${NOTE} os alertas do Dependabot estão desligados neste repositório: ligue em Settings, Advanced Security (ou Code security), Dependabot alerts. Sem eles, ninguém fica sabendo de dependência vulnerável.`
+      : `${NOTE} alertas do Dependabot inconclusivos: ${why(r)}. O token precisa de leitura de alertas do Dependabot (Dependabot alerts: Read-only), e os alertas precisam estar ligados no repositório.`);
+    return;
+  }
   out.tested += 1;
   const sev = (a) => String((a.security_advisory && a.security_advisory.severity) || (a.security_vulnerability && a.security_vulnerability.severity) || '').toLowerCase();
   const old = r.body.filter((a) => a && ['critical', 'high'].includes(sev(a)) && Date.parse(a.created_at) < now.getTime() - OVERDUE_DAYS * DAY_MS);

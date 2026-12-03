@@ -23,7 +23,7 @@ O ciclo do LASTRO tem fases; diga ao usuário em qual vocês estão. `lastro fas
 
 1. Desenho: `lastro init` e `lastro threat-model`.
 2. Construção: `lastro scope <assunto>` e a skill `lastro-requisitos`.
-3. Diagnóstico: `lastro check` e `lastro gaps`.
+3. Diagnóstico: `lastro check` e `lastro gaps`. Antes de apresentar a Nota SSDLC, valide o processo (AI-DLC, assistido ou sem IA) com a skill `lastro-processo`.
 4. Priorização: a skill `lastro-triagem` e `lastro backlog`.
 5. Correção automática: a skill `lastro-corrigir` (branch própria) e a skill `lastro-testes`.
 6. Validação humana: `lastro playbook` e a skill `lastro-atestar`; você propõe a atestação e a validação por outra pessoa, a pessoa registra.

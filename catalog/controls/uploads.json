@@ -65,6 +65,7 @@
       "severity": "low",
       "phase": ["design"],
       "check": { "type": "manual" },
+      "specTopic": "upload|imagem|arquivo enviado",
       "howToVerify": "Para cada funcionalidade de upload, abra a documentação e confirme tipos, extensões, tamanho máximo (inclusive descompactado) e o comportamento diante de arquivo malicioso. Compare com o comportamento real enviando um arquivo de cada tipo permitido e um de tipo proibido. Registre com data.",
       "enforcement": "advisory",
       "rationale": "Sem regra escrita, cada upload acaba com limites diferentes e ninguém sabe o que deveria acontecer diante de um arquivo suspeito.",

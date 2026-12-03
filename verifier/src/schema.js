@@ -68,10 +68,21 @@ function validateControl(c, where) {
   checkKeys(
     c,
     ['id', 'title', 'summary', 'pack', 'tier', 'severity', 'phase', 'check', 'enforcement', 'rationale', 'remediation', 'refs', 'origin'],
-    ['appliesIf', 'howToVerify'],
+    ['appliesIf', 'howToVerify', 'specTopic'],
     where,
     errs
   );
+  // Tema que a spec de requisitos e desenho pode documentar (expressão regular, sem diferenciar maiúsculas). Só em
+  // controle manual: documentar na spec vale prova parcial na Nota SSDLC, e uma pessoa confirma.
+  if (c.specTopic !== undefined) {
+    text(c.specTopic, `${where}.specTopic`, errs, 300, 3);
+    if (c.check && c.check.type !== 'manual') errs.push(`${where}.specTopic: só em controle manual`);
+    if (typeof c.specTopic === 'string') {
+      try { new RegExp(c.specTopic, 'i'); } catch (e) { errs.push(`${where}.specTopic: expressão inválida`); }
+      // Quantificador aninhado, como (a+)+, pode travar a leitura de uma spec grande.
+      if (/\([^)]*[+*]\)[+*{]/.test(c.specTopic)) errs.push(`${where}.specTopic: evite quantificador aninhado`);
+    }
+  }
   if (typeof c.id !== 'string' || !ID_CONTROL.test(c.id)) errs.push(`${where}.id: formato inválido`);
   text(c.title, `${where}.title`, errs, 140);
   text(c.summary, `${where}.summary`, errs, 500);
@@ -189,7 +200,7 @@ function validateLessons(l) {
 function validateProfile(p) {
   const errs = [];
   if (!isObj(p)) return ['profile.json: deve ser objeto'];
-  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes'], 'profile', errs);
+  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes', 'process'], 'profile', errs);
   if (p.authProbes !== undefined) errs.push(...validateAuthProbes(p.authProbes));
   if (p.context !== undefined) {
     if (!isObj(p.context)) errs.push('profile.context: deve ser objeto');
@@ -255,8 +266,22 @@ function validateProfile(p) {
       if (p.agent.instructionPaths !== undefined) stringList(p.agent.instructionPaths, 'profile.agent.instructionPaths', errs, { max: 100, itemMax: 200 });
     }
   }
+  // Processo de desenvolvimento declarado por uma pessoa (lastro processo): AI-DLC (mudanças passam por spec de
+  // requisitos e desenho), assistido por IA, ou sem IA. O kit compara com o que vê no repositório.
+  if (p.process !== undefined) {
+    if (!isObj(p.process)) errs.push('profile.process: deve ser objeto');
+    else {
+      checkKeys(p.process, ['declared', 'confirmedBy', 'confirmedAt'], ['note'], 'profile.process', errs);
+      oneOf(p.process.declared, PROCESS_KINDS, 'profile.process.declared', errs);
+      text(p.process.confirmedBy, 'profile.process.confirmedBy', errs, 120);
+      date(p.process.confirmedAt, 'profile.process.confirmedAt', errs);
+      if (p.process.note !== undefined) text(p.process.note, 'profile.process.note', errs, 400);
+    }
+  }
   return errs;
 }
+
+const PROCESS_KINDS = ['ai-dlc', 'assistido', 'sem-ia'];
 
 function validateRisk(r, where = 'risk') {
   const errs = [];
@@ -430,5 +455,5 @@ module.exports = {
   FLAGS, SEVERITIES, PHASES, ENFORCEMENT, PACKS, PACK_PREFIX, CHECK_TYPES, TICKET_STATUS, PRIORITIES, LESSON_SOURCES,
   ID_CONTROL, ID_LESSON, ID_RISK, ID_TICKET, ID_CHECK, FINGERPRINT,
   validateControl, validateControlFile, validatePacks, validateLessons, validateProfile,
-  validateRisk, validateTicket, validateStatus, validateAssets, validateBaseline,
+  validateRisk, validateTicket, validateStatus, validateAssets, validateBaseline, PROCESS_KINDS,
 };
