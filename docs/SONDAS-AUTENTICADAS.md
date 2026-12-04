@@ -166,7 +166,8 @@ lastro check --url https://staging.exemplo --auth --confirm-non-production
 ## Rodadas seguidas e hospedagem lenta
 
 - **Limitador do app (HTTP 429):** as sondas ativas tentam logins errados e acumulam falhas no limitador da aplicação. Se o login das contas de teste voltar 429, a rodada fica inconclusiva e o relatório diz o motivo. Rode `--active` e `--auth` em rodadas separadas, espere a janela do limitador (confira no app; costuma ser de alguns minutos) ou reinicie o app de teste entre elas.
-- **Staging que "dorme":** se a rota `protected` não responder, a sonda espera 5 segundos e tenta de novo uma vez. Falhando outra vez, a rodada fica inconclusiva; nunca vira "passou".
+- **Staging que "dorme":** se a rota `protected` não responder, a sonda espera 5 segundos e tenta de novo uma vez. Falhando outra vez, a rodada fica inconclusiva; nunca vira "passou". Depois da espera de inatividade (AUTH-024), o servidor costuma ter dormido: a sonda tenta até três vezes antes de dar a espera por inconclusiva (lição L-B20).
+- **Uma rodada por vez:** duas rodadas ao mesmo tempo usam as mesmas contas e o mesmo código TOTP, e o servidor recusa o código repetido. Não dispare uma rodada enquanto outra está parada na espera de inatividade.
 
 ## Prova guardada das sondas
 
@@ -254,6 +255,22 @@ O App A tem outra estrutura de código: um `server.js` único com 140 rotas, `sc
 - Entrou o AUTH-043.
 - O WEB-022 passou a testar as rotas de diagnóstico declaradas no código.
 - O CSRF aceito com cookie `SameSite=Strict` ou `Lax` passou a ser médio, como defesa em profundidade, porque os navegadores atuais já barram o envio. Sem `SameSite`, ou com `None`, continua alto.
+
+## QA de SI no staging do App B (2026-12-04)
+
+Primeira rodada do agente `lastro-qa-si`, tema `auth`, no staging do App B (nunca em produção), com duas contas de professor de teste, MFA cadastrado pelo kit e quatro cenários em `.lastro/scenarios/`:
+
+| Cenário | Controle | Resultado |
+|---|---|---|
+| Quiz do professor A fora do alcance do professor B e de anônimo | AUTH-027 | passou (prova parcial) |
+| Gestão de acesso só para o diretor: professor recebe 403 | AUTH-027 | passou (prova parcial) |
+| Troca de senha exige a senha atual (com nova senha inválida de propósito, para a conta não mudar) | AUTH-025 | passou (prova parcial) |
+| Conta e quiz sem hash de senha nem segredo de MFA na resposta | CORE-056 | passou (prova parcial) |
+
+Os cenários ficaram em prova parcial pelo motivo certo: ainda não foram revisados num PR do App B. As sondas autenticadas passaram (MFA, sessão, logout, CSRF, acesso entre contas), sem nenhum achado. O que a rodada ensinou ao kit:
+
+- **A espera de 30 minutos ficou inconclusiva** porque o staging dormiu sem tráfego, e a sonda não tentava de novo depois da espera. Corrigido (L-B20). Antes, o teto da espera era de 15 minutos e não cobria o prazo do App B (L-B19).
+- **Uma segunda rodada disparada durante a primeira** deixou as sondas autenticadas dela inconclusivas (código TOTP repetido). Os cenários, que entram depois, passaram nela também.
 
 ## Medido no banco de falhas
 

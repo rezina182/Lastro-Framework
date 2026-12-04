@@ -254,6 +254,13 @@
       "controls": ["AUTH-024"]
     },
     {
+      "id": "L-B20",
+      "source": "app-b",
+      "title": "Staging que dorme durante a espera deixa a sonda de inatividade sem resposta",
+      "summary": "Na primeira rodada com a espera de 30 minutos no App B, a hospedagem gratuita do staging pôs o servidor para dormir por falta de tráfego, e a primeira requisição depois da espera não teve resposta: o AUTH-024 ficou inconclusivo depois de 33 minutos parado. Lição: depois da espera, a rota protegida sem resposta é pedida de novo (até duas vezes); a requisição que não chega ao servidor não renova a sessão, então repetir não esconde a falha.",
+      "controls": ["AUTH-024"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",

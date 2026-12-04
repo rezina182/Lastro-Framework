@@ -21,6 +21,8 @@ const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'COR
 // Teto da espera por inatividade (AUTH-024): 30 minutos, o prazo comum de inatividade em aplicação web (lição L-B19).
 // Margem depois do prazo declarado: 10% ou 5 s, o maior.
 const IDLE_MAX_SECONDS = 1800;
+// Novas tentativas da rota protegida depois da espera, quando ela não responde (servidor que dormiu).
+const IDLE_RETRIES = 2;
 const DAY = 24 * 60 * 60;
 
 const fill = (tpl, id) => tpl.replace('{id}', encodeURIComponent(id));
@@ -309,8 +311,15 @@ async function probeIdle(client, cfg, jars, out, ctx) {
   const before = await client.send('GET', cfg.protected, { jar: jars.b });
   if (!is2xx(before)) { out.notes.push(`${NOTE} inatividade inconclusiva: a sessão da conta b já não era aceita em ${cfg.protected} antes da espera (HTTP ${before.status || 0}).`); return; }
   await new Promise((r) => setTimeout(r, seconds * 1000 + marginMs));
-  const after = await client.send('GET', cfg.protected, { jar: jars.b });
-  if (!after.ok) { out.notes.push(`${NOTE} inatividade inconclusiva: ${cfg.protected} sem resposta depois da espera (${after.error}).`); return; }
+  // Hospedagem que dorme sem tráfego (staging gratuito) costuma estar dormindo depois da espera: a primeira requisição
+  // só acorda o servidor. Requisição sem resposta não chega à sessão, então repetir não renova a inatividade (L-B20).
+  const wait = Number.isInteger(ctx.retryWaitMs) && ctx.retryWaitMs >= 0 ? ctx.retryWaitMs : DEFAULT_RETRY_WAIT_MS;
+  let after = await client.send('GET', cfg.protected, { jar: jars.b });
+  for (let k = 0; k < IDLE_RETRIES && !after.ok; k += 1) {
+    await new Promise((r) => setTimeout(r, wait));
+    after = await client.send('GET', cfg.protected, { jar: jars.b });
+  }
+  if (!after.ok) { out.notes.push(`${NOTE} inatividade inconclusiva: ${cfg.protected} sem resposta depois da espera, em ${IDLE_RETRIES + 1} tentativas (${after.error}).`); return; }
   out.tested += 1;
   const waited = Math.round(seconds + marginMs / 1000);
   if (is2xx(after)) out.findings.push({ severity: 'medium', key: `idle-timeout:${seconds}`, location: cfg.protected, message: `A sessão da conta b ficou parada por ${waited} s, mais que o prazo de inatividade declarado (${seconds} s), e ${cfg.protected} ainda a aceitou (HTTP ${after.status}): o servidor não aplica a expiração por inatividade.` });
