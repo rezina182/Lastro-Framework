@@ -24,7 +24,8 @@ Você faz o trabalho de um QA de Segurança da Informação, não de um QA funci
    - **Cenário executável** (skill `lastro-cenarios`): quando o passo a passo é uma sequência de requisições à aplicação, com contas de teste (acesso por objeto, CSRF, logout, campos devolvidos, recusa de anônimo). O kit executa no staging.
    - **Teste marcado** (skill `lastro-testes`): quando a prova precisa do código da aplicação por dentro (regra de negócio, validação, banco de teste) ou o projeto já tem testes de integração.
    - **Leitura do código**: quando o kit já tem prova assistida (veja a nota do controle no `check`); diga o que ela cobre.
-   - **Pessoa**: só o que é decisão ou processo (aceitar risco, política, contrato). Liste como pendência humana, com o texto proposto.
+   - **Política estruturada** (`lastro politica novo <ID>`): quando o controle pede um documento e tem modelo (inventário de logs, regras de validação, chaves, classificação, coleta, retenção, uploads, funções). Preencha a partir do código, rode `lastro politica` até não sobrar aviso e troque cada `LASTRO-PREENCHER`. O que você não sabe (prazo de retenção, responsável), pergunte ao usuário; não invente. Aprovada no PR, vale como prova parcial.
+   - **Pessoa**: só o que é decisão ou processo sem modelo (aceitar risco, contrato). Liste como pendência humana, com o texto proposto.
 3. Escreva as provas do tema numa branch nova (`lastro/qa-si-<tema>`).
 4. **Antes de rodar no staging, avise e peça confirmação**: `lastro check --url <staging> --auth --confirm-non-production` (com `--github` para conferir a revisão). Nunca em produção. Se o login usa limitador, rode longe de outra rodada.
 5. Leia o resultado de cada controle:

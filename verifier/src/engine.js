@@ -33,6 +33,7 @@ const PS = require('./probestore');
 const { runGithubProbes, makeClient: githubClient, repoFromGit, TOKEN_ENV: GITHUB_TOKEN_ENV, SLUG: GITHUB_SLUG } = require('./github');
 const TP = require('./testproof');
 const SC = require('./scenarios');
+const POL = require('./policy');
 const { isInstructionFile } = require('./checks/repo');
 const ADR = require('./adr');
 
@@ -441,6 +442,24 @@ async function runCheck(opts = {}) {
     c.notes = [`Decisão de arquitetura registrada: ${a.map((x) => `${x.id} (aceita por ${x.decidedBy} em ${x.date})`).join(', ')}. Conta como prova parcial autodeclarada; falta conferir que o código segue a decisão.`, ...c.notes];
   }
 
+  // Políticas estruturadas (policy.js): válida, coerente com o código, no prazo e aprovada num PR por outra pessoa vira
+  // prova parcial do controle manual que ela cobre, só enquanto ele está sem prova. Nunca verifica nem esconde falha.
+  const policies = POL.loadPolicies(root, { repo: { files: ctx.files, has: ctx.has, read: ctx.read }, now });
+  warnings.push(...policies.warnings);
+  const polFiles = policies.items.filter((p) => p.valid && controls.some((c) => c.id === p.control && c.state === 'unverified')).map((p) => p.file);
+  const polReviews = polFiles.length ? await TP.reviewsOf(root, polFiles, github && github.client, github && github.slug) : new Map();
+  const polCredit = POL.policyCredit(policies.items, controls, polReviews);
+  for (const c of controls) {
+    if (c.state !== 'unverified') continue;
+    const pc = polCredit.byControl.get(c.id);
+    if (pc) {
+      c.policy = pc;
+      c.notes = [`Política estruturada em ${pc.file} (${pc.owner}, atualizada em ${pc.updatedAt}), coerente com o código e aprovada no PR #${pc.pr}. Conta como prova parcial; falta uma pessoa conferir na prática que a aplicação faz o que a política diz.`, ...c.notes];
+    } else if (polCredit.pending.has(c.id)) {
+      c.notes = [`Política estruturada válida e coerente com o código, mas ainda não conta: ${polCredit.pending.get(c.id)}.`, ...c.notes];
+    }
+  }
+
   const count = (s) => controls.filter((x) => x.state === s).length;
   const allFindings = controls.flatMap((x) => x.findings);
   const blocking = allFindings.filter((f) => f.blocking).length;
@@ -545,6 +564,12 @@ async function runCheck(opts = {}) {
     decisions: {
       items: decisions.items.map((a) => ({ id: a.id, title: a.title, status: a.status, date: a.date, decidedBy: a.decidedBy, controls: a.controls, threats: a.threats, supersedes: a.supersedes, supersededBy: a.supersededBy || null, valid: a.valid, file: a.file })),
       credited: [...credit.byControl.keys()].sort(),
+    },
+    // Políticas estruturadas lidas de .lastro/policies, e os controles em que elas contam nesta execução.
+    policies: {
+      items: policies.items.map((p) => ({ file: p.file, control: p.control, title: p.title, owner: p.owner, updatedAt: p.updatedAt, reviewBy: p.reviewBy, valid: p.valid, expired: p.expired, errors: p.errors.slice(0, 10), incoherent: p.incoherent.slice(0, 10) })),
+      credited: [...polCredit.byControl.keys()].sort(),
+      pending: [...polCredit.pending.keys()].sort(),
     },
     legend: { packs: packLegend(catalog) },
     risk,

@@ -140,6 +140,7 @@ function explainGaps(g) {
 }
 
 const SEV_PT = { critical: 'crítica', high: 'alta', medium: 'média', low: 'baixa' };
+const { TEMPLATES: POLICY_TEMPLATES } = require('./policy');
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Texto do comando "lastro gaps": o porquê, depois o que fazer em cada grupo, com o trecho pronto para o "não se aplica". */
@@ -157,7 +158,7 @@ function formatGaps(g, { now = new Date(), name = '' } = {}) {
     const list = g.items.filter((i) => i.via === via && !i.likelyNA);
     if (!list.length) return;
     out.push('', `${title} (${list.length}):`);
-    for (const i of list.slice(0, 40)) out.push(`  ${i.id} [${SEV_PT[i.severity]}] ${i.title}${i.runsToday ? ' (a máquina já testa em parte)' : ''}${i.hints.length ? ` | indício: ${i.hints.join('; ')}` : ''}`);
+    for (const i of list.slice(0, 40)) out.push(`  ${i.id} [${SEV_PT[i.severity]}] ${i.title}${i.runsToday ? ' (a máquina já testa em parte)' : ''}${POLICY_TEMPLATES[i.id] ? ` (tem modelo de política: lastro politica novo ${i.id})` : ''}${i.hints.length ? ` | indício: ${i.hints.join('; ')}` : ''}`);
     if (list.length > 40) out.push(`  e mais ${list.length - 40}.`);
   };
   group('sonda', 'Uma sonda HTTP pode provar');
