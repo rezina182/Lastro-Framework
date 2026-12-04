@@ -130,3 +130,27 @@ Na Action, ligue `pr-comment: 'true'` e dê `pull-requests: write` ao job:
 - Fora de `pull_request` (por exemplo, no `push`), o passo não roda.
 
 Pela CLI, o mesmo envio é `lastro pr-comment --file comentario.md --repo dono/nome --pr N`, com o token em `GITHUB_TOKEN`.
+
+## Portal como artefato do job (`portal`)
+
+Com `portal: 'true'`, a Action roda `lastro site` depois do check e guarda o portal estático ([PORTAL.md](PORTAL.md)) como artefato do job, com o nome `lastro-portal`. Para abrir, baixe o artefato na página da execução, descompacte e abra o `index.html`. O portal não tem script e não precisa de servidor.
+
+```yaml
+      - uses: rezina182/Lastro-Framework@SHA_DO_COMMIT # v0.1.0
+        with:
+          portal: 'true'
+          portal-redact: 'Empresa X,Produto Y'   # opcional
+          portal-retention-days: '30'
+```
+
+| Entrada | Padrão | O que faz |
+|---|---|---|
+| `portal` | `false` | `true` gera o portal e guarda o artefato |
+| `portal-redact` | vazio | Termos trocados por `[omitido]` em todas as páginas |
+| `portal-retention-days` | `30` | Dias que o artefato fica guardado, de 1 a 90 |
+
+- Guardar artefato não pede permissão extra no job.
+- **Quem baixa:** em repositório público, qualquer pessoa com conta no GitHub baixa o artefato; em privado, só quem tem acesso de leitura. O portal mostra achados, arquivos e rotas da aplicação. Em repositório público, use `portal-redact` para nomes que não devem aparecer, ou deixe o portal desligado.
+- Valor inválido em `portal` ou `portal-retention-days` falha o job antes do check, como nas outras entradas.
+- Se o check não rodou, o portal não é gerado. Se a geração falhar, o passo só avisa: o portão continua sendo o check.
+- O histórico (`lastro history --write`) não é gravado pela Action, porque gravaria no repositório. Sem histórico, o portal mostra só a execução atual.

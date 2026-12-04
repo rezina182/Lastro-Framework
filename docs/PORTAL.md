@@ -17,6 +17,7 @@ Cada `lastro history --write` grava um arquivo pequeno em `.lastro/history/` com
 - **Nunca sobrescreve.** Dois registros no mesmo segundo ganham sufixo.
 - **Registro inválido é ignorado com aviso**, nunca entra no gráfico.
 - Onde gravar: a cada release, ou num job agendado do CI. Gravar a cada PR enche o histórico de ruído.
+- **No CI:** a Action do LASTRO gera o portal a cada execução e o guarda como artefato `lastro-portal` (entrada `portal: 'true'`, veja [PIPELINE.md](PIPELINE.md#portal-como-artefato-do-job-portal)). Ela não grava o histórico, porque isso escreveria no repositório.
 
 ## O portal
 

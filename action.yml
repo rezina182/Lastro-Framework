@@ -42,6 +42,18 @@ inputs:
     description: Token para o comentário no PR. O padrão é o token do job.
     required: false
     default: ${{ github.token }}
+  portal:
+    description: '"true" gera o portal estático (lastro site) e o guarda como artefato do job, com o nome lastro-portal.'
+    required: false
+    default: 'false'
+  portal-redact:
+    description: Termos, separados por vírgula, trocados por [omitido] no portal (por exemplo o nome da empresa).
+    required: false
+    default: ''
+  portal-retention-days:
+    description: Dias que o artefato do portal fica guardado (1 a 90).
+    required: false
+    default: '30'
 
 outputs:
   verdict:
@@ -56,6 +68,9 @@ outputs:
   comment:
     description: Caminho do Markdown do comentário do PR, ou vazio se não foi gravado.
     value: ${{ steps.check.outputs.comment }}
+  portal:
+    description: Pasta do portal gerado, ou vazio se não foi gerado.
+    value: ${{ steps.portal.outputs.dir }}
 
 runs:
   using: composite
@@ -73,14 +88,21 @@ runs:
         LASTRO_ALLOW_INCOMPLETE: ${{ inputs.allow-incomplete }}
         LASTRO_UPLOAD: ${{ inputs.upload-sarif }}
         LASTRO_PR_COMMENT: ${{ inputs.pr-comment }}
+        LASTRO_PORTAL: ${{ inputs.portal }}
+        LASTRO_RETENTION: ${{ inputs.portal-retention-days }}
       run: |
         set -uo pipefail
-        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD" "pr-comment=$LASTRO_PR_COMMENT"; do
+        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD" "pr-comment=$LASTRO_PR_COMMENT" "portal=$LASTRO_PORTAL"; do
           case "${pair#*=}" in
             true|false) ;;
             *) echo "::error::Entrada ${pair%%=*} deve ser true ou false."; echo "exit-code=3" >> "$GITHUB_OUTPUT"; echo "verdict=error" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
         done
+        case "$LASTRO_RETENTION" in
+          ''|*[!0-9]*) bad=1 ;;
+          *) if [ "$LASTRO_RETENTION" -lt 1 ] || [ "$LASTRO_RETENTION" -gt 90 ]; then bad=1; else bad=0; fi ;;
+        esac
+        if [ "$bad" = 1 ]; then echo "::error::Entrada portal-retention-days deve ser um número de 1 a 90."; echo "exit-code=3" >> "$GITHUB_OUTPUT"; echo "verdict=error" >> "$GITHUB_OUTPUT"; exit 0; fi
         comment="$RUNNER_TEMP/lastro-pr-comment.md"
         rm -f -- "$comment"
         args=(check --root "$LASTRO_ROOT" --sarif "$LASTRO_SARIF" --pr-comment "$comment")
@@ -113,6 +135,41 @@ runs:
         if ! node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" pr-comment --file "$LASTRO_COMMENT" --repo "$LASTRO_REPO" --pr "$LASTRO_PR"; then
           echo "::warning::LASTRO: o comentário no PR não foi enviado (veja a linha acima). O portão não muda."
         fi
+
+    - id: portal
+      name: Portal do LASTRO
+      if: ${{ always() && inputs.portal == 'true' && steps.check.outputs.verdict != 'error' }}
+      shell: bash
+      env:
+        LASTRO_ROOT: ${{ inputs.root }}
+        LASTRO_REDACT: ${{ inputs.portal-redact }}
+        LASTRO_RETENTION: ${{ inputs.portal-retention-days }}
+      run: |
+        set -uo pipefail
+        case "$LASTRO_RETENTION" in
+          ''|*[!0-9]*) echo "::error::portal-retention-days deve ser um número de 1 a 90."; echo "dir=" >> "$GITHUB_OUTPUT"; exit 0 ;;
+        esac
+        if [ "$LASTRO_RETENTION" -lt 1 ] || [ "$LASTRO_RETENTION" -gt 90 ]; then echo "::error::portal-retention-days deve ser de 1 a 90."; echo "dir=" >> "$GITHUB_OUTPUT"; exit 0; fi
+        out="$RUNNER_TEMP/lastro-portal"
+        args=(site --root "$LASTRO_ROOT" --out "$out")
+        if [ -n "$LASTRO_REDACT" ]; then args+=(--redact "$LASTRO_REDACT"); fi
+        # Falhar ao gerar o portal só avisa: o portão continua sendo o check.
+        if node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" "${args[@]}"; then
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+          echo "retention=$LASTRO_RETENTION" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::LASTRO: o portal não foi gerado (veja a linha acima). O portão não muda."
+          echo "dir=" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Guardar o portal como artefato
+      if: ${{ always() && steps.portal.outputs.dir != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: lastro-portal
+        path: ${{ steps.portal.outputs.dir }}
+        retention-days: ${{ steps.portal.outputs.retention }}
+        if-no-files-found: error
 
     - name: Enviar o SARIF para o code scanning
       if: ${{ always() && inputs.upload-sarif == 'true' && steps.check.outputs.sarif != '' }}

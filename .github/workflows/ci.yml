@@ -72,4 +72,5 @@ jobs:
         with:
           allow-incomplete: 'true'
           pr-comment: 'true'
+          portal: 'true'
           upload-sarif: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}

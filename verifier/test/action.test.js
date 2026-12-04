@@ -37,8 +37,8 @@ const usesOf = (text) => [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gm)]
 test('action.yml: composite, com as entradas e saídas documentadas', () => {
   const t = read();
   assert.match(t, /^\s+using:\s*composite\s*$/m);
-  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version', 'pr-comment', 'token']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
-  for (const output of ['verdict', 'exit-code', 'sarif', 'comment']) assert.match(t, new RegExp(`^  ${output}:\\n    description:`, 'm'), output);
+  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version', 'pr-comment', 'token', 'portal', 'portal-redact', 'portal-retention-days']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
+  for (const output of ['verdict', 'exit-code', 'sarif', 'comment', 'portal']) assert.match(t, new RegExp(`^  ${output}:\\n    description:`, 'm'), output);
   assert.match(t, /allow-incomplete:\n(?:.*\n){2}\s+default: 'false'/, 'por padrão, incompleto falha o job');
 });
 
@@ -81,4 +81,16 @@ test('action.yml: o portão roda sempre, por último, e falha fechado sem códig
   assert.match(t, /inputs\.pr-comment == 'true' && github\.event_name == 'pull_request'/);
   assert.match(t, /if ! node .*pr-comment/);
   assert.ok(t.indexOf('Comentário no PR') < t.indexOf('Portão do LASTRO'));
+  // Portal: desligado por padrão, não roda quando o check deu erro, prazo validado e falha só avisa.
+  assert.match(t, /portal:\n(?:.*\n){2}\s+default: 'false'/);
+  assert.match(t, /inputs\.portal == 'true' && steps\.check\.outputs\.verdict != 'error'/);
+  const portal = blocks.find((b) => b.includes('site --root'));
+  assert.ok(portal, 'o passo do portal chama lastro site');
+  assert.match(portal, /\*\[!0-9\]\*\) echo "::error::portal-retention-days/);
+  assert.match(portal, /-gt 90/);
+  assert.match(portal, /::warning::LASTRO: o portal não foi gerado/);
+  assert.match(t, /name: lastro-portal\n\s+path: \$\{\{ steps\.portal\.outputs\.dir \}\}/);
+  // Entrada inválida do portal falha o job, como as outras: o check valida antes de rodar.
+  assert.match(blocks[0], /"portal=\$LASTRO_PORTAL"/);
+  assert.match(blocks[0], /Entrada portal-retention-days deve ser um número de 1 a 90/);
 });
