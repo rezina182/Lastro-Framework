@@ -12,6 +12,7 @@
 //  - sem resposta, login que não entra ou passo de preparação que não deu certo: inconclusivo, nunca "passou".
 
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { makeClient, login, tokenHeader, encodeBody, contentType, granted } = require('./authclient');
 const { makeJar } = require('./cookiejar');
 const { reviewsOf } = require('./testproof');
@@ -161,17 +162,56 @@ async function runScenarios({ ctx, root, cfg, accounts, manualIds, github }) {
   }
   if (unknown.size) warnings.push(`Cenário com controle que não é manual aplicável neste perfil (ignorado): ${[...unknown].slice(0, 8).join(', ')}.`);
   for (const p of byControl.values()) {
-    const why = [];
-    if (p.passed && !p.negative) why.push('nenhum passo espera recusa: só o caminho feliz não prova o controle');
-    const notReviewed = p.reviews.filter((r) => !r.reviewed);
-    if (notReviewed.length) why.push(`revisão: ${notReviewed.map((r) => `${r.file} (${r.why})`).join('; ')}`);
-    if (p.inconclusive.length) why.push(`inconclusivo: ${p.inconclusive.slice(0, 2).join('; ')}`);
-    if (!p.passed && !p.failed.length) why.push('nenhum cenário chegou ao fim');
-    p.why = why;
-    p.prs = [...new Set(p.reviews.filter((r) => r.reviewed).map((r) => r.pr))];
-    p.locations = [...new Set(p.files)];
+    p.hashes = Object.fromEntries([...new Set(p.files)].map((f) => [f, hashOf(ctx, f)]));
+    finish(p);
   }
   return { byControl, warnings, ran: items.length, files: items.map((s) => s.file) };
+}
+
+const hashOf = (ctx, f) => { const t = ctx.read(f); return typeof t === 'string' ? crypto.createHash('sha256').update(t).digest('hex') : null; };
+
+/** O que ainda falta para a prova valer inteira, os PRs que a revisaram e onde ela está. */
+function finish(p) {
+  const why = [];
+  if (p.passed && !p.negative) why.push('nenhum passo espera recusa: só o caminho feliz não prova o controle');
+  const notReviewed = p.reviews.filter((r) => !r.reviewed);
+  if (notReviewed.length) why.push(`revisão: ${notReviewed.map((r) => `${r.file} (${r.why})`).join('; ')}`);
+  if (p.inconclusive.length) why.push(`inconclusivo: ${p.inconclusive.slice(0, 2).join('; ')}`);
+  if (!p.passed && !p.failed.length) why.push('nenhum cenário chegou ao fim');
+  p.why = why;
+  p.prs = [...new Set(p.reviews.filter((r) => r.reviewed).map((r) => r.pr))];
+  p.locations = [...new Set(p.files)];
+  return p;
+}
+
+/**
+ * Forma guardada em .lastro/probes.json (probestore.js), por controle. Só o que concluiu (passou ou falhou): uma rodada
+ * inconclusiva não apaga a prova anterior. Guarda o hash de cada arquivo: cenário mudado não reaproveita a prova.
+ */
+function toStored(byControl, { now, origin }) {
+  const out = {};
+  for (const [id, p] of byControl) {
+    if (!p.passed && !p.failed.length) continue;
+    const files = Object.entries(p.hashes || {}).filter(([, sha]) => sha).map(([file, sha256]) => ({ file, sha256 }));
+    if (!files.length) continue;
+    out[id] = {
+      passed: p.passed, negative: !!p.negative,
+      failed: p.failed.slice(0, 10).map((t) => ({ name: String(t.name).slice(0, 300), message: String(t.message).slice(0, 600), location: t.location ? String(t.location).slice(0, 300) : null, title: String(t.title || t.name).slice(0, 140) })),
+      files: files.slice(0, 30), collectedAt: now.toISOString(), origin,
+    };
+  }
+  return out;
+}
+
+/**
+ * Remonta a prova a partir do que foi guardado. Devolve null se algum arquivo do cenário mudou ou sumiu desde a
+ * rodada (a prova era de outro cenário). A revisão é conferida de novo agora (`reviews`, de testproof.reviewsOf).
+ */
+function fromStored(e, ctx, reviews) {
+  if (e.files.some((f) => hashOf(ctx, f.file) !== f.sha256)) return null;
+  const p = { passed: e.passed, negative: e.negative, failed: e.failed.map((t) => ({ ...t })), inconclusive: [], files: e.files.map((f) => f.file), reviews: [] };
+  if (p.passed) for (const f of p.files) p.reviews.push({ file: f, ...(reviews.get(f) || { reviewed: false, why: 'revisão não conferida' }) });
+  return finish(p);
 }
 
 // Texto da prova para testproof.applyTestProof.
@@ -180,4 +220,4 @@ const SCENARIO_KIND = {
   fail: (id, t) => `Cenário "${t.title}" (${id}) não foi atendido: ${t.message}.`,
 };
 
-module.exports = { DIR, validateScenario, loadScenarios, runScenario, runScenarios, SCENARIO_KIND, FOREIGN_ORIGIN, MAX_STEPS };
+module.exports = { DIR, validateScenario, loadScenarios, runScenario, runScenarios, toStored, fromStored, SCENARIO_KIND, FOREIGN_ORIGIN, MAX_STEPS };

@@ -59,7 +59,40 @@ function validateRecord(rec) {
     if (!Array.isArray(e.notes) || e.notes.length > MAX_NOTES || !e.notes.every((n) => str(n, 600))) errs.push(`${where}.notes: até ${MAX_NOTES} textos`);
     if (errs.length > 20) break;
   }
+  if (rec.scenarios !== undefined) errs.push(...validateScenarioEntries(rec.scenarios));
   return errs;
+}
+
+// Prova dos cenários executáveis (scenarios.js), por controle: quantos passaram, se há passo negativo, o que falhou
+// e o hash de cada arquivo de cenário. Nada de corpo de resposta nem de segredo.
+const SHA = /^[0-9a-f]{64}$/;
+function validateScenarioEntries(s) {
+  const errs = [];
+  if (!isObj(s) || Object.keys(s).length > MAX_ENTRIES) return ['scenarios: objeto com até 400 controles'];
+  for (const [id, e] of Object.entries(s)) {
+    const w = `scenarios.${id}`;
+    if (!ID.test(id) || !isObj(e)) { errs.push(`${w}: id ou valor inválido`); continue; }
+    if (!Number.isInteger(e.passed) || e.passed < 0) errs.push(`${w}.passed: inteiro >= 0`);
+    if (typeof e.negative !== 'boolean') errs.push(`${w}.negative: true ou false`);
+    if (!Array.isArray(e.failed) || e.failed.length > 10 || !e.failed.every((f) => isObj(f) && str(f.name, 300) && str(f.message, 600) && str(f.title, 140) && (f.location === null || str(f.location, 300)))) errs.push(`${w}.failed: até 10 falhas`);
+    if (!Array.isArray(e.files) || !e.files.length || e.files.length > 30 || !e.files.every((f) => isObj(f) && str(f.file, 300) && f.file.startsWith('.lastro/scenarios/') && !f.file.includes('..') && SHA.test(String(f.sha256)))) errs.push(`${w}.files: de 1 a 30 arquivos de .lastro/scenarios com sha256`);
+    if (U.parseDate(e.collectedAt) === null) errs.push(`${w}.collectedAt: data inválida`);
+    try { if (new URL(e.origin).origin !== e.origin) errs.push(`${w}.origin: só a origem`); } catch { errs.push(`${w}.origin: URL inválida`); }
+    if (errs.length > 20) break;
+  }
+  return errs;
+}
+
+/** A prova guardada dos cenários que pode valer agora para um controle (fresca e do alvo do perfil), ou null. */
+function reusableScenario(record, id, { now, allowedOrigins }) {
+  const e = record && record.scenarios && record.scenarios[id];
+  if (!e || !fresh(e, now)) return null;
+  if (allowedOrigins && allowedOrigins.size && !allowedOrigins.has(e.origin)) return null;
+  return e;
+}
+
+function scenarioReuseNote(e) {
+  return `Prova dos cenários de ${dmy(e.collectedAt)} em ${e.origin}, reaproveitada até ${dmy(expiresAt(e))}: esta execução não rodou os cenários, e os arquivos não mudaram desde então. Rode com --url e --auth para renovar.`;
 }
 
 /**
@@ -123,10 +156,14 @@ function entryOf({ kind, check, mode, state, findings, notes, tested, now, origi
 }
 
 /** Junta o que foi medido agora com o que estava guardado e ainda vale. O de agora substitui o antigo. */
-function mergeRecord(prev, entries, { now, catalogVersion }) {
+function mergeRecord(prev, entries, { now, catalogVersion, scenarios = {} }) {
+  const same = prev && prev.catalog === catalogVersion;
   const keep = {};
-  if (prev && prev.catalog === catalogVersion) for (const [id, e] of Object.entries(prev.entries)) if (fresh(e, now)) keep[id] = e;
-  return { schemaVersion: 1, catalog: catalogVersion, updatedAt: now.toISOString(), entries: { ...keep, ...entries } };
+  if (same) for (const [id, e] of Object.entries(prev.entries)) if (fresh(e, now)) keep[id] = e;
+  const keepS = {};
+  if (same && prev.scenarios) for (const [id, e] of Object.entries(prev.scenarios)) if (fresh(e, now)) keepS[id] = e;
+  const allS = { ...keepS, ...scenarios };
+  return { schemaVersion: 1, catalog: catalogVersion, updatedAt: now.toISOString(), entries: { ...keep, ...entries }, ...(Object.keys(allS).length ? { scenarios: allS } : {}) };
 }
 
 /** Grava o registro (arquivo temporário e troca), só se for válido. Devolve o caminho relativo. */
@@ -141,4 +178,4 @@ function saveRecord(root, rec) {
   return FILE;
 }
 
-module.exports = { FILE, TTL_DAYS, NEEDS_ACTIVE, validateRecord, loadRecord, reusable, reuseNote, entryOf, mergeRecord, saveRecord, expiresAt };
+module.exports = { FILE, TTL_DAYS, NEEDS_ACTIVE, validateRecord, loadRecord, reusable, reuseNote, reusableScenario, scenarioReuseNote, entryOf, mergeRecord, saveRecord, expiresAt };

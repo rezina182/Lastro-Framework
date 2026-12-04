@@ -5,6 +5,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const SC = require('../src/scenarios');
 const { runCheck } = require('../src/engine');
@@ -113,8 +115,67 @@ test('só caminho feliz, preparação que falha e arquivo inválido não provam 
     assert.equal(p.state, 'unverified');
     assert.equal(p.partial, null);
     assert.match(p.notes[0], /inconclusivo: .*preparação do cenário/);
+    // Sem --auth o cenário não é executado; a prova da rodada anterior volta como reaproveitada, com a data.
     const passive = await runCheck({ root, url: srv.url, now: NOW, delayMs: 50 });
     assert.equal(passive.scenarios, null);
-    assert.ok(!ctl(passive, 'AUTH-029').notes.some((n) => /Cenário/.test(n)));
+    assert.match(ctl(passive, 'AUTH-029').notes[0], /^Prova dos cenários de .* reaproveitada/);
+    // Sem a prova guardada (--fresh), nada de cenário aparece.
+    const fresh = await runCheck({ root, url: srv.url, now: NOW, delayMs: 50, reuseProbes: false });
+    assert.ok(!ctl(fresh, 'AUTH-029').notes.some((n) => /Cenário|cenários/.test(n)));
   } finally { await srv.close(); cleanup(root); cleanup(prep); }
+});
+
+// --- Prova dos cenários guardada em .lastro/probes.json -------------------------------------------------------
+
+test('prova guardada: a rodada sem --auth reaproveita o cenário (com a data), e a revisão é conferida de novo', async () => {
+  const srv = await app({});
+  const root = gitRepo({ '.lastro/profile.json': PROFILE, '.lastro/scenarios/inquilino.json': JSON.stringify(TENANT) });
+  try {
+    await run(root, srv.url, { github: true, githubFetch: fakeGithub() });
+    const rec = JSON.parse(fs.readFileSync(path.join(root, '.lastro', 'probes.json'), 'utf8'));
+    assert.equal(rec.scenarios['AUTH-029'].passed, 1);
+    assert.match(rec.scenarios['AUTH-029'].files[0].sha256, /^[0-9a-f]{64}$/);
+    assert.ok(!JSON.stringify(rec.scenarios).includes('total'), 'nada do corpo da resposta é guardado');
+    const later = new Date(NOW.getTime() + 2 * 86400000);
+    const c = ctl(await runCheck({ root, now: later, github: true, githubFetch: fakeGithub() }), 'AUTH-029');
+    assert.equal(c.state, 'verified', c.notes.join(' | '));
+    assert.equal(c.evidence.source, 'verifier-scenario');
+    assert.equal(c.evidence.reused, true);
+    assert.match(c.notes[0], /^Prova dos cenários de .* reaproveitada até/);
+    // Sem --github nesta execução, a revisão não é conferida: só prova parcial.
+    const p = ctl(await runCheck({ root, now: later }), 'AUTH-029');
+    assert.equal(p.state, 'unverified');
+    assert.equal(p.partial.source, 'verifier-scenario');
+    // Depois de 30 dias, a prova guardada vence.
+    const old = ctl(await runCheck({ root, now: new Date(NOW.getTime() + 31 * 86400000), github: true, githubFetch: fakeGithub() }), 'AUTH-029');
+    assert.equal(old.state, 'unverified');
+    assert.ok(!old.notes.some((n) => /Prova dos cenários/.test(n)));
+  } finally { await srv.close(); cleanup(root); }
+});
+
+test('prova guardada: falha volta como falha; cenário mudado depois da rodada perde a prova, com aviso', async () => {
+  const srv = await app({ bola: true });
+  const root = gitRepo({ '.lastro/profile.json': PROFILE, '.lastro/scenarios/inquilino.json': JSON.stringify(TENANT) });
+  try {
+    await run(root, srv.url);
+    const later = new Date(NOW.getTime() + 86400000);
+    const f = ctl(await runCheck({ root, now: later }), 'AUTH-029');
+    assert.equal(f.state, 'failed');
+    assert.equal(f.evidence.source, 'verifier-scenario');
+    assert.match(f.findings[0].message, /passo 2/);
+    fs.writeFileSync(path.join(root, '.lastro', 'scenarios', 'inquilino.json'), JSON.stringify({ ...TENANT, title: 'Outro título' }));
+    const r = await runCheck({ root, now: later });
+    assert.equal(ctl(r, 'AUTH-029').state, 'unverified');
+    assert.ok(r.warnings.some((w) => /o arquivo do cenário mudou desde a rodada/.test(w)), JSON.stringify(r.warnings));
+  } finally { await srv.close(); cleanup(root); }
+});
+
+test('prova guardada: registro de cenário adulterado invalida o arquivo inteiro (falha fechada)', () => {
+  const PS = require('../src/probestore');
+  const base = { schemaVersion: 1, catalog: '0.1.0', updatedAt: NOW.toISOString(), entries: {} };
+  const ok = { passed: 1, negative: true, failed: [], files: [{ file: '.lastro/scenarios/a.json', sha256: 'a'.repeat(64) }], collectedAt: NOW.toISOString(), origin: 'http://127.0.0.1:3000' };
+  assert.deepEqual(PS.validateRecord({ ...base, scenarios: { 'AUTH-029': ok } }), []);
+  for (const bad of [{ ...ok, files: [{ file: '../fora.json', sha256: 'a'.repeat(64) }] }, { ...ok, files: [] }, { ...ok, passed: -1 }, { ...ok, origin: 'http://x/caminho' }, { ...ok, negative: 'sim' }]) {
+    assert.ok(PS.validateRecord({ ...base, scenarios: { 'AUTH-029': bad } }).length > 0, JSON.stringify(bad).slice(0, 80));
+  }
 });

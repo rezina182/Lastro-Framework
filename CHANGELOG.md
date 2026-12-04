@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (prova dos cenários guardada)
+- A rodada que executa os cenários grava a prova em `.lastro/probes.json` (passaram, passo negativo, falhas e o SHA-256 de cada arquivo, nunca o corpo da resposta). A rodada sem `--auth` reaproveita por 30 dias, com a data: falha volta como falha, cenário que mudou perde a prova com aviso, e a revisão no PR é conferida de novo nesta execução. Rodada inconclusiva não apaga a prova anterior; registro adulterado invalida o arquivo. Veja [docs/CENARIOS.md](docs/CENARIOS.md#prova-guardada).
+
 ### Corrigido (sonda de inatividade com staging que dorme, lição L-B20)
 - Depois da espera do AUTH-024, a rota protegida sem resposta é pedida de novo, até duas vezes, com o mesmo intervalo da primeira tentativa da rodada. Na rodada do App B, a hospedagem do staging dormiu durante os 33 minutos parados e o controle ficou inconclusivo. A requisição que não chega ao servidor não renova a sessão, então a tentativa nova não esconde a falha; sem resposta nas três, continua inconclusivo.
 

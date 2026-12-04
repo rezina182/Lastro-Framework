@@ -296,7 +296,7 @@ async function runCheck(opts = {}) {
   // Teste como prova (testproof.js): resultado JUnit do CI, testes marcados com o ID do controle manual.
   let testProof = null;
   let github = null;
-  if (opts.github && (opts.testResults || opts.auth || opts.active)) {
+  if (opts.github) {
     const slug = opts.githubRepo || repoFromGit(root);
     if (slug && GITHUB_SLUG.test(slug)) github = { slug, client: githubClient({ token: (opts.env || process.env)[GITHUB_TOKEN_ENV] || null, fetchImpl: opts.githubFetch }) };
   }
@@ -324,6 +324,22 @@ async function runCheck(opts = {}) {
   const measured = {};
   const reused = [];
   const reuseEvidence = (e) => ({ source: 'verifier-http', collectedAt: e.collectedAt, expiresAt: PS.expiresAt(e), reused: true });
+
+  // Cenários: a rodada que os executa grava a prova; a que não executa reaproveita a guardada (30 dias, mesmo alvo),
+  // só se nenhum arquivo do cenário mudou. A revisão no PR é conferida de novo nesta execução (--github).
+  const measuredScenarios = scenarioProof && runOrigin ? SC.toStored(scenarioProof.byControl, { now, origin: runOrigin }) : {};
+  const reusedScenarios = new Map();
+  if (!scenarioProof && stored.record && stored.record.scenarios) {
+    const entries = [...wanted].map((id) => [id, PS.reusableScenario(stored.record, id, { now, allowedOrigins })]).filter(([, e]) => e);
+    const files = [...new Set(entries.flatMap(([, e]) => e.files.map((f) => f.file)))];
+    const reviews = files.length ? await TP.reviewsOf(root, files, github && github.client, github && github.slug) : new Map();
+    let changed = 0;
+    for (const [id, e] of entries) {
+      const p = SC.fromStored(e, ctx, reviews);
+      if (p) reusedScenarios.set(id, { p, e }); else changed += 1;
+    }
+    if (changed) warnings.push(`${changed} controle(s) têm prova de cenário guardada em ${PS.FILE}, mas o arquivo do cenário mudou desde a rodada: a prova antiga não vale. Rode com --url e --auth para provar o cenário novo.`);
+  }
 
   const controls = [];
   let notApplicable = 0;
@@ -374,6 +390,13 @@ async function runCheck(opts = {}) {
       }
       if (testProof) r = TP.applyTestProof(r, testProof.byControl.get(c.id), c, now);
       if (scenarioProof) r = TP.applyTestProof(r, scenarioProof.byControl.get(c.id), c, now, SC.SCENARIO_KIND);
+      else if (reusedScenarios.has(c.id)) {
+        const { p, e } = reusedScenarios.get(c.id);
+        r = TP.applyTestProof(r, p, c, new Date(e.collectedAt), SC.SCENARIO_KIND);
+        r = { ...r, notes: [PS.scenarioReuseNote(e), ...(r.notes || [])] };
+        if (r.evidence && r.evidence.source === 'verifier-scenario') r.evidence = { ...r.evidence, reused: true, expiresAt: PS.expiresAt(e) };
+        reused.push({ id: c.id, mode: 'auth', at: e.collectedAt });
+      }
     }
 
     const controlRisk = risks.find((rk) => rk.control === c.id && rk.scope === 'control' && validRisk(rk)) || null;
@@ -398,8 +421,8 @@ async function runCheck(opts = {}) {
 
   // Grava o que as sondas mediram agora, junto do que estava guardado e ainda vale. Erro ao gravar vira aviso.
   let probesSaved = null;
-  if (runOrigin && opts.saveProbes !== false && Object.keys(measured).length) {
-    try { probesSaved = PS.saveRecord(root, PS.mergeRecord(stored.record, measured, { now, catalogVersion: catalog.version })); } catch (e) { warnings.push(`Não foi possível gravar ${PS.FILE} (${String(e.message).slice(0, 120)}): a próxima execução sem --url não terá a prova destas sondas.`); }
+  if (runOrigin && opts.saveProbes !== false && (Object.keys(measured).length || Object.keys(measuredScenarios).length)) {
+    try { probesSaved = PS.saveRecord(root, PS.mergeRecord(stored.record, measured, { now, catalogVersion: catalog.version, scenarios: measuredScenarios })); } catch (e) { warnings.push(`Não foi possível gravar ${PS.FILE} (${String(e.message).slice(0, 120)}): a próxima execução sem --url não terá a prova destas sondas.`); }
   }
   if (reused.length) {
     const oldest = reused.map((x) => x.at).sort()[0];
