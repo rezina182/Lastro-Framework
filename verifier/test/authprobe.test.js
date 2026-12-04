@@ -322,6 +322,21 @@ test('AUTH-024: servidor que encerra a sessão parada passa, e passar só vira n
   assert.ok(!quick.notes.some((n) => /parada/.test(n)));
 });
 
+test('AUTH-024: servidor que dormiu durante a espera é acordado e testado; sem acordar, fica inconclusivo', async () => {
+  // Dorme depois de 2 s sem tráfego e derruba as 2 primeiras requisições: a sonda tenta de novo e mede a sessão.
+  const woke = (await probeIdle({ idleMs: 2800, coldStart: { afterMs: 2000, drops: 2 } }, { ...CFG, idleTimeout: { seconds: 3 } })).results['AUTH-024'];
+  assert.deepEqual(woke.findings, []);
+  assert.ok(woke.notes.some((n) => /foi recusada em \/api\/me/.test(n)), woke.notes.join(' | '));
+  // Sem expiração no servidor, o achado continua aparecendo depois de acordar (a tentativa nova não esconde a falha).
+  const bad = (await probeIdle({ coldStart: { afterMs: 800, drops: 1 } }, { ...CFG, idleTimeout: { seconds: 1 } })).results['AUTH-024'];
+  assert.equal(bad.findings.length, 1);
+  // Nunca acorda: inconclusivo, com o número de tentativas, e nunca "passou".
+  const dead = (await probeIdle({ idleMs: 2800, coldStart: { afterMs: 2000, drops: 99 } }, { ...CFG, idleTimeout: { seconds: 3 } })).results['AUTH-024'];
+  assert.deepEqual(dead.findings, []);
+  assert.ok(dead.notes.some((n) => /inatividade inconclusiva: .* em 3 tentativas/.test(n)), dead.notes.join(' | '));
+  assert.equal(dead.tested, 1, 'só a validade do cookie foi testada');
+});
+
 test('AUTH-024: o esquema aceita idleTimeout de 1 a 1800 s e recusa o resto', () => {
   const { validateAuthProbes } = require('../src/authschema');
   const base = { login: { path: '/login' }, accounts: CFG.accounts, protected: '/api/me' };

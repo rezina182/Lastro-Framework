@@ -55,6 +55,14 @@ function app(opt = {}) {
       const url = req.url;
       // flakyProtected: N primeiras chamadas a /api/me caem (conexão fechada), como um staging que "acorda" devagar.
       if (url === '/api/me' && opt.flakyProtected && (stats.flaky = (stats.flaky || 0) + 1) <= opt.flakyProtected) { req.socket.destroy(); return undefined; }
+      // coldStart: { afterMs, drops }: depois de afterMs sem nenhuma requisição, o servidor "dormiu" e as próximas
+      // `drops` requisições caem sem chegar à aplicação (nem à sessão), como numa hospedagem gratuita.
+      if (opt.coldStart) {
+        const quiet = stats.lastReq && Date.now() - stats.lastReq > opt.coldStart.afterMs;
+        stats.lastReq = Date.now();
+        if (quiet) stats.coldLeft = opt.coldStart.drops;
+        if (stats.coldLeft > 0) { stats.coldLeft -= 1; req.socket.destroy(); return undefined; }
+      }
       if (url === '/login' && req.method === 'POST') {
         // limited: o limitador do app bloqueia o login (HTTP 429), como depois de uma rodada com --active.
         if (opt.limited) return send(429, { error: 'muitas tentativas' });

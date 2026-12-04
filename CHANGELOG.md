@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Corrigido (sonda de inatividade com staging que dorme, lição L-B20)
+- Depois da espera do AUTH-024, a rota protegida sem resposta é pedida de novo, até duas vezes, com o mesmo intervalo da primeira tentativa da rodada. Na rodada do App B, a hospedagem do staging dormiu durante os 33 minutos parados e o controle ficou inconclusivo. A requisição que não chega ao servidor não renova a sessão, então a tentativa nova não esconde a falha; sem resposta nas três, continua inconclusivo.
+
 ### Adicionado (playbook executável e agente QA de SI)
 - **Cenários em `.lastro/scenarios/*.json`:** o passo a passo de um controle manual escrito para a máquina (quem pede, o quê, o que o servidor deve responder). O motor executa com `--auth` ou `--active` e `--confirm-non-production`, nunca na URL de produção, com host fixo em `--url`. Passo negativo não atendido derruba o controle com prova de máquina; cenário que passa, com passo negativo e PR aprovado por outra pessoa (`--github`), verifica; sem isso, prova parcial; preparação que falha ou sem resposta é inconclusivo. Arquivo inválido é ignorado com aviso. O corpo da resposta nunca vai para o relatório. Veja [docs/CENARIOS.md](docs/CENARIOS.md).
 - **Agente `lastro-qa-si`** (QA de Segurança da Informação) e skill **`lastro-cenarios`**: um tema por vez, escolhe entre cenário, teste marcado, leitura do código ou pessoa para cada controle sem prova, roda no staging com aviso, manda a falha para correção e prepara um PR por tema.
