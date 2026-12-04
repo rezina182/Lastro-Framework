@@ -17,9 +17,9 @@ Depois, escolha o agente **lastro** no seletor de agentes do chat (canto inferio
 |---|---|
 | Para cada funcionalidade (login, upload, API...), a skill `lastro-requisitos` entrega requisitos, decisões de arquitetura, ameaças e os testes que provam cada requisito, **antes** do código | `lastro check` e triagem, correção previsível numa branch, testes automatizados a partir do playbook, revisão do modelo de ameaças e preparo do PR |
 
-Ele carrega o steering e as skills do projeto (`resources`) e para nos pontos de decisão humana: gravar atestação, risco aceito, decisão de ameaça e baseline; rodar sondas HTTP; rodar testes de repositório de terceiros; e publicar. As permissões do agente **negam** `git commit`, `git push`, `gh pr create` e `gh pr merge`: ele prepara, você publica.
+Ele carrega o steering e as skills do projeto (`resources`) e para nos pontos de decisão humana: gravar atestação, risco aceito, decisão de ameaça e baseline; rodar sondas HTTP; rodar testes de repositório de terceiros; e publicar. Para publicar, o agente **pergunta se pode subir o PR**; com o seu sim, faz o commit, o push da branch de trabalho e abre o PR (`lastro pr-open`), e o hook pede a confirmação de novo. As permissões do agente **negam** merge, aprovação de PR, release, publicação de pacote e force push: quem aceita o PR é você, no GitHub. A branch principal precisa de proteção com aprovação obrigatória (o `lastro check --github` confere, AG-009).
 
-O segundo agente, `lastro-qa-si`, é o QA de SI (Segurança da Informação), não um QA funcional. Para um tema, ele escolhe a prova de cada controle manual sem prova (cenário executável, teste marcado, leitura do código ou, por último, pessoa), escreve tudo numa branch, roda no staging com o seu aviso, manda o que falha para correção e prepara um PR por tema. As mesmas permissões negam commit, push e PR.
+O segundo agente, `lastro-qa-si`, é o QA de SI (Segurança da Informação), não um QA funcional. Para um tema, ele escolhe a prova de cada controle manual sem prova (cenário executável, teste marcado, leitura do código ou, por último, pessoa), escreve tudo numa branch, roda no staging com o seu aviso, manda o que falha para correção e prepara um PR por tema. Ele segue a mesma regra de publicação: pergunta, sobe o PR do tema com o seu sim, e o merge é seu.
 
 ## Skills
 
@@ -34,7 +34,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-cenarios` | Escrever o playbook de um controle como cenário em `.lastro/scenarios/`, que o kit executa no staging com as contas de teste ([CENARIOS.md](CENARIOS.md)) |
 | `lastro-processo` | Confirmar com o usuário se o processo é AI-DLC (com spec), assistido por IA ou sem IA, comparar com `lastro processo` e preparar o bloco `process` do perfil |
 | `lastro-atestar` | Preparar a atestação de um controle manual e a validação por outra pessoa com `lastro atestar`, mostrando o que muda e o que não muda; quem grava é a pessoa |
-| `lastro-pr` | Preparar a descrição do PR para o tech lead e entregar ao usuário os comandos de commit, push e PR |
+| `lastro-pr` | Preparar a descrição do PR para o tech lead, perguntar se pode subir e, com o sim, fazer o commit, o push da branch de trabalho e abrir o PR (`lastro pr-open`). O merge é do usuário |
 
 ## Steering
 
@@ -53,7 +53,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | Hook | Gatilho | O que faz |
 |---|---|---|
 | `lastro-protect` | antes de escrita e de terminal | Pede confirmação antes de mexer em `.lastro/status.json`, `.lastro/risks/`, `.lastro/decisions/`, `.lastro/threat-model.json`, `.lastro/baseline.json`, `.lastro/system.json`, `.lastro/probes.json`, ou rodar `lastro baseline --write`, `lastro atestar ... --write`, `lastro processo ... --write` ou `lastro adr novo ... --write` |
-| `lastro-publish` | antes de comando de terminal | **Bloqueia** (saída 2) `git push`, `gh pr create/merge/review/ready`, `gh release create`, `gh api` de PR, merge ou release, e `npm publish` vindos do agente. `git stash push` e `gh pr view` passam |
+| `lastro-publish` | antes de comando de terminal | **Pergunta** antes do push de uma branch de trabalho pelo nome (`git push -u origin lastro/<tema>`) e da abertura do PR (`lastro pr-open` ou `gh pr create`). **Bloqueia** (saída 2) push na branch principal ou de entrega, push sem branch explícita, force push, apagar branch, `--all`/`--mirror`/`--tags`, push encadeado com outros comandos, `gh pr merge/review/ready`, `gh release create`, `gh api` de PR, merge ou release, e `npm publish`. `git stash push` e `gh pr view` passam |
 | `lastro-stop` | quando o agente termina | Roda `lastro check` (só leitura, sem rede). Com achado novo alto ou crítico, pede ao agente para continuar e tratar o achado, **uma vez por sessão**, para não entrar em ciclo |
 
 Os três usam só Node, sem rede. O `lastro-stop` acha o kit pela variável `LASTRO_CLI` (caminho do `verifier/bin/lastro.js`) ou pelo pacote instalado no projeto. O caminho nunca é gravado no repositório, para não expor a pasta pessoal de ninguém. Sem kit, sem perfil ou com erro, ele não faz nada. Por isso o `lastro adapter kiro` avisa quando a variável não está definida e mostra o comando para defini-la na sua conta, no Windows (`[Environment]::SetEnvironmentVariable('LASTRO_CLI', '...', 'User')`) e no macOS e Linux (`export LASTRO_CLI=...`).
@@ -78,5 +78,5 @@ Os escopos são os pacotes do catálogo: `core`, `web`, `auth`, `pii`, `realtime
 ## O que o adaptador não faz
 
 - Não decide por você. O agente propõe o texto de uma atestação, de um risco aceito ou de uma decisão de ameaça; quem confirma é uma pessoa.
-- Não publica. Commit, push e PR são seus.
+- Não publica sem você. Sobe a branch e abre o PR só depois do seu sim; merge, aprovação, push na branch principal e publicação de pacote são seus.
 - Não substitui o CI. Steering orienta, hook ajuda, e o portão é o `lastro check` no pipeline.

@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'test-results', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'codeowner', 'controls', 'threats']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'test-results', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'title', 'body-file', 'base', 'head', 'codeowner', 'controls', 'threats']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -128,6 +128,10 @@ Uso:
                                              controles ligados. A "aceita" vira prova parcial dos controles de desenho
   lastro adr novo "Título" --controls ID,ID [--threats TM-S-web] [--write]
                                              rascunho de decisão (status "proposta"). Sem --write, só mostra o texto
+  lastro pr-open --title "Título" --body-file ARQ.md [--base main] [--head BRANCH]
+                                             abre o PR da branch de trabalho pela API do GitHub (sem gh). Nunca a
+                                             partir da branch principal; o merge é de uma pessoa. Token em
+                                             LASTRO_GITHUB_TOKEN ou GITHUB_TOKEN, com Pull requests: write
   lastro pr-comment --file ARQ.md --repo DONO/NOME --pr N
                                              cria ou atualiza o comentário do LASTRO no PR (o gravado por
                                              check --pr-comment), pela API do GitHub. Token em GITHUB_TOKEN, com
@@ -805,6 +809,31 @@ async function main(argv) {
     try { fs.writeFileSync(file, text, { flag: 'wx' }); } catch (e) { console.error(`${rel} já existe: não sobrescrevo.`); return 3; }
     console.log(`Rascunho gravado em ${rel}, com status "proposta". Preencha o texto, e quem decidir muda para "aceita" e põe o nome em decidiuPor, no PR.`);
     return 0;
+  }
+
+  if (cmd === 'pr-open') {
+    // Abre o PR da branch atual (ou --head) pela API do GitHub. O hook lastro-publish pede a confirmação da pessoa.
+    const { openPr } = require('../src/propen');
+    const { repoFromGit } = require('../src/github');
+    const { execFileSync } = require('node:child_process');
+    const str = (k) => (flags[k] && flags[k] !== true ? String(flags[k]) : null);
+    const file = str('body-file');
+    const title = str('title');
+    if (!file || !title) { console.error('Uso: lastro pr-open --title "Título" --body-file descricao.md [--base main] [--head branch] [--repo dono/nome] (token em LASTRO_GITHUB_TOKEN ou GITHUB_TOKEN)'); return 3; }
+    let body;
+    try { body = fs.readFileSync(path.resolve(file), 'utf8'); } catch (e) { console.error(`Não foi possível ler ${file}.`); return 3; }
+    let head = str('head');
+    if (!head) { try { head = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch (e) { head = null; } }
+    const repo = str('repo') || repoFromGit(root);
+    try {
+      const pr = await openPr({ repo, head, base: str('base') || 'main', title, body, token: process.env.LASTRO_GITHUB_TOKEN || process.env.GITHUB_TOKEN || null });
+      console.log(`${pr.existed ? 'PR já aberto' : 'PR aberto'}: #${pr.number} ${pr.url}`);
+      console.log('Quem aceita o PR é uma pessoa, no GitHub, depois do CI verde e da revisão.');
+      return 0;
+    } catch (e) {
+      console.error(`PR não aberto: ${e.message}`);
+      return 3;
+    }
   }
 
   if (cmd === 'pr-comment') {

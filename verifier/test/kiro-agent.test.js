@@ -52,7 +52,9 @@ test('agentes LASTRO: front matter válido para o IDE (sem "hooks"), recursos de
     assert.ok(!/^hooks:/m.test(fm), 'o IDE ignora agente com o campo hooks');
     for (const r of ['file://.kiro/steering/**/*.md', 'skill://.kiro/skills/**/SKILL.md']) assert.ok(fm.includes(r), `${agent.name}: ${r}`);
     assert.match(fm, /effect: deny/);
-    for (const c of ['git push*', 'gh pr create*', 'gh pr merge*', 'git commit*']) assert.ok(fm.includes(`"${c}"`), `${agent.name}: ${c}`);
+    // Push da branch de trabalho e abertura do PR passam pela confirmação do hook lastro-publish; o resto é negado.
+    for (const c of ['gh pr merge*', 'gh pr review*', 'gh release*', 'npm publish*', 'git push --force*', 'git push -f*']) assert.ok(fm.includes(`"${c}"`), `${agent.name}: ${c}`);
+    assert.match(t, /pergunte|Pergunte/, `${agent.name}: pergunta antes de publicar`);
     for (const s of cites[name]) assert.ok(t.includes(s), `${agent.name} cita ${s}`);
   }
 });
@@ -106,13 +108,26 @@ test('hooks: formato v1, gatilhos certos e nenhum acesso a rede (o próprio AG-0
   } finally { cleanup(root); }
 });
 
-test('hook de publicação: bloqueia push, PR, merge, release e publish do agente; deixa o resto passar', () => {
+test('hook de publicação: pergunta antes do push da branch de trabalho e do PR; bloqueia main, force, merge, release e publish', () => {
   const run = (payload) => spawnSync(process.execPath, [hookFile('lastro-publish.js')], { input: typeof payload === 'string' ? payload : JSON.stringify(payload), encoding: 'utf8' });
   const shell = (command) => ({ hook_event_name: 'PreToolUse', tool_name: 'execute_pwsh', tool_input: { command } });
-  for (const cmd of ['git push origin main', 'git push -u origin lastro/fix-1', 'git -c user.name=x push', 'git add . && git commit -m x && git push', 'gh pr create --title x', 'gh pr merge 12', 'gh release create v1', 'npm publish', 'gh api repos/o/r/pulls -f title=x']) {
+  // Pergunta: a pessoa aprova ou recusa no Kiro.
+  for (const cmd of ['git push -u origin lastro/fix-1', 'git push origin feature/x', 'git push --set-upstream origin lastro/qa-si-auth', 'node verifier/bin/lastro.js pr-open --title "x" --body-file pr.md', 'gh pr create --title x']) {
+    const r = run(shell(cmd));
+    assert.equal(r.status, 0, cmd);
+    const out = JSON.parse(r.stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, 'ask', cmd);
+    assert.match(out.permissionDecisionReason, /^LASTRO: o agente quer (publicar a branch|abrir um PR)/, cmd);
+  }
+  assert.match(JSON.parse(run(shell('git push -u origin lastro/fix-1')).stdout).hookSpecificOutput.permissionDecisionReason, /branch "lastro\/fix-1" em origin/);
+  // Bloqueia: branch principal, sem branch explícita, force, delete, encadeado, merge, release e publicação.
+  for (const cmd of ['git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push origin lastro/x:main', 'git push origin release/1.0', 'git push', 'git push origin',
+    'git -c user.name=x push', 'git push -f origin lastro/x', 'git push --force-with-lease origin lastro/x', 'git push origin +lastro/x', 'git push origin :lastro/x', 'git push --delete origin lastro/x',
+    'git push --all origin', 'git push --tags origin', 'git add . && git commit -m x && git push origin lastro/x', 'git push origin lastro/x; git push origin main',
+    'lastro pr-open --title x --body-file a.md && gh pr merge 1', 'gh pr merge 12', 'gh pr review 12 --approve', 'gh release create v1', 'npm publish', 'gh api repos/o/r/pulls -f title=x']) {
     const r = run(shell(cmd));
     assert.equal(r.status, 2, cmd);
-    assert.match(r.stderr, /o agente não publica/, cmd);
+    assert.match(r.stderr, /^LASTRO: o agente não/, cmd);
   }
   for (const cmd of ['git status', 'git stash push -m wip', 'git diff', 'npm test', 'node verifier/bin/lastro.js fix --write', 'gh pr view 12', 'git log --oneline']) {
     const r = run(shell(cmd));

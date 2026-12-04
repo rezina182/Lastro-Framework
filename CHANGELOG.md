@@ -4,6 +4,11 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Mudado (o agente sobe o PR quando a pessoa deixa)
+- Hook `lastro-publish`: o push de uma branch de trabalho pelo nome e a abertura do PR passam a **pedir confirmação** no Kiro, em vez de bloquear. Continuam bloqueados push na branch principal ou de entrega, push sem branch explícita, force push, apagar branch, `--all`/`--mirror`/`--tags`, push encadeado com outros comandos, merge, aprovação, release e publicação. Entrada grande demais para conferir agora bloqueia (antes passava).
+- `lastro pr-open`: abre o PR da branch de trabalho pela API do GitHub, sem precisar do `gh`. Recusa a branch principal como origem, devolve o PR já aberto em vez de abrir outro, nunca faz merge e não deixa o token em mensagem.
+- Agentes `lastro` e `lastro-qa-si` e skill `lastro-pr`: perguntam "posso subir o PR?", e com o sim fazem o commit, o push e abrem o PR. As permissões negam merge, aprovação, release, publicação e force push.
+
 ### Adicionado (detectores no código: cifra, log e TLS entre serviços)
 - Prova assistida de quatro controles manuais: **CORE-045** (DES, 3DES, RC4, Blowfish, modo ECB e `createCipher` em JS e Python), **CORE-028** e **PII-003** (senha, token, segredo, corpo ou cabeçalhos inteiros da requisição no log; texto entre aspas, tamanho e máscara não contam) e **CORE-049** (`sslmode=disable`, `ssl: false` ou `tls: false` em cliente de banco, fila ou cache). Achou: o controle falha com prova de máquina (médio). Não achou: nota do que foi lido e do que falta. `lastro-ignore weak-cipher|sensitive-log|plaintext-service: motivo` justifica.
 - Bench: P-024 a P-026 e as gêmeas C-033 a C-035. Resultado: 42 de 46, 0 falso positivo em 35 limpas. Sem achado nos clones dos Apps A, B e C.
