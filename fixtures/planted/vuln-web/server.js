@@ -41,6 +41,11 @@ const server = http.createServer((req, res) => {
       res.setHeader('Set-Cookie', 'sid=abc123; Path=/');
       return send(res, 200, 'text/html; charset=utf-8', '<!doctype html><html><body><h1>Loja</h1></body></html>');
     }
+    // D-012: redirecionamento aberto. /entrar?next=https://outro-site leva para qualquer destino.
+    if (url.pathname === '/entrar' && req.method === 'GET') {
+      res.writeHead(302, { Location: url.searchParams.get('next') || '/' });
+      return res.end();
+    }
     if (url.pathname === '/login' && req.method === 'POST') {
       let body = {};
       try { body = JSON.parse(raw || '{}'); } catch (e) { body = {}; }

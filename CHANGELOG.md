@@ -4,6 +4,10 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (sonda de redirecionamento)
+- **WEB-015 em execução** (`redirectProbe` em `verifier/src/assist.js`): com `--url`, pede as rotas de `profile.redirectProbes` (ou o login, com `next`, `redirect` e `returnTo`) com o destino `lastro-sonda.invalid` em três formatos. Só faz GET, não segue o redirecionamento e usa um domínio que não resolve. Se mandar para fora (Location ou corpo da página), o controle falha com prova de máquina (média); se recusar, vira nota. O resultado se junta à leitura do código do mesmo controle. O esquema do perfil ganhou `redirectProbes` (até 10 rotas, caminho e parâmetro validados).
+- **Bench:** D-012 (redirecionamento aberto no `vuln-web`) e o gêmeo C-030 no `clean-web`. Resultado: 37 de 41 (90%), 0 falso positivo em 30 limpas.
+
 ### Adicionado (contribuição)
 - **Modelo de PR** (`.github/pull_request_template.md`), com o que muda, onde olhar com atenção, o que é leitura rápida, o que não muda, a validação e o checklist do revisor. O CONTRIBUTING ganhou as regras de tamanho: um assunto por PR, dividir quando o código passa de algumas centenas de linhas, refatoração separada, e dizer ao revisor onde está o risco.
 

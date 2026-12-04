@@ -116,3 +116,57 @@ test('motor: a prova assistida reprova o controle manual com prova de máquina; 
     }
   } finally { cleanup(ok); }
 });
+
+// --- WEB-015 em execução: só GET, sem seguir o redirecionamento -----------------------------------------
+
+/** Aplicação simulada: guarda as requisições e responde pela função dada. */
+const fakeHttp = (respond) => {
+  const calls = [];
+  return { calls, ctx: { url: 'http://127.0.0.1:1', files: [], read: () => null, fetch: async (p, o = {}) => { calls.push({ p, o }); return { ok: true, ...respond(new URL(p, 'http://app.local/')) }; } } };
+};
+const PROFILE = { redirectProbes: [{ path: '/entrar', param: 'next' }] };
+
+test('WEB-015 em execução: Location para o host de teste, com URL, "//" ou "/\\", é achado médio', async () => {
+  for (const make of [(n) => n, (n) => n.replace(/^https:/, ''), (n) => n.replace(/^https:\/\//, '/\\')]) {
+    const { ctx, calls } = fakeHttp((u) => ({ status: 302, headers: { location: make(u.searchParams.get('next')) }, body: '' }));
+    const r = await A.redirectProbe(ctx, PROFILE);
+    assert.equal(r.findings.length, 1);
+    assert.equal(r.findings[0].severity, 'medium');
+    assert.match(r.findings[0].message, /leva para fora da aplicação/);
+    assert.ok(calls.every((c) => !c.o.method && !c.o.maxRedirects), 'só GET e sem seguir redirecionamento');
+    assert.ok(calls.every((c) => c.p.startsWith('/entrar?next=')), 'nunca pede outro host');
+  }
+});
+
+test('WEB-015 em execução: redirecionamento pelo corpo da página também conta', async () => {
+  const { ctx } = fakeHttp((u) => ({ status: 200, headers: {}, body: `<meta http-equiv="refresh" content="0; url=${u.searchParams.get('next')}">` }));
+  assert.equal((await A.redirectProbe(ctx, PROFILE)).findings.length, 1);
+});
+
+test('WEB-015 em execução: destino interno, 404 ou rota que ignora o parâmetro viram só nota', async () => {
+  for (const respond of [() => ({ status: 302, headers: { location: '/' }, body: '' }), () => ({ status: 404, headers: {}, body: 'não' }), () => ({ status: 200, headers: {}, body: '<p>Entrar</p>' })]) {
+    const { ctx, calls } = fakeHttp(respond);
+    const r = await A.redirectProbe(ctx, PROFILE);
+    assert.equal(r.findings.length, 0);
+    assert.equal(calls.length, 3, 'três formatos de destino');
+    assert.match(r.notes[0], /recusaram destino externo/);
+  }
+  // Sem rota declarada nem login no perfil: nada a testar, e a nota diz como declarar.
+  const { ctx, calls } = fakeHttp(() => ({ status: 200, headers: {}, body: '' }));
+  const none = await A.redirectProbe(ctx, {});
+  assert.equal(calls.length, 0);
+  assert.match(none.notes[0], /profile\.redirectProbes/);
+  // Com só o login no perfil, testa os parâmetros mais comuns nele.
+  const viaLogin = fakeHttp(() => ({ status: 200, headers: {}, body: '' }));
+  await A.redirectProbe(viaLogin.ctx, { paths: { login: '/login' } });
+  assert.deepEqual([...new Set(viaLogin.calls.map((c) => c.p.split('=')[0]))], ['/login?next', '/login?redirect', '/login?returnTo']);
+});
+
+test('perfil: redirectProbes valida caminho e parâmetro', () => {
+  const { validateProfile } = require('../src/schema');
+  const base = JSON.parse(profileJson({ webApp: true }));
+  assert.deepEqual(validateProfile({ ...base, redirectProbes: [{ path: '/entrar', param: 'next' }] }), []);
+  for (const bad of [[{ path: 'entrar', param: 'next' }], [{ path: '//x', param: 'next' }], [{ path: '/a/../b', param: 'next' }], [{ path: '/e', param: 'a b' }], [{ path: '/e' }], [{ path: '/e', param: 'n', extra: 1 }], 'x']) {
+    assert.ok(validateProfile({ ...base, redirectProbes: bad }).length > 0, JSON.stringify(bad));
+  }
+});

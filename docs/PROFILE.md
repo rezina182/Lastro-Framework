@@ -24,6 +24,16 @@ O pacote `core` sempre se aplica.
 
 O bloco opcional `authProbes` declara o login, os nomes das variáveis de ambiente com duas contas de teste e as rotas que as sondas autenticadas vão testar (`lastro check --auth`). Veja [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md). O perfil nunca guarda senha, só o nome da variável.
 
+## Rotas de redirecionamento
+
+O campo opcional `redirectProbes` lista até 10 rotas que redirecionam para um destino vindo da requisição, para a sonda do WEB-015 (`lastro check --url`):
+
+```json
+"redirectProbes": [{ "path": "/entrar", "param": "next" }]
+```
+
+A sonda pede a rota com o parâmetro apontando para `lastro-sonda.invalid`, em três formatos (`https://...`, `//...` e `/\...`). Ela só faz GET e nunca segue o redirecionamento, e o domínio `.invalid` não resolve: nenhuma requisição sai da aplicação. Se a resposta mandar para esse domínio (cabeçalho `Location` ou redirecionamento no corpo da página), o WEB-015 falha com prova de máquina. Se recusar, vira só nota. Sem `redirectProbes`, a sonda testa o `paths.login` com `next`, `redirect` e `returnTo`.
+
 ## Campos opcionais
 
 ```json

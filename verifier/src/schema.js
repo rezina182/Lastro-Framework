@@ -202,7 +202,20 @@ function validateLessons(l) {
 function validateProfile(p) {
   const errs = [];
   if (!isObj(p)) return ['profile.json: deve ser objeto'];
-  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes', 'process'], 'profile', errs);
+  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes', 'process', 'redirectProbes'], 'profile', errs);
+  // Rotas que redirecionam para um destino da requisição (WEB-015): a sonda só faz GET e não segue o redirecionamento.
+  if (p.redirectProbes !== undefined) {
+    if (!Array.isArray(p.redirectProbes) || p.redirectProbes.length > 10) errs.push('profile.redirectProbes: lista de até 10 itens');
+    else {
+      p.redirectProbes.forEach((d, i) => {
+        const w = `profile.redirectProbes[${i}]`;
+        if (!isObj(d)) { errs.push(`${w}: deve ser objeto`); return; }
+        checkKeys(d, ['path', 'param'], [], w, errs);
+        if (typeof d.path !== 'string' || !/^\/[\w\-./~%]*$/.test(d.path) || d.path.startsWith('//') || d.path.includes('..')) errs.push(`${w}.path: caminho da aplicação, começando com uma "/"`);
+        if (typeof d.param !== 'string' || !/^[\w.-]{1,40}$/.test(d.param)) errs.push(`${w}.param: nome do parâmetro (letras, números, ponto, hífen ou sublinhado)`);
+      });
+    }
+  }
   if (p.authProbes !== undefined) errs.push(...validateAuthProbes(p.authProbes));
   if (p.context !== undefined) {
     if (!isObj(p.context)) errs.push('profile.context: deve ser objeto');

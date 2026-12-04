@@ -17,6 +17,7 @@
     "oauthProvider": false
   },
   "paths": { "health": "/health", "login": "/login" },
+  "redirectProbes": [{ "path": "/entrar", "param": "next" }],
   "authProbes": {
     "login": { "path": "/login" },
     "accounts": {

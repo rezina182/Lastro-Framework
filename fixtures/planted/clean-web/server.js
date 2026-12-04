@@ -31,6 +31,13 @@ const server = http.createServer((req, res) => {
   req.on('data', (c) => { raw += c; });
   return req.on('end', () => {
     if (req.method === 'OPTIONS') return send(res, 204, 'text/plain', '');
+    // Gêmeo de D-012: só aceita caminho interno; "//outro-site", "/\outro-site" e URL completa voltam para "/".
+    if (url.pathname === '/entrar' && req.method === 'GET') {
+      const next = url.searchParams.get('next') || '/';
+      const interno = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\');
+      res.setHeader('Location', interno ? next : '/');
+      return send(res, 302, 'text/plain; charset=utf-8', '');
+    }
     if (url.pathname === '/' && req.method === 'GET') {
       res.setHeader('Set-Cookie', `__Host-sid=abc123; ${COOKIE_FLAGS}`);
       return send(res, 200, 'text/html; charset=utf-8', '<!doctype html><html><body><h1>Loja</h1></body></html>');

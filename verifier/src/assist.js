@@ -190,6 +190,53 @@ async function contentTypes(ctx) {
   return r;
 }
 
+// --- Redirecionamento aberto em execução (WEB-015) ---------------------------------------------------------
+// Só GET, sem seguir o redirecionamento (maxRedirects 0): a requisição nunca sai da aplicação. O destino de teste
+// é um domínio .invalid, que não resolve. Rotas: as de profile.redirectProbes e, sem elas, o login do perfil com os
+// parâmetros mais comuns.
+const PROBE_HOST = 'lastro-sonda.invalid';
+const COMMON_PARAMS = ['next', 'redirect', 'returnTo'];
+const PAYLOADS = [`https://${PROBE_HOST}/x`, `//${PROBE_HOST}/x`, `/\\${PROBE_HOST}/x`];
+
+/** O destino aponta para o host de teste? Resolve relativo à própria aplicação, como o navegador faria. */
+function leavesTo(location) {
+  try { return new URL(String(location).trim().replace(/\\/g, '/'), 'https://app.local/').hostname === PROBE_HOST; } catch { return false; }
+}
+
+async function redirectProbe(ctx, profile) {
+  const r = result();
+  const declared = (profile && profile.redirectProbes) || [];
+  const login = profile && profile.paths && profile.paths.login;
+  const targets = declared.length ? declared.map((d) => [d.path, d.param]) : login ? COMMON_PARAMS.map((p) => [login, p]) : [];
+  for (const [p, param] of targets) {
+    for (const payload of PAYLOADS) {
+      const sep = p.includes('?') ? '&' : '?';
+      const url = `${p}${sep}${encodeURIComponent(param)}=${encodeURIComponent(payload)}`;
+      const res = await ctx.fetch(url);
+      if (!res.ok) continue;
+      r.tested += 1;
+      const loc = res.headers && res.headers.location;
+      const body = String(res.body || '').slice(0, 64 * 1024);
+      const viaHeader = res.status >= 300 && res.status < 400 && loc && leavesTo(loc);
+      const viaBody = res.status === 200 && new RegExp(String.raw`(?:http-equiv=["']?refresh["']?[^>]*url=|location(?:\.href)?\s*=\s*["']|location\.(?:assign|replace)\(\s*["'])\s*(?:https?:)?//${PROBE_HOST.replace('.', '\\.')}`, 'i').test(body);
+      if (viaHeader || viaBody) {
+        r.findings.push({ severity: 'medium', key: `open-redirect-http:${p}:${param}`, location: p, message: `${p}?${param}=${payload} leva para fora da aplicação (${viaHeader ? `HTTP ${res.status}, Location ${String(loc).slice(0, 80)}` : 'redirecionamento no corpo da página'}): um link com o domínio da aplicação pode levar a pessoa a um site falso. Aceite só caminho interno (começa com uma "/" e não com "//" nem "/\\") ou um destino de lista fixa.` });
+        break;
+      }
+    }
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} ${targets.length} rota(s) de redirecionamento recusaram destino externo (${PAYLOADS.length} formatos cada, sem seguir o redirecionamento). Falta conferir as outras rotas e parâmetros da aplicação.`);
+  if (!targets.length && ctx.url) r.notes.push('Redirecionamento em execução: nada a testar. Declare as rotas em profile.redirectProbes (por exemplo [{ "path": "/entrar", "param": "next" }]) ou o login em profile.paths.login.');
+  return r;
+}
+
+/** Junta dois resultados de prova assistida do mesmo controle (código e HTTP). */
+function joinResults(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  return { findings: [...a.findings, ...b.findings], notes: [...a.notes, ...b.notes], tested: (a.tested || 0) + (b.tested || 0) };
+}
+
 // --- HTTP ativo (login com credenciais erradas) -----------------------------------------------------------
 
 const DEFAULT_CREDS = [['admin', 'admin'], ['admin', 'password'], ['admin', '123456'], ['root', 'root'], ['test', 'test'], ['admin@admin.com', 'admin'], ['admin@example.com', 'admin123'], ['user', 'user']];
@@ -268,7 +315,11 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
     if (want('AG-007')) put('AG-007', ag['AG-007'], 'verifier-repo');
   }
   if (want('UP-002')) put('UP-002', uploadLimits(ctx), 'verifier-repo');
-  if (want('WEB-015')) put('WEB-015', openRedirect(ctx), 'verifier-repo');
+  if (want('WEB-015')) {
+    // Código sempre; em execução, com --url (só GET, sem seguir o redirecionamento). Achado em execução vale como prova HTTP.
+    const live = ctx.url ? await redirectProbe(ctx, profile) : null;
+    put('WEB-015', joinResults(openRedirect(ctx), live), live && live.findings.length ? 'verifier-http' : 'verifier-repo');
+  }
   if (want('CORE-036')) put('CORE-036', ssrf(ctx), 'verifier-repo');
   return out;
 }
@@ -465,4 +516,4 @@ function uploadLimits(ctx) {
 
 const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036'];
 
-module.exports = { runAssists, NOTE, COVERS, uploadLimits, openRedirect, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+module.exports = { runAssists, NOTE, COVERS, uploadLimits, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
