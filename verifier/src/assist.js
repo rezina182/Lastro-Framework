@@ -322,6 +322,13 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
   }
   if (want('CORE-036')) put('CORE-036', ssrf(ctx), 'verifier-repo');
   if (want('LLM-005')) put('LLM-005', llmLimits(ctx), 'verifier-repo');
+  if (want('CORE-045')) put('CORE-045', weakCiphers(ctx), 'verifier-repo');
+  if (want('CORE-028') || want('PII-003')) {
+    const logs = sensitiveLogs(ctx);
+    if (want('CORE-028')) put('CORE-028', logs, 'verifier-repo');
+    if (want('PII-003')) put('PII-003', { ...logs, findings: logs.findings.map((f) => ({ ...f, key: `${f.key}:pii` })) }, 'verifier-repo');
+  }
+  if (want('CORE-049')) put('CORE-049', plaintextServices(ctx), 'verifier-repo');
   return out;
 }
 
@@ -543,6 +550,101 @@ function llmLimits(ctx) {
   return r;
 }
 
-const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005'];
+// --- Detectores no código para controles genéricos (CORE-045, CORE-028 e PII-003, CORE-049) -------------------
+// Todos seguem a mesma regra da prova assistida: achou o padrão, o controle falha com prova de máquina; não achou,
+// fica a nota do que foi lido e do que falta conferir. Linha de comentário não conta, e 'lastro-ignore <regra>: motivo'
+// na linha justifica um caso de propósito.
 
-module.exports = { runAssists, NOTE, COVERS, uploadLimits, llmLimits, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+const COMMENT = /^\s*(\/\/|\*|\/\*|#)/;
+const ignored = (line, rule) => new RegExp(`lastro-ignore\\s+${rule}\\s*:\\s*\\S{4,}`).test(line);
+
+/** Linhas que casam com `re`, por arquivo, fora de comentário e sem justificativa. */
+function scanLines(ctx, { files, re, rule, skip }) {
+  const hits = [];
+  for (const f of files) {
+    (ctx.read(f) || '').split(/\r?\n/).forEach((line, i) => {
+      if (line.length > 2000 || COMMENT.test(line) || ignored(line, rule)) return;
+      const m = re.exec(line);
+      if (m && !(skip && skip(line, m))) hits.push({ file: f, line: i + 1, m, text: line });
+    });
+  }
+  return hits;
+}
+
+const groupBy = (hits) => {
+  const by = new Map();
+  for (const h of hits) { if (!by.has(h.file)) by.set(h.file, []); by.get(h.file).push(h); }
+  return by;
+};
+
+// CORE-045: cifra quebrada (DES, 3DES, RC4, RC2, Blowfish), modo ECB, ou createCipher (sem IV, chave derivada com MD5).
+const WEAK_CIPHER_NAME = /^(?:des(?:-ede3?)?(?:-\w+)?|des3|rc[24](?:-\w+)?|bf(?:-\w+)?|blowfish(?:-\w+)?|[\w-]*-ecb)$/i;
+const CIPHER_USE = /\b(?:createCipheriv|createDecipheriv)\s*\(\s*(['"`])([^'"`]+)\1|\bcreateCipher\s*\(|\b(?:AES|DES3?|Blowfish|ARC[24])\.new\s*\([^)]*?\b(MODE_ECB)\b|\b(?:DES3?|ARC4|ARC2|Blowfish)\.new\s*\(|\balgorithms\.(?:TripleDES|ARC4|Blowfish|CAST5|IDEA)\s*\(|\bmodes\.ECB\s*\(/;
+
+function weakCiphers(ctx) {
+  const r = result();
+  const files = codeFiles(ctx).filter((f) => /\b(?:createCipher|createDecipher|Crypto\.Cipher|cryptography\.hazmat|\.new\s*\(|modes\.)/.test(ctx.read(f) || ''));
+  r.tested = files.filter((f) => /createCipher|createDecipher|Crypto\.Cipher|Cipher\(/.test(ctx.read(f) || '')).length;
+  const hits = scanLines(ctx, {
+    files, re: CIPHER_USE, rule: 'weak-cipher',
+    // createCipheriv com o nome do algoritmo: só conta o fraco (aes-256-gcm passa; des, rc4, bf e *-ecb contam).
+    // O resto (createCipher, AES.new com MODE_ECB...) só conta fora de texto entre aspas: uma mensagem que cita o nome
+    // não é o uso.
+    skip: (line, m) => (m[2] !== undefined ? !WEAK_CIPHER_NAME.test(m[2]) : !CIPHER_USE.test(stripStrings(line))),
+  });
+  for (const [f, hs] of groupBy(hits)) {
+    const what = hs[0].m[2] ? `algoritmo "${hs[0].m[2]}"` : /createCipher\s*\(/.test(hs[0].text) ? 'createCipher (sem IV, chave derivada com MD5)' : 'cifra ou modo fraco';
+    r.findings.push({ severity: 'medium', key: `weak-cipher:${f}`, location: `${f}:${hs[0].line}`, message: `Cifra ou modo inseguro em ${f} (linha(s) ${hs.slice(0, 5).map((h) => h.line).join(', ')}): ${what}. DES, 3DES, RC4, Blowfish e o modo ECB não protegem o dado. Use AES-GCM ou ChaCha20-Poly1305 com IV aleatório (createCipheriv), que também protege a integridade.` });
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} nenhuma cifra ou modo fraco em ${r.tested} arquivo(s) que cifram dados. Falta conferir a proteção de integridade (modo autenticado ou MAC) e o preenchimento usado em RSA.`);
+  return r;
+}
+
+// CORE-028 e PII-003: segredo ou corpo inteiro da requisição escrito no log. O texto entre aspas é tirado antes, para
+// a mensagem "senha incorreta" não contar: só variável e propriedade com nome de segredo.
+const LOG_CALL = /\b(?:console\.(?:log|info|warn|error|debug|trace)|(?:logger|log|this\.logger|req\.log|fastify\.log|app\.log)\.(?:log|info|warn|error|debug|trace|fatal)|logging\.(?:info|warning|error|debug|critical|exception)|print)\s*\((.*)$/;
+const SECRET_ARG = /\b(?:req(?:uest)?\.(?:body|headers|cookies)\b(?!\s*[.[])|\w*(?:password|passwd|senha|secret|token|authorization|api_?key|apikey|cookie|cvv|card_?number|cartao|cpf)\w*)\b/i;
+const stripStrings = (s) => s.replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
+
+function sensitiveLogs(ctx) {
+  const r = result();
+  const inFile = new RegExp(LOG_CALL.source, 'm');
+  const files = codeFiles(ctx).filter((f) => inFile.test(ctx.read(f) || ''));
+  r.tested = files.length;
+  const hits = scanLines(ctx, {
+    files, re: LOG_CALL, rule: 'sensitive-log',
+    skip: (line, m) => {
+      const args = stripStrings(m[1]);
+      const sec = SECRET_ARG.exec(args);
+      // Comprimento, booleano ou máscara: não é o valor (token.length, !!senha, mask(token), hash(...)).
+      return !sec || /\.length\b|!!|\b(?:mask|redact|hash|mascarar|ocultar)\w*\s*\(/i.test(args.slice(Math.max(0, sec.index - 12), sec.index + sec[0].length + 10));
+    },
+  });
+  for (const [f, hs] of groupBy(hits)) {
+    const name = SECRET_ARG.exec(stripStrings(hs[0].m[1]))[0];
+    r.findings.push({ severity: 'medium', key: `sensitive-log:${f}`, location: `${f}:${hs[0].line}`, message: `Log com segredo ou dado sensível em ${f} (linha(s) ${hs.slice(0, 5).map((h) => h.line).join(', ')}): "${name.slice(0, 40)}" vai para o log. Quem lê os logs ganha a senha, o token ou o dado. Registre só o necessário (id, resultado), mascare o resto e nunca o corpo ou os cabeçalhos inteiros.` });
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} nenhum segredo, corpo nem cabeçalho inteiro da requisição escrito no log em ${r.tested} arquivo(s) que registram. Falta conferir os logs reais (valor de teste reconhecível) e o escape de quebras de linha.`);
+  return r;
+}
+
+// CORE-049: conexão entre serviços com TLS desligado de propósito (sslmode=disable, ssl/tls: false perto de um
+// cliente de banco, fila ou cache). Desligar a verificação do certificado já é o CORE-007.
+const DB_CLIENT = /\b(?:pg|postgres|Pool|Client|knex|Sequelize|mysql2?|createPool|createConnection|mongoose|MongoClient|createClient|Redis|ioredis|amqp|connect)\b/;
+const TLS_OFF = /sslmode\s*=\s*disable|\b(?:ssl|tls)\s*:\s*false\b|\buseSSL\s*:\s*false\b|[?&](?:ssl|tls)=false\b/i;
+
+function plaintextServices(ctx) {
+  const r = result();
+  const files = codeFiles(ctx).filter((f) => DB_CLIENT.test(ctx.read(f) || '') && /(?:postgres|mysql|mongo|redis|amqp|sequelize|knex|pg)\b/i.test(ctx.read(f) || ''));
+  r.tested = files.length;
+  const hits = scanLines(ctx, { files, re: TLS_OFF, rule: 'plaintext-service' });
+  for (const [f, hs] of groupBy(hits)) {
+    r.findings.push({ severity: 'medium', key: `plaintext-service:${f}`, location: `${f}:${hs[0].line}`, message: `Conexão com banco, fila ou cache com TLS desligado em ${f} (linha(s) ${hs.slice(0, 5).map((h) => h.line).join(', ')}): a senha e os dados passam em texto puro na rede. Ligue o TLS (sslmode=verify-full, ssl: { ca }) e, se é só para desenvolvimento local, deixe isso na configuração do ambiente, não no código.` });
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} nenhuma conexão com TLS desligado no código, em ${r.tested} arquivo(s) que se conectam a banco, fila ou cache. Falta conferir a configuração de cada ambiente (variáveis de ambiente, URLs) e o certificado validado.`);
+  return r;
+}
+
+const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049'];
+
+module.exports = { runAssists, NOTE, COVERS, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
