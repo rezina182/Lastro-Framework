@@ -33,6 +33,9 @@
     { "id": "P-019", "app": "vuln-input", "kind": "planted", "category": "code", "control": "UP-002", "file": "src/upload.js", "cwe": "CWE-400", "title": "Upload com multer sem limite de tamanho", "expect": "detected" },
     { "id": "P-020", "app": "vuln-input", "kind": "planted", "category": "code", "control": "WEB-015", "file": "src/redirect.js", "cwe": "CWE-601", "title": "Redirecionamento para o destino que vem da query (redirecionamento aberto)", "expect": "detected" },
     { "id": "P-021", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-036", "file": "src/preview.js", "cwe": "CWE-918", "title": "O servidor busca a URL que vem do corpo da requisição (SSRF)", "expect": "detected" },
+    { "id": "P-024", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-045", "file": "src/cofre.js", "cwe": "CWE-327", "title": "Dado cifrado em modo ECB", "expect": "detected" },
+    { "id": "P-025", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-028", "file": "src/entrar.js", "cwe": "CWE-532", "title": "Corpo do login, com a senha, escrito no log", "expect": "detected" },
+    { "id": "P-026", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-049", "file": "src/banco.js", "cwe": "CWE-319", "title": "Conexão com o banco com TLS desligado (sslmode=disable)", "expect": "detected" },
 
     { "id": "L-001", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-027", "file": "src/routes.js", "cwe": "CWE-639", "title": "Acesso por objeto: usuário logado lê o pedido de outro", "expect": "question" },
     { "id": "L-002", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-028", "file": "src/routes.js", "cwe": "CWE-915", "title": "Atribuição em massa: o corpo inteiro vira o usuário (campo role)", "expect": "question" },
@@ -87,6 +90,9 @@
     { "id": "C-031", "app": "clean-static", "kind": "clean", "control": "CORE-064", "title": "Título da issue por variável de ambiente (gêmea de P-022)", "expect": "clean" },
     { "id": "C-032", "app": "clean-static", "kind": "clean", "control": "CORE-065", "title": "Publicação com npm publish --provenance (gêmea de P-023)", "expect": "clean" },
     { "id": "C-030", "app": "clean-web", "kind": "clean", "probe": true, "control": "WEB-015", "title": "Redirecionamento em execução só para caminho interno (gêmeo de D-012)", "expect": "clean" },
-    { "id": "C-029", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-036", "title": "Busca só https de host da lista fixa (gêmea de P-021)", "expect": "clean" }
+    { "id": "C-029", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-036", "title": "Busca só https de host da lista fixa (gêmea de P-021)", "expect": "clean" },
+    { "id": "C-033", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-045", "title": "AES-GCM com IV aleatório (gêmea de P-024)", "expect": "clean" },
+    { "id": "C-034", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-028", "title": "Log só com o usuário e o resultado (gêmea de P-025)", "expect": "clean" },
+    { "id": "C-035", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-049", "title": "Conexão com o banco com TLS e certificado conferido (gêmea de P-026)", "expect": "clean" }
   ]
 }

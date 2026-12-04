@@ -4,6 +4,10 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (detectores no código: cifra, log e TLS entre serviços)
+- Prova assistida de quatro controles manuais: **CORE-045** (DES, 3DES, RC4, Blowfish, modo ECB e `createCipher` em JS e Python), **CORE-028** e **PII-003** (senha, token, segredo, corpo ou cabeçalhos inteiros da requisição no log; texto entre aspas, tamanho e máscara não contam) e **CORE-049** (`sslmode=disable`, `ssl: false` ou `tls: false` em cliente de banco, fila ou cache). Achou: o controle falha com prova de máquina (médio). Não achou: nota do que foi lido e do que falta. `lastro-ignore weak-cipher|sensitive-log|plaintext-service: motivo` justifica.
+- Bench: P-024 a P-026 e as gêmeas C-033 a C-035. Resultado: 42 de 46, 0 falso positivo em 35 limpas. Sem achado nos clones dos Apps A, B e C.
+
 ### Adicionado (portão do agente lido no GitHub, AG-009)
 - Com `--github` e o token que o agente usa, o kit lê a permissão dessa credencial, a proteção da branch padrão e, em cada regra de PR, se o GitHub deixa a credencial ignorá-la. Sem escrita, ou com escrita mas sem como passar por cima da aprovação: prova parcial. Escrita com branch sem PR ou PR sem aprovação: achado alto; administrador sem a trava de bypass ou credencial que pode ignorar a regra: médio. Sem token ou sem a permissão informada: inconclusivo. O kit só faz GET; nunca tenta o push. A leitura da proteção é feita uma vez e serve ao CORE-014 e ao AG-009.
 - O AG-010 (rede do agente) saiu do caminho "plataforma" no mapa de prova: nenhuma API do GitHub mostra isso, e ele continua com uma pessoa.

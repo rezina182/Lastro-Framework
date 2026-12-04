@@ -223,3 +223,70 @@ test('pacote llm: só se aplica com llmFeatures; perfil antigo sem a flag é ace
     assert.ok(!r.warnings.some((w) => /llmFeatures/.test(w)));
   } finally { cleanup(root); }
 });
+
+// --- Detectores no código: cifra fraca (CORE-045), segredo no log (CORE-028, PII-003), TLS desligado (CORE-049) --
+
+test('CORE-045: DES, RC4, ECB e createCipher são achado; AES-GCM, comentário e justificativa não', () => {
+  const bad = A.weakCiphers(ctxOf({
+    'src/cifra.js': "const crypto = require('crypto');\nconst c = crypto.createCipheriv('aes-128-ecb', key, null);\nconst d = crypto.createCipheriv('des-ede3-cbc', key, iv);\nconst e = crypto.createCipher('aes192', senha);\n",
+    'app.py': 'from Crypto.Cipher import AES, ARC4\nc = AES.new(key, AES.MODE_ECB)\nr = ARC4.new(key)\n',
+  }));
+  assert.deepEqual(bad.findings.map((f) => f.location).sort(), ['app.py:2', 'src/cifra.js:2']);
+  assert.match(bad.findings.find((f) => f.location === 'src/cifra.js:2').message, /linha\(s\) 2, 3, 4/);
+  assert.ok(bad.findings.every((f) => f.severity === 'medium'));
+  const good = A.weakCiphers(ctxOf({
+    'src/cifra.js': "const crypto = require('crypto');\n// nunca use createCipheriv('des-cbc', ...)\nconst aviso = 'troque o createCipher (sem IV) por createCipheriv';\nconst c = crypto.createCipheriv('aes-256-gcm', key, iv);\nconst x = crypto.createCipheriv('bf-cbc', k, iv); // lastro-ignore weak-cipher: leitura de arquivo legado, só decifra\n",
+  }));
+  assert.equal(good.findings.length, 0, JSON.stringify(good.findings));
+  assert.match(good.notes[0], /proteção de integridade/);
+  assert.equal(A.weakCiphers(ctxOf({ 'src/x.js': 'const a = 1;\n' })).tested, 0);
+});
+
+test('CORE-028: senha, token, corpo ou cabeçalhos inteiros no log são achado; mensagem com a palavra, tamanho e máscara não', () => {
+  const bad = A.sensitiveLogs(ctxOf({
+    'src/login.js': "console.log('login', req.body);\nlogger.info({ email, senha });\nconsole.error('falhou', token);\n",
+    'app.py': "import logging\nlogging.info('headers %s', request_token)\n",
+  }));
+  assert.deepEqual(bad.findings.map((f) => f.location).sort(), ['app.py:2', 'src/login.js:1']);
+  assert.match(bad.findings.find((f) => f.location === 'src/login.js:1').message, /linha\(s\) 1, 2, 3/);
+  const good = A.sensitiveLogs(ctxOf({
+    'src/login.js': "console.log('senha incorreta para o usuário', userId);\nlogger.info('token renovado', { tamanho: token.length });\nconsole.log(mask(token));\nconsole.log('pedido', req.body.id);\n",
+  }));
+  assert.equal(good.findings.length, 0, JSON.stringify(good.findings));
+  assert.match(good.notes[0], /escape de quebras de linha/);
+});
+
+test('CORE-049: sslmode=disable e ssl: false no cliente do banco são achado; TLS ligado e arquivo sem banco não', () => {
+  const bad = A.plaintextServices(ctxOf({
+    'src/db.js': "const { Pool } = require('pg');\nconst pool = new Pool({ connectionString: 'postgres://app@db:5432/app?sslmode=disable' });\nconst outro = new Pool({ host: 'db', ssl: false });\n",
+  }));
+  assert.equal(bad.findings.length, 1);
+  assert.match(bad.findings[0].message, /linha\(s\) 2, 3/);
+  const good = A.plaintextServices(ctxOf({
+    'src/db.js': "const { Pool } = require('pg');\nconst pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { ca: process.env.DB_CA } });\n",
+    'src/ui.js': "const opcoes = { tls: false };\n",
+  }));
+  assert.equal(good.findings.length, 0);
+  assert.equal(good.tested, 1, 'só o arquivo que fala com o banco conta');
+});
+
+test('motor: os três detectores derrubam o controle manual com prova de máquina; PII-003 só com dado pessoal', async () => {
+  const code = {
+    'src/cifra.js': "const crypto = require('crypto');\nconst c = crypto.createCipheriv('aes-128-ecb', key, null);\n",
+    'src/login.js': "console.log('login', req.body);\n",
+    'src/db.js': "const { Pool } = require('pg');\nconst pool = new Pool({ ssl: false });\n",
+  };
+  for (const [flags, pii] of [[{ webApp: true }, false], [{ webApp: true, personalData: true }, true]]) {
+    const root = makeProject({ '.lastro/profile.json': profileJson(flags), ...code });
+    try {
+      const r = await runCheck({ root, now: NOW });
+      for (const id of ['CORE-045', 'CORE-028', 'CORE-049']) {
+        const c = r.controls.find((x) => x.id === id);
+        assert.equal(c.state, 'failed', id);
+        assert.equal(c.evidence.source, 'verifier-repo', id);
+      }
+      const p = r.controls.find((x) => x.id === 'PII-003');
+      assert.equal(!!p && p.state === 'failed', pii);
+    } finally { cleanup(root); }
+  }
+});

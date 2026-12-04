@@ -40,7 +40,7 @@ O LASTRO trabalha em fases. Cada fase responde uma pergunta. Numa aplicação no
 | Verificações automáticas | 46 |
 | Lições de origem | 65, de quatro aplicações reais e de pesquisa: cada controle diz de onde veio |
 | Requisitos do ASVS 5.0 | os 345 estão mapeados; os 253 até o nível 2 têm controle no catálogo |
-| Falhas plantadas detectadas no banco de testes | 39 de 43, sem nenhum falso positivo nas aplicações limpas |
+| Falhas plantadas detectadas no banco de testes | 42 de 46, sem nenhum falso positivo nas aplicações limpas |
 | Dependências para instalar | 0 (só Node 22 ou mais novo) |
 | Peças para a IA | 2 agentes, 8 skills, 9 arquivos de steering e 3 hooks |
 

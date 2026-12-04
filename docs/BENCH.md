@@ -48,6 +48,10 @@ Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench 
 
 A primeira execução achou uma falha do próprio kit: o CORE-059 não pegava a injeção clássica com aspas simples dentro do texto SQL (`"... name = '" + nome + "'"`). A regra foi corrigida e ganhou teste.
 
+## Cifra, log e TLS entre serviços (2026-12-05)
+
+Entraram três detectores no código para controles manuais (prova assistida): P-024 (modo ECB, CORE-045), P-025 (corpo do login no log, CORE-028) e P-026 (`sslmode=disable` no banco, CORE-049), com as gêmeas C-033 a C-035. Resultado: **42 de 46 (91%)**, código em 17 de 17, 0 falso positivo em 35 limpas. Nos clones dos Apps A, B e C, os três detectores rodaram sem achado (prova parcial).
+
 ## Cadeia de suprimentos do CI (2026-12-04)
 
 Entraram o P-022 (título da issue colado no script do workflow, CORE-064) e o P-023 (publicação sem proveniência, CORE-065), com as gêmeas C-031 e C-032. Resultado: **39 de 43 (91%)**, configuração em 9 de 9, 0 falso positivo em 32 limpas.
