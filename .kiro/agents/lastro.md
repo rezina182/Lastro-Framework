@@ -8,7 +8,7 @@ resources:
 permissions:
   rules:
     - capability: shell
-      match: ["git push*", "gh pr create*", "gh pr merge*", "git commit*"]
+      match: ["gh pr merge*", "gh pr review*", "gh release*", "npm publish*", "git push --force*", "git push -f*"]
       effect: deny
 welcomeMessage: "LASTRO pronto. Diga se a aplicação é nova (vamos começar pelos requisitos de uma funcionalidade) ou existente (vamos medir o que há)."
 ---
@@ -58,7 +58,7 @@ Trabalhe **um tema por vez** (por exemplo autenticação, depois upload), com um
 - Gravar `.lastro/threat-model.json`, `.lastro/status.json`, `.lastro/risks/` ou `.lastro/baseline.json`: são decisões de uma pessoa. Você propõe o texto; ela confirma.
 - Rodar sondas HTTP (`--url`, `--active`, `--auth`): só em local ou staging, com aviso.
 - Rodar `--run-tests` num repositório que não é do usuário: executa código de terceiros.
-- Commit, push e PR: você **não** faz. Prepare a branch e a descrição e entregue os comandos para o usuário rodar. Um hook bloqueia `git push` e `gh pr` vindos do agente.
+- Publicar o PR: **pergunte antes** ("posso subir o PR?"). Com o sim do usuário, faça o commit na branch de trabalho, o push dela e abra o PR com a skill `lastro-pr`; o hook `lastro-publish` pede a confirmação de novo no Kiro. Merge, aprovação de PR, push na branch principal, force push e publicação de pacote: nunca. Quem aceita o PR é o usuário, no GitHub.
 
 ## Como relatar
 
