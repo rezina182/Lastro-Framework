@@ -10,6 +10,16 @@ Antes de abrir um PR:
 6. Sem caracteres invisíveis nos arquivos. Em testes, use escapes (`\u200b`).
 7. Um PR não aprova a si mesmo: peça revisão de outra pessoa.
 
+## Tamanho do PR: o que dá para revisar
+
+Um PR grande demais é aprovado sem ser lido. As regras abaixo deixam a revisão possível:
+
+- **Um assunto por PR.** Um item do roadmap, uma correção ou um controle novo. Nunca dois itens juntos.
+- **Divida quando o código passar de algumas centenas de linhas** em `verifier/src/` ou `adapters/`. Testes, fixtures do bench e documentação não contam nessa conta, mas vão no mesmo PR do código que eles provam. Exemplo: o detector com os testes num PR, e os casos novos do bench no seguinte.
+- **Refatoração nunca vai junto com funcionalidade.** Se precisar arrumar antes, abra o PR da arrumação primeiro, sem mudar comportamento.
+- **Diga onde olhar.** A descrição separa o que tem risco (código do verificador, hooks, Action, workflow) do que é de leitura rápida (testes, fixtures, documentação). O modelo em `.github/pull_request_template.md` já traz esses campos.
+- **A máquina faz a parte mecânica.** O CI roda os testes, o catálogo, o bench, o gitleaks e o próprio LASTRO. O revisor gasta o tempo com o que a máquina não vê: a regra está certa, o caso ruim está testado, a mensagem explica o que fazer.
+
 ## A cada aplicação nova: enriquecer a base de conhecimento
 
 Toda aplicação que passa pelo kit deixa lições. O ciclo é o mesmo para qualquer uma:
