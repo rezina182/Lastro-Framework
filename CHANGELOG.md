@@ -4,6 +4,11 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (cadeia de suprimentos do CI)
+- **CORE-064** (automático, `repo.ci.script-injection`, alta, lição L-R13): texto que quem abre issue, PR ou comentário controla (título, corpo, mensagem de commit, nome de branch, `github.head_ref`), colado por `${{ }}` dentro de `run:` ou do `script:` do `actions/github-script`, é achado. O valor por `env:` passa, e `lastro-ignore script-injection: motivo` justifica.
+- **CORE-065** (automático, `repo.ci.provenance`, baixa, lição L-R14, SLSA Build L1): o workflow que publica artefato (release, tag, npm publish, docker push, gh release...) gera atestação de proveniência (`actions/attest-build-provenance`, `npm publish --provenance`, `provenance:` do build-push-action). Sem workflow de publicação, não se aplica.
+- **Bench:** P-022 e P-023, com as gêmeas C-031 e C-032. Resultado: 39 de 43 (91%), 0 falso positivo em 32 limpas. Catálogo: 166 controles, 58 lições, 45 verificações.
+
 ### Adicionado (frameworks de mercado)
 - **[docs/FRAMEWORKS.md](docs/FRAMEWORKS.md):** primeira rodada da revisão do item 8. Mapeia por ID, aos controles do catálogo, o OWASP Top 10 for LLM Applications 2026, o Top 10 for Agentic Applications 2026, o SLSA 1.1, o OpenSSF Scorecard, o OWASP SAMM 2, o NIST AI RMF 1.0 e o AWS AI-DLC, com as lacunas de leitura e cinco propostas para o catálogo (pacote `llm`, proveniência, injeção de contexto em workflow, binário no repositório, colunas SAMM e AI RMF). Nenhum controle mudou. O `RESEARCH-REGISTER.md` ganhou as fontes e as lacunas. A edição 2025 do LLM Top 10, que o roadmap citava, foi arquivada pela 2026.
 

@@ -1189,6 +1189,42 @@
         { "std": "SSDF", "id": "PW.4.4" }
       ],
       "origin": ["L-D03"]
+    },
+    {
+      "id": "CORE-064",
+      "title": "Texto do evento nunca colado dentro do script do workflow",
+      "summary": "Nenhum script de workflow (run, ou script do actions/github-script) recebe, por expressão ${{ }}, texto que quem abre issue, PR ou comentário controla, como título, corpo, mensagem de commit ou nome de branch. O valor entra por variável de ambiente.",
+      "pack": "core",
+      "tier": 1,
+      "severity": "high",
+      "phase": ["build", "deploy"],
+      "check": { "type": "automated", "id": "repo.ci.script-injection" },
+      "enforcement": "hard",
+      "rationale": "A expressão é trocada pelo texto antes do script rodar. Um título de issue com aspas e um comando vira código no runner, com o token e os segredos do job.",
+      "remediation": "Passe o valor por env: (por exemplo TITULO: ${{ github.event.issue.title }}) e use \"$TITULO\" no script, sempre entre aspas. Se o uso é seguro de propósito, justifique com lastro-ignore script-injection: motivo.",
+      "refs": [
+        { "std": "OpenSSF-Scorecard", "id": "Dangerous-Workflow" },
+        { "std": "SSDF", "id": "PO.3.2" }
+      ],
+      "origin": ["L-R13"]
+    },
+    {
+      "id": "CORE-065",
+      "title": "Proveniência do build gerada na publicação",
+      "summary": "Todo workflow que publica artefato (release, tag, pacote, imagem) gera a atestação de proveniência: de que commit, por qual workflow e com quais entradas o artefato foi construído.",
+      "pack": "core",
+      "tier": 3,
+      "severity": "low",
+      "phase": ["deploy", "respond"],
+      "check": { "type": "automated", "id": "repo.ci.provenance" },
+      "enforcement": "advisory",
+      "rationale": "Sem proveniência, quem usa o artefato não consegue conferir que ele saiu do código revisado e do pipeline esperado. O SBOM diz o que está dentro; a proveniência diz como foi feito.",
+      "remediation": "No job de publicação, use actions/attest-build-provenance (com id-token: write e attestations: write) ou npm publish --provenance, e guarde a atestação junto do artefato.",
+      "refs": [
+        { "std": "SLSA", "id": "Build L1" },
+        { "std": "SSDF", "id": "PS.2.1" }
+      ],
+      "origin": ["L-R14"]
     }
   ]
 }

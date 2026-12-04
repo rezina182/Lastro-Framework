@@ -112,8 +112,8 @@ O AI-DLC é um fluxo de trabalho para agentes de código: fases, etapas, agentes
 Nada disto entrou no catálogo ainda. Cada item novo precisa de lição de origem, referência com ID conferido e teste.
 
 1. **Pacote `llm`** (flag `llmFeatures` no perfil): para aplicação que usa LLM. Controles a partir do LLM Top 10 2026 e do ASI07 e ASI08. Antes, ler o texto oficial de cada item 2026.
-2. **Controle de proveniência** (SLSA Build L1): o workflow de release gera atestação de proveniência. Automático, como o CORE-017.
-3. **Injeção de contexto em workflow** (Scorecard Dangerous-Workflow): expressão `${{ github.event... }}` colada dentro de `run:`. Automático, no mesmo estilo do CORE-010.
+2. **Controle de proveniência** (SLSA Build L1). **Feito:** CORE-065 (`repo.ci.provenance`).
+3. **Injeção de contexto em workflow** (Scorecard Dangerous-Workflow). **Feito:** CORE-064 (`repo.ci.script-injection`).
 4. **Binário gerado no repositório** (Scorecard Binary-Artifacts). Automático.
 5. **Coluna SAMM e AI RMF** no relatório da Nota SSDLC, sem controle novo.
 

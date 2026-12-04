@@ -30,10 +30,10 @@ Sai com `1` se algum caso **piorou** em relação ao esperado, e com `0` nos dem
 | Categoria | Casos | O que tem |
 |---|---|---|
 | Código | 14 | SQL por concatenação (com e sem aspas internas), template literal e f-string; `Math.random` para token; MD5 em senha; chave da AWS e senha literais; TLS desligado; `eval`; `innerHTML`; e, em `vuln-input`, upload com multer sem limite (UP-002), redirecionamento aberto (WEB-015) e SSRF (CORE-036) |
-| Configuração | 7 | Action por tag; workflow sem `permissions`; sem varredura de segredos; sem auditoria de dependências; sem SECURITY.md; sem modelo de ameaças; dependência com faixa e sem lockfile |
+| Configuração | 9 | Action por tag; workflow sem `permissions`; sem varredura de segredos; sem auditoria de dependências; sem SECURITY.md; sem modelo de ameaças; dependência com faixa e sem lockfile; título da issue colado no script do workflow; publicação sem proveniência |
 | HTTP | 12 | Cookie de sessão sem HttpOnly, SameSite e prefixo; sem CSP e sem diretivas complementares; sem nosniff; X-Powered-By; stack trace no erro; `.env` servido; CORS refletido com credenciais; `/health` com dados internos; redirecionamento aberto |
 | Lógica | 8 | Quatro só no código (acesso por objeto, atribuição em massa, CSRF, logout), que o kit só transforma em pergunta; quatro em execução (pedido legível sem login, nota fiscal de outra conta, POST de origem estranha, logout que não encerra a sessão), que as [sondas autenticadas](SONDAS-AUTENTICADAS.md) detectam |
-| Limpas | 30 | Uma gêmea para cada controle acima. Em sete delas (`probe: true`), o controle é manual: a sonda ou a prova assistida no código rodou e não achou a falha, e o controle continua "sem prova" |
+| Limpas | 32 | Uma gêmea para cada controle acima. Em sete delas (`probe: true`), o controle é manual: a sonda ou a prova assistida no código rodou e não achou a falha, e o controle continua "sem prova" |
 
 Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench os sobe em `127.0.0.1`, numa porta livre, com ambiente mínimo (sem herdar as variáveis do seu terminal), roda as sondas passivas, as ativas e as autenticadas contra eles e os encerra no fim. As duas contas de teste são **falsas** e ficam no manifesto (`env`, só nomes `BENCH_*`). Nenhuma requisição sai da máquina.
 
@@ -47,6 +47,10 @@ Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench 
 | Falsos positivos nas limpas | 0 de 23 |
 
 A primeira execução achou uma falha do próprio kit: o CORE-059 não pegava a injeção clássica com aspas simples dentro do texto SQL (`"... name = '" + nome + "'"`). A regra foi corrigida e ganhou teste.
+
+## Cadeia de suprimentos do CI (2026-12-04)
+
+Entraram o P-022 (título da issue colado no script do workflow, CORE-064) e o P-023 (publicação sem proveniência, CORE-065), com as gêmeas C-031 e C-032. Resultado: **39 de 43 (91%)**, configuração em 9 de 9, 0 falso positivo em 32 limpas.
 
 ## Redirecionamento em execução (2026-12-04)
 

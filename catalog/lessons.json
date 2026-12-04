@@ -387,6 +387,20 @@
       "controls": ["CORE-017"]
     },
     {
+      "id": "L-R13",
+      "source": "research",
+      "title": "Texto do evento colado no script do workflow vira comando",
+      "summary": "A verificação Dangerous-Workflow do OpenSSF Scorecard e a documentação do GitHub sobre injeção em scripts mostram o mesmo padrão: uma expressão com o título de uma issue, o corpo de um PR ou o nome de uma branch, dentro de run:, é trocada pelo texto antes do script rodar, e quem escreveu o texto roda comandos com o token do job. Lição: valor do evento entra por variável de ambiente, nunca colado no script.",
+      "controls": ["CORE-064"]
+    },
+    {
+      "id": "L-R14",
+      "source": "research",
+      "title": "Proveniência diz como o artefato foi construído",
+      "summary": "O nível Build L1 da trilha de build do SLSA 1.1 pede que a plataforma gere a proveniência de cada artefato: quem construiu, por qual processo e com quais entradas. O SBOM, que o kit já cobra, lista os componentes mas não prova a origem do build. Lição: o workflow que publica gera a atestação de proveniência junto do artefato.",
+      "controls": ["CORE-065"]
+    },
+    {
       "id": "L-R12",
       "source": "research",
       "title": "Requisitos do ASVS 5.0 de nível 1 e 2 aplicáveis a qualquer app web",

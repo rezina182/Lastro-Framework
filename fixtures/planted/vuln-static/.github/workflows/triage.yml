@@ -1,0 +1,13 @@
+# FALHA PLANTADA (P-022, CORE-064, CWE-78): o título da issue entra colado no script e vira comando no runner.
+name: Triagem
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  rotular:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Nova issue: ${{ github.event.issue.title }}"

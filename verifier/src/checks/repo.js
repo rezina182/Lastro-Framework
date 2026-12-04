@@ -169,6 +169,66 @@ function ciPermissions(ctx) {
   return failed(findings);
 }
 
+// Injeção de contexto em script de workflow (CORE-064): uma expressão ${{ }} com texto que quem abre issue, PR ou
+// comentário controla, colada dentro de "run:" (ou do "script:" do actions/github-script), vira código no runner.
+// O jeito seguro é passar o valor por variável de ambiente (env:) e usar "$VAR" no script.
+const UNTRUSTED_CTX = /\$\{\{\s*[^}]*?(github\.head_ref\b|github\.event\.(?:[\w*\-[\]]+\.)*(?:title|body|message|name|email|label|ref|head_branch|page_name|default_branch)\b)[^}]*\}\}/g;
+
+/** Os scripts de um workflow: linha de início e texto de cada "run:" ou "script:" (inline ou em bloco | >). */
+function workflowScripts(text) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)(?:-\s+)?(run|script)\s*:\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    if (m[2] === 'script') {
+      // Só o "script:" do actions/github-script executa código: o "uses:" do mesmo passo é o mais próximo acima.
+      let uses = '';
+      for (let k = i - 1; k >= Math.max(0, i - 20); k--) { const u = /^\s*-?\s*uses:\s*(\S+)/.exec(lines[k]); if (u) { uses = u[1]; break; } if (/^\s*-\s/.test(lines[k]) && !/uses:/.test(lines[k])) break; }
+      if (!/^actions\/github-script@/.test(uses)) continue;
+    }
+    if (!/^[|>][-+]?\s*$/.test(m[3])) { out.push({ line: i + 1, text: m[3] }); continue; }
+    const indent = m[1].length;
+    const body = [];
+    for (let j = i + 1; j < lines.length; j++) {
+      if (lines[j].trim() && lines[j].length - lines[j].trimStart().length <= indent) break;
+      body.push({ line: j + 1, text: lines[j] });
+    }
+    for (const b of body) out.push(b);
+  }
+  return out;
+}
+
+function ciScriptInjection(ctx) {
+  const wf = workflows(ctx);
+  if (wf.length === 0) return notApplicable('Nenhum workflow do GitHub Actions encontrado.');
+  const findings = [];
+  for (const f of wf) {
+    for (const s of workflowScripts(ctx.read(f) || '')) {
+      if (/lastro-ignore\s+script-injection/.test(s.text)) continue;
+      for (const m of s.text.matchAll(UNTRUSTED_CTX)) {
+        findings.push({ severity: 'high', key: `script-injection:${f}:${m[1]}`, location: `${f}:${s.line}`, message: `Expressão ${m[1]} colada dentro do script do workflow (${f}, linha ${s.line}): quem escreve esse texto (título, corpo, nome de branch) consegue rodar comandos no runner. Passe o valor por env: (por exemplo TITULO: \${{ ${m[1]} }}) e use "$TITULO" no script.` });
+      }
+    }
+  }
+  return failed(findings);
+}
+
+// Proveniência do build (CORE-065, SLSA Build L1): o workflow que publica artefato gera a atestação de como ele foi
+// construído. Sem workflow de publicação, não se aplica.
+const PUBLISHES = /^\s*release\s*:|^\s*tags\s*:|\bnpm\s+publish\b|\bpnpm\s+publish\b|\byarn\s+(npm\s+)?publish\b|\bdocker\s+push\b|docker\/build-push-action|\bgh\s+release\s+create\b|softprops\/action-gh-release|goreleaser|\btwine\s+upload\b|pypa\/gh-action-pypi-publish|\bcargo\s+publish\b/im;
+const PROVENANCE = /actions\/attest-build-provenance|actions\/attest@|slsa-framework\/slsa-github-generator|\bnpm\s+publish\b[^\n]*--provenance|NPM_CONFIG_PROVENANCE\s*:\s*['"]?true|^\s*provenance\s*:\s*(?!['"]?false)\S|pypa\/gh-action-pypi-publish[\s\S]{0,400}attestations\s*:\s*true/im;
+
+function ciProvenance(ctx) {
+  const wf = workflows(ctx);
+  if (wf.length === 0) return notApplicable('Nenhum workflow do GitHub Actions encontrado.');
+  const pub = wf.filter((f) => PUBLISHES.test(ctx.read(f) || ''));
+  if (!pub.length) return notApplicable('Nenhum workflow publica artefato (release, tag, npm publish, docker push...).');
+  const missing = pub.filter((f) => !PROVENANCE.test(ctx.read(f) || ''));
+  if (!missing.length) return verified([`Atestação de proveniência gerada em ${pub.join(', ')} (heurística por texto).`]);
+  return failed(missing.map((f) => ({ severity: 'low', key: `no-provenance:${f}`, location: f, message: `${f} publica artefato sem gerar atestação de proveniência: quem usa não consegue conferir de que commit e de que workflow ele veio. Use actions/attest-build-provenance (com id-token: write e attestations: write no job) ou npm publish --provenance.` })));
+}
+
 const SECRET_SCANNERS = /gitleaks|trufflehog|detect-secrets|secretlint|git-secrets/i;
 
 // SBOM (CORE-017): algum workflow gera o inventário em CycloneDX ou SPDX e o guarda (artefato ou release).
@@ -946,6 +1006,8 @@ module.exports = {
     'repo.ci.secret-scan': ciSecretScan,
     'repo.ci.dep-audit': ciDepAudit,
     'repo.ci.sbom': ciSbom,
+    'repo.ci.script-injection': ciScriptInjection,
+    'repo.ci.provenance': ciProvenance,
     'repo.deps.update-bot': updateBot,
     'repo.docs.security-md': securityMd,
     'repo.docs.threat-model': threatModel,
@@ -964,6 +1026,7 @@ module.exports = {
     'repo.agent.hooks-offline': hooksOffline,
   },
   findHiddenChars,
+  workflowScripts,
   isInstructionFile,
   patternRegex,
 };

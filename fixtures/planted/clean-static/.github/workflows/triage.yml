@@ -1,0 +1,18 @@
+# Gêmea limpa de P-022: o título da issue entra por variável de ambiente, nunca colado no script.
+name: Triagem
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  rotular:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITULO: ${{ github.event.issue.title }}
+        run: |
+          echo "Nova issue: $TITULO"

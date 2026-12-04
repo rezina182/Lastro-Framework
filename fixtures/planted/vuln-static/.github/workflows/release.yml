@@ -1,0 +1,13 @@
+# FALHA PLANTADA (P-023, CORE-065): publica o pacote sem atestação de proveniência.
+name: Publicação
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm ci
+      - run: npm publish
