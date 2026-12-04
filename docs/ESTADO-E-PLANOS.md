@@ -153,7 +153,7 @@ A primeira execução achou uma falha do kit: o CORE-059 não pegava `"... name 
 
 ### 5.2 Sondas autenticadas (staging ou local)
 
-**Feito:** `lastro check --auth` ([SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md)) prova acesso por objeto entre duas contas e sem login (AUTH-027), CSRF (WEB-013), logout que encerra a sessão (AUTH-023) e passa o cookie do login pela análise de cookies (AUTH-003). No banco de falhas, as 4 falhas de lógica em execução passaram de pergunta a detectadas, com 0 falso positivo. **Falta:** acesso por campo e atribuição em massa (AUTH-028), expiração por inatividade (AUTH-024), login federado e descoberta das rotas a partir do código (hoje o perfil declara as rotas).
+**Feito:** `lastro check --auth` ([SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md)) prova acesso por objeto entre duas contas e sem login (AUTH-027), CSRF (WEB-013), logout que encerra a sessão (AUTH-023) e passa o cookie do login pela análise de cookies (AUTH-003). No banco de falhas, as 4 falhas de lógica em execução passaram de pergunta a detectadas, com 0 falso positivo. **Feito depois:** expiração por inatividade (AUTH-024), com a validade do cookie e a espera real de até 15 minutos. **Falta:** acesso por campo e atribuição em massa (AUTH-028), prazo absoluto e sessões simultâneas do AUTH-024, login federado e descoberta das rotas a partir do código (hoje o perfil declara as rotas).
 
 Plano original, mantido para referência:
 

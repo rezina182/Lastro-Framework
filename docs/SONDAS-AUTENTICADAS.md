@@ -13,6 +13,19 @@ As sondas comuns só fazem GET sem login. Por isso falhas de lógica, como "a co
 | CORE-056 (campos devolvidos) | Lê a rota `protected` e os objetos da conta a e procura campos que nunca deveriam sair (hash de senha, segredo do MFA, token de troca de senha, chave de API) | Alto se algum aparece |
 | AUTH-028 e CORE-056 (atribuição em massa) | Para cada rota de `massAssignment`, manda a edição legítima com campos extras (`role`, `isAdmin`, `ownerId`, `status`...) e relê o registro | Alto se algum campo extra voltou gravado |
 
+### Prazos da sessão (AUTH-024)
+
+Duas partes, com pesos diferentes:
+
+- **Validade do cookie (sempre, com `--auth`).** A sonda lê o `Max-Age` ou o `Expires` do cookie de sessão que o login devolve. Vira só nota e prova parcial: o cookie diz por quanto tempo o navegador o guarda, não por quanto tempo o servidor aceita a sessão parada. Cookie com validade acima de 30 dias ganha o aviso para conferir a inatividade no servidor. Nunca é achado.
+- **Sessão parada além do prazo (só com `idleTimeout` no perfil).** A sonda confirma que a sessão da conta b vale, **espera de verdade** o prazo declarado mais uma margem (10% ou 5 segundos, o maior) sem usar a sessão, e pede a rota `protected` de novo. Se a sessão ainda vale, é achado médio do AUTH-024. Se é recusada, vira nota. Usa a conta b porque o logout encerra a sessão da conta a.
+
+```json
+"authProbes": { "idleTimeout": { "seconds": 600 } }
+```
+
+O prazo vai de 1 a 900 segundos (15 minutos). Com um prazo maior em produção, configure um prazo menor no ambiente de teste para a rodada. O aviso impresso antes da rodada diz quanto tempo ela vai ficar parada. Passar não verifica o controle: falta conferir o prazo absoluto, o limite de sessões simultâneas e a documentação dos três.
+
 ### Escrita entre contas (`writes`)
 
 A leitura entre contas é a metade do problema: uma rota pode devolver 403 no `GET` e aceitar o `PUT` ou o `DELETE` do mesmo objeto. Cada item de `objects` pode declarar `writes`, e a sonda faz, só com as duas contas de teste:

@@ -266,6 +266,7 @@ async function runCheck(opts = {}) {
   const maxRequests = opts.maxRequests || (opts.active || opts.auth ? ACTIVE_MAX_REQUESTS : DEFAULT_MAX_REQUESTS);
   const ctx = buildContext({ root, profile, catalog, url: opts.url || null, active: opts.active, now, delayMs, maxRequests });
   if (opts.retryWaitMs !== undefined) ctx.retryWaitMs = opts.retryWaitMs;
+  if (opts.idleMarginMs !== undefined) ctx.idleMarginMs = opts.idleMarginMs;
   const only = opts.only ? new Set(opts.only) : null;
   const warnings = [];
   // As sondas rodam antes dos controles: o login e as respostas ficam no cache e alimentam a análise dos cookies (AUTH-003).

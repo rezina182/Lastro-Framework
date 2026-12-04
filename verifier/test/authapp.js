@@ -7,6 +7,8 @@
 //   tamperBug: aceita um id de sessão com o último caractere trocado;
 //   bolaWrite: qualquer conta logada altera (PUT/PATCH) e apaga (DELETE) o pedido de outra; writeBroken: a edição
 //   legítima do próprio pedido é recusada (a sonda de escrita deve ficar inconclusiva).
+//   idleMs: encerra no servidor a sessão parada por mais que isso (sem idleMs, a sessão nunca expira);
+//   maxAge: o cookie de sessão leva Max-Age.
 // Contas: alice/pa e bob/pb. Pedido 1 é de alice e pedido 2 é de bob.
 
 const { serve } = require('./helpers');
@@ -30,6 +32,7 @@ function app(opt = {}) {
   const deleted = new Set();
   const pending = new Map();
   const lastStep = new Map();
+  const seen = new Map();
   const stats = opt.stats || {};
   Object.assign(stats, { mfaOk: 0, reuse: 0, badCode: 0 });
   let counter = 0;
@@ -43,7 +46,12 @@ function app(opt = {}) {
       const sid = (/sid=(\w+)/.exec(req.headers.cookie || '') || [])[1];
       // tamperBug: aceita qualquer valor que só difere no último caractere (não confere o token emitido).
       const loose = opt.tamperBug && sid ? [...sessions.keys()].find((k) => k.slice(0, -1) === sid.slice(0, -1)) : null;
-      const user = sessions.get(sid) || (loose ? sessions.get(loose) : null) || null;
+      let user = sessions.get(sid) || (loose ? sessions.get(loose) : null) || null;
+      // idleMs: a sessão parada por mais que isso é encerrada no servidor (o certo). Sem idleMs, nunca expira.
+      if (user && opt.idleMs) {
+        const key = sessions.has(sid) ? sid : loose;
+        if (Date.now() - (seen.get(key) || 0) > opt.idleMs) { sessions.delete(key); user = null; } else seen.set(key, Date.now());
+      }
       const url = req.url;
       // flakyProtected: N primeiras chamadas a /api/me caem (conexão fechada), como um staging que "acorda" devagar.
       if (url === '/api/me' && opt.flakyProtected && (stats.flaky = (stats.flaky || 0) + 1) <= opt.flakyProtected) { req.socket.destroy(); return undefined; }
@@ -63,8 +71,10 @@ function app(opt = {}) {
         // fixation: reaproveita o id que o cliente já mandava, em vez de emitir um novo.
         const t = opt.fixation && sid ? sid : `t${counter}x${String(counter * 7919).padStart(10, '0')}a`;
         sessions.set(t, j.username);
+        seen.set(t, Date.now());
         tokens.set(t, `csrf${counter}`);
-        if (!(opt.fixation && sid)) res.setHeader('Set-Cookie', `sid=${t}; Path=/; HttpOnly${opt.sameSite ? `; SameSite=${opt.sameSite}` : ''}`);
+        // maxAge: o cookie leva Max-Age (validade no navegador), como muitas aplicações.
+        if (!(opt.fixation && sid)) res.setHeader('Set-Cookie', `sid=${t}; Path=/; HttpOnly${opt.sameSite ? `; SameSite=${opt.sameSite}` : ''}${opt.maxAge ? `; Max-Age=${opt.maxAge}` : ''}`);
         return send(200, opt.token ? { ok: true, csrfToken: `csrf${counter}` } : { ok: true });
       }
       if (url === '/mfa' && req.method === 'POST') {

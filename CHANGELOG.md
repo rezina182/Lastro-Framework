@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (prazos da sessão)
+- **AUTH-024 nas sondas autenticadas** (`verifier/src/authprobe.js`, [docs/SONDAS-AUTENTICADAS.md](docs/SONDAS-AUTENTICADAS.md#prazos-da-sessão-auth-024)): com `--auth`, a validade do cookie de sessão do login (`Max-Age` ou `Expires`) sempre vira nota e prova parcial, nunca achado, com aviso acima de 30 dias. Com `authProbes.idleTimeout: { seconds: N }` (1 a 900), a sonda deixa a sessão da conta b parada por N segundos mais a margem e pede a rota protegida. Se a sessão ainda vale, é achado médio; se é recusada, nota. O aviso antes da rodada diz o tempo de espera. O login passou a devolver a validade do cookie (`lifetimeOf`, só o atributo, nunca o valor).
+
 ### Adicionado (sonda de redirecionamento)
 - **WEB-015 em execução** (`redirectProbe` em `verifier/src/assist.js`): com `--url`, pede as rotas de `profile.redirectProbes` (ou o login, com `next`, `redirect` e `returnTo`) com o destino `lastro-sonda.invalid` em três formatos. Só faz GET, não segue o redirecionamento e usa um domínio que não resolve. Se mandar para fora (Location ou corpo da página), o controle falha com prova de máquina (média); se recusar, vira nota. O resultado se junta à leitura do código do mesmo controle. O esquema do perfil ganhou `redirectProbes` (até 10 rotas, caminho e parâmetro validados).
 - **Bench:** D-012 (redirecionamento aberto no `vuln-web`) e o gêmeo C-030 no `clean-web`. Resultado: 37 de 41 (90%), 0 falso positivo em 30 limpas.

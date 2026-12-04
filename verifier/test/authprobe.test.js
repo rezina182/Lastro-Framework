@@ -271,3 +271,62 @@ test('authprobe (escrita): nenhum resultado carrega cookie, senha, usuário nem 
   const r = await probe({ bolaWrite: true }, WCFG);
   assert.doesNotMatch(JSON.stringify(r), /sid=|"pa"|"pb"|alice|bob|teste-lastro/);
 });
+
+// --- AUTH-024: validade do cookie (sempre) e sessão parada além do prazo (só com idleTimeout) --------------
+
+async function probeIdle(opt, cfg) {
+  const srv = await app(opt);
+  const root = makeProject({});
+  try {
+    const ctx = ctxFor(root, { url: srv.url });
+    ctx.retryWaitMs = 20;
+    ctx.idleMarginMs = 300;
+    return await runAuthProbes(ctx, cfg, ACCOUNTS);
+  } finally {
+    await srv.close();
+    cleanup(root);
+  }
+}
+
+test('AUTH-024: a validade do cookie sempre vira nota (prova parcial), nunca achado', async () => {
+  const noAge = await probe({});
+  const r1 = noAge.results['AUTH-024'];
+  assert.deepEqual(r1.findings, []);
+  assert.equal(r1.tested, 1);
+  assert.ok(r1.notes.some((n) => /não tem Max-Age nem Expires/.test(n)));
+  const long = (await probe({ maxAge: 90 * 24 * 3600 })).results['AUTH-024'];
+  assert.deepEqual(long.findings, [], 'cookie longo não prova que o servidor não expira a sessão');
+  assert.ok(long.notes.some((n) => /vale 90 dia\(s\) \(Max-Age\)\. É uma validade longa/.test(n)));
+  const short = (await probe({ maxAge: 1800 })).results['AUTH-024'];
+  assert.ok(short.notes.some((n) => /vale 30 minuto\(s\)/.test(n)) && !short.notes.some((n) => /validade longa/.test(n)));
+});
+
+test('AUTH-024: sessão que continua valendo depois do prazo de inatividade é achado médio', async () => {
+  const r = (await probeIdle({}, { ...CFG, idleTimeout: { seconds: 1 } })).results['AUTH-024'];
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].severity, 'medium');
+  assert.match(r.findings[0].message, /ficou parada por \d+ s, mais que o prazo de inatividade declarado \(1 s\)/);
+});
+
+test('AUTH-024: servidor que encerra a sessão parada passa, e passar só vira nota', async () => {
+  // O servidor encerra depois de 2,8 s parada; a sonda espera 3 s mais a margem. As outras sondas usam a conta b
+  // bem antes disso, então a sessão ainda vale quando a espera começa.
+  const r = (await probeIdle({ idleMs: 2800 }, { ...CFG, idleTimeout: { seconds: 3 } })).results['AUTH-024'];
+  assert.deepEqual(r.findings, []);
+  assert.equal(r.tested, 2, 'cookie e espera');
+  assert.match(r.notes[0], /não verifica o controle/);
+  assert.ok(r.notes.some((n) => /foi recusada em \/api\/me/.test(n)));
+  // Sem idleTimeout no perfil, não há espera: só a nota do cookie.
+  const quick = (await probe({ idleMs: 500 })).results['AUTH-024'];
+  assert.equal(quick.tested, 1);
+  assert.ok(!quick.notes.some((n) => /parada/.test(n)));
+});
+
+test('AUTH-024: o esquema aceita idleTimeout de 1 a 900 s e recusa o resto', () => {
+  const { validateAuthProbes } = require('../src/authschema');
+  const base = { login: { path: '/login' }, accounts: CFG.accounts, protected: '/api/me' };
+  assert.deepEqual(validateAuthProbes({ ...base, idleTimeout: { seconds: 600 } }), []);
+  for (const bad of [{ seconds: 0 }, { seconds: 901 }, { seconds: 1.5 }, { seconds: '600' }, {}, { seconds: 60, extra: 1 }, 600]) {
+    assert.ok(validateAuthProbes({ ...base, idleTimeout: bad }).length > 0, JSON.stringify(bad));
+  }
+});

@@ -206,6 +206,11 @@ function printHttpNotice(root, flags) {
   lines.push('- Modo passivo: requisições GET (cerca de 30), 1 a cada 150 ms por padrão, com teto de 120 no total.');
   if (flags.active) lines.push('- SONDAS ATIVAS LIGADAS (TRACE, OPTIONS com Origin falsa, JSON malformado). Use só em staging que você controla.');
   if (flags.auth) lines.push('- SONDAS AUTENTICADAS LIGADAS: entram com duas contas de TESTE (variáveis de ambiente nomeadas em authProbes), fazem login, logout e requisições de escrita nas rotas declaradas no perfil. Use só em staging ou local, com contas descartáveis.');
+  if (flags.auth) {
+    let idle = null;
+    try { idle = ((loadProfile(root).authProbes || {}).idleTimeout || {}).seconds || null; } catch (e) { idle = null; }
+    if (idle) lines.push(`- ESPERA POR INATIVIDADE (AUTH-024): a rodada vai parar cerca de ${Math.min(idle, 900) + Math.max(5, Math.round(Math.min(idle, 900) / 10))} s com a sessão da conta b sem uso, para ver se o servidor a encerra.`);
+  }
   console.error(lines.join('\n'));
 }
 

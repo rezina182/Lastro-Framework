@@ -120,7 +120,24 @@ async function login(client, cfg, account, label, legit, startJar = null) {
   }
   const me = await client.send('GET', cfg.protected, { jar });
   if (!is2xx(me)) return { ok: false, reason: `a conta ${label} entrou, mas ${cfg.protected} não aceitou a sessão (HTTP ${me.status || 0})` };
-  return { ok: true, jar, token, sameSite: sameSiteOf(res.setCookie), mfa: mfaInfo };
+  return { ok: true, jar, token, sameSite: sameSiteOf(res.setCookie), lifetime: lifetimeOf(res.setCookie), mfa: mfaInfo };
+}
+
+/**
+ * Validade do cookie de sessão emitido no login (AUTH-024): Max-Age em segundos, ou Expires convertido em segundos a
+ * partir de agora. Sem nenhum dos dois, é cookie de sessão do navegador (some ao fechar). Só o atributo, nunca o valor.
+ */
+function lifetimeOf(lines, now = Date.now()) {
+  const all = (lines || []).map((l) => String(l));
+  const pick = all.find((l) => /^[^=]*(sess|sid|auth|token|connect)/i.test(l)) || all[0];
+  if (!pick) return null;
+  const name = pick.split('=')[0].trim();
+  const maxAge = /;\s*max-age\s*=\s*(-?\d+)/i.exec(pick);
+  if (maxAge) return { name, seconds: Number(maxAge[1]), via: 'Max-Age' };
+  const exp = /;\s*expires\s*=\s*([^;]+)/i.exec(pick);
+  const t = exp ? Date.parse(exp[1].trim()) : NaN;
+  if (!Number.isNaN(t)) return { name, seconds: Math.round((t - now) / 1000), via: 'Expires' };
+  return { name, seconds: null, via: null };
 }
 
 /** SameSite do cookie de sessão emitido no login ('strict', 'lax', 'none' ou null). Só o atributo, nunca o valor. */
@@ -137,4 +154,4 @@ function tokenHeader(cfg, token) {
   return cfg.csrfToken && token ? { [cfg.csrfToken.header.toLowerCase()]: token } : {};
 }
 
-module.exports = { makeClient, login, tokenHeader, encodeBody, contentType, is2xx, granted, looksDenied, clock, setClock, freshTotp };
+module.exports = { makeClient, login, tokenHeader, encodeBody, contentType, is2xx, granted, looksDenied, clock, setClock, freshTotp, lifetimeOf };

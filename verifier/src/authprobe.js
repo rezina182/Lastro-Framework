@@ -17,7 +17,10 @@ const { validSecret } = require('./totp');
 
 const EVIL_ORIGIN = 'https://lastro-probe.invalid';
 const NOTE = 'Sonda autenticada:';
-const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'AUTH-014'];
+const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'AUTH-014', 'AUTH-024'];
+// Teto da espera por inatividade (AUTH-024): 15 minutos. Margem depois do prazo declarado: 10% ou 5 s, o maior.
+const IDLE_MAX_SECONDS = 900;
+const DAY = 24 * 60 * 60;
 
 const fill = (tpl, id) => tpl.replace('{id}', encodeURIComponent(id));
 // Espera antes da nova tentativa da rota protegida (o motor pode mudar, por exemplo nos testes).
@@ -276,6 +279,43 @@ async function probeMass(client, cfg, jars, legit, out) {
   }
 }
 
+const human = (s) => (s >= DAY ? `${Math.round(s / DAY)} dia(s)` : s >= 3600 ? `${Math.round(s / 3600)} hora(s)` : s >= 60 ? `${Math.round(s / 60)} minuto(s)` : `${s} segundo(s)`);
+
+/**
+ * AUTH-024, parte 1 (sempre): a validade do cookie de sessão emitido no login. Só vira nota (prova parcial): o cookie
+ * diz por quanto tempo o navegador o guarda, não por quanto tempo o servidor aceita a sessão parada.
+ */
+function probeLifetime(life, out) {
+  if (!life) return;
+  out.tested += 1;
+  if (life.seconds === null) {
+    out.notes.push(`${NOTE} o cookie de sessão ${life.name} não tem Max-Age nem Expires: some quando o navegador fecha. Os prazos de inatividade e absoluto dependem do servidor.`);
+  } else {
+    const long = life.seconds > 30 * DAY ? ' É uma validade longa: confira se o servidor encerra a sessão parada antes disso.' : '';
+    out.notes.push(`${NOTE} o cookie de sessão ${life.name} vale ${human(Math.max(life.seconds, 0))} (${life.via}).${long}`);
+  }
+}
+
+/**
+ * AUTH-024, parte 2 (só com authProbes.idleTimeout): a sessão da conta b fica parada além do prazo declarado e a rota
+ * protegida não pode mais aceitá-la. A espera é real, com teto de 15 minutos. Usa a conta b, que o logout não encerra.
+ */
+async function probeIdle(client, cfg, jars, out, ctx) {
+  const t = cfg.idleTimeout;
+  if (!t) return;
+  const seconds = Math.min(t.seconds, IDLE_MAX_SECONDS);
+  const marginMs = Number.isInteger(ctx.idleMarginMs) && ctx.idleMarginMs >= 0 ? ctx.idleMarginMs : Math.max(5000, Math.round(seconds * 100));
+  const before = await client.send('GET', cfg.protected, { jar: jars.b });
+  if (!is2xx(before)) { out.notes.push(`${NOTE} inatividade inconclusiva: a sessão da conta b já não era aceita em ${cfg.protected} antes da espera (HTTP ${before.status || 0}).`); return; }
+  await new Promise((r) => setTimeout(r, seconds * 1000 + marginMs));
+  const after = await client.send('GET', cfg.protected, { jar: jars.b });
+  if (!after.ok) { out.notes.push(`${NOTE} inatividade inconclusiva: ${cfg.protected} sem resposta depois da espera (${after.error}).`); return; }
+  out.tested += 1;
+  const waited = Math.round(seconds + marginMs / 1000);
+  if (is2xx(after)) out.findings.push({ severity: 'medium', key: `idle-timeout:${seconds}`, location: cfg.protected, message: `A sessão da conta b ficou parada por ${waited} s, mais que o prazo de inatividade declarado (${seconds} s), e ${cfg.protected} ainda a aceitou (HTTP ${after.status}): o servidor não aplica a expiração por inatividade.` });
+  else out.notes.push(`${NOTE} a sessão parada por ${waited} s, além do prazo declarado de ${seconds} s, foi recusada em ${cfg.protected} (HTTP ${after.status}). Falta conferir o prazo absoluto e o limite de sessões simultâneas.`);
+}
+
 /** WEB-010: a resposta autenticada não pode ficar em cache compartilhado nem no disco do navegador. */
 async function probeCache(client, cfg, jars, out) {
   const res = await client.send('GET', cfg.protected, { jar: jars.a });
@@ -334,12 +374,16 @@ async function runAuthProbes(ctx, cfg, accounts) {
   // O logout encerra a sessão da conta a; a renovação vem depois, com um login novo.
   await probeLogout(client, cfg, jars, legit, results['AUTH-023']);
   await probeRotation(client, cfg, accounts, jars, legit, session, results['AUTH-022']);
+  // AUTH-024: a validade do cookie sempre; a espera real por último, porque é longa.
+  probeLifetime(a.lifetime, results['AUTH-024']);
+  await probeIdle(client, cfg, jars, results['AUTH-024'], ctx);
 
   const what = {
     'AUTH-027': 'leituras e escritas entre contas e leitura sem login', 'WEB-013': 'requisições de origem estranha', 'AUTH-023': 'replay do cookie após o logout',
     'AUTH-022': 'cookie adulterado e renovação no login', 'WEB-010': 'Cache-Control da rota autenticada',
     'CORE-056': 'campos secretos nas respostas e atribuição em massa', 'AUTH-028': 'campos extras gravados numa edição',
     'AUTH-014': 'a senha sozinha não abre sessão em conta com MFA',
+    'AUTH-024': cfg.idleTimeout ? 'validade do cookie de sessão e sessão parada além do prazo de inatividade' : 'validade do cookie de sessão',
   };
   for (const id of CONTROLS) {
     const r = results[id];
