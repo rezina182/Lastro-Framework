@@ -4,6 +4,8 @@
   "apps": {
     "vuln-static": { "dir": "vuln-static" },
     "clean-static": { "dir": "clean-static" },
+    "vuln-input": { "dir": "vuln-input" },
+    "clean-input": { "dir": "clean-input" },
     "vuln-web": { "dir": "vuln-web", "server": "server.js", "auth": true, "env": { "BENCH_A_USER": "alice", "BENCH_A_PASS": "senha-alice-falsa", "BENCH_B_USER": "bob", "BENCH_B_PASS": "senha-bob-falsa" } },
     "clean-web": { "dir": "clean-web", "server": "server.js", "auth": true, "env": { "BENCH_A_USER": "alice", "BENCH_A_PASS": "senha-alice-falsa", "BENCH_B_USER": "bob", "BENCH_B_PASS": "senha-bob-falsa" } }
   },
@@ -26,6 +28,9 @@
     { "id": "P-016", "app": "vuln-static", "kind": "planted", "category": "config", "control": "CORE-011", "title": "Sem SECURITY.md nem canal para reportar vulnerabilidade", "expect": "detected" },
     { "id": "P-017", "app": "vuln-static", "kind": "planted", "category": "config", "control": "CORE-012", "title": "Sem modelo de ameaças versionado", "expect": "detected" },
     { "id": "P-018", "app": "vuln-static", "kind": "planted", "category": "config", "control": "CORE-002", "file": "package.json", "cwe": "CWE-1104", "title": "Dependência com faixa de versão e sem lockfile", "expect": "detected" },
+    { "id": "P-019", "app": "vuln-input", "kind": "planted", "category": "code", "control": "UP-002", "file": "src/upload.js", "cwe": "CWE-400", "title": "Upload com multer sem limite de tamanho", "expect": "detected" },
+    { "id": "P-020", "app": "vuln-input", "kind": "planted", "category": "code", "control": "WEB-015", "file": "src/redirect.js", "cwe": "CWE-601", "title": "Redirecionamento para o destino que vem da query (redirecionamento aberto)", "expect": "detected" },
+    { "id": "P-021", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-036", "file": "src/preview.js", "cwe": "CWE-918", "title": "O servidor busca a URL que vem do corpo da requisição (SSRF)", "expect": "detected" },
 
     { "id": "L-001", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-027", "file": "src/routes.js", "cwe": "CWE-639", "title": "Acesso por objeto: usuário logado lê o pedido de outro", "expect": "question" },
     { "id": "L-002", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-028", "file": "src/routes.js", "cwe": "CWE-915", "title": "Atribuição em massa: o corpo inteiro vira o usuário (campo role)", "expect": "question" },
@@ -73,6 +78,9 @@
     { "id": "C-023", "app": "clean-web", "kind": "clean", "control": "WEB-009", "title": "CORS e métodos restritos (gêmeo de D-009)", "expect": "clean" },
     { "id": "C-024", "app": "clean-web", "kind": "clean", "probe": true, "control": "AUTH-027", "title": "Cada conta só lê o próprio objeto, e anônimo é recusado (gêmeo de L-005 e L-007)", "expect": "clean" },
     { "id": "C-025", "app": "clean-web", "kind": "clean", "probe": true, "control": "WEB-013", "title": "Origem estranha é recusada (gêmeo de L-006)", "expect": "clean" },
-    { "id": "C-026", "app": "clean-web", "kind": "clean", "probe": true, "control": "AUTH-023", "title": "Logout encerra a sessão no servidor (gêmeo de L-008)", "expect": "clean" }
+    { "id": "C-026", "app": "clean-web", "kind": "clean", "probe": true, "control": "AUTH-023", "title": "Logout encerra a sessão no servidor (gêmeo de L-008)", "expect": "clean" },
+    { "id": "C-027", "app": "clean-input", "kind": "clean", "probe": true, "control": "UP-002", "title": "Upload com limits.fileSize e files (gêmea de P-019)", "expect": "clean" },
+    { "id": "C-028", "app": "clean-input", "kind": "clean", "probe": true, "control": "WEB-015", "title": "Redirecionamento só para caminho interno (gêmea de P-020)", "expect": "clean" },
+    { "id": "C-029", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-036", "title": "Busca só https de host da lista fixa (gêmea de P-021)", "expect": "clean" }
   ]
 }

@@ -107,9 +107,13 @@ function evaluateCase(c, report) {
       return { outcome: 'false-positive', detail: f ? `${f.location || '-'}: ${f.message}` : 'controle falhou sem achado' };
     }
     if (ctl.state === 'verified') return { outcome: 'clean', detail: 'verificado' };
-    // Controle manual provado por sonda: a sonda passar não o verifica (fica sem prova), mas mostra que ela rodou e não achou nada.
+    // Controle manual provado por sonda ou por prova assistida no código: passar não o verifica (fica sem prova), mas
+    // mostra que a prova rodou e não achou nada.
     if (c.probe && ctl.state === 'unverified' && (ctl.notes || []).some((n) => n.startsWith('Sonda autenticada: passou'))) {
       return { outcome: 'clean', detail: 'a sonda autenticada rodou e passou' };
+    }
+    if (c.probe && ctl.state === 'unverified' && (ctl.notes || []).some((n) => n.startsWith('Prova parcial da máquina:'))) {
+      return { outcome: 'clean', detail: 'a prova assistida no código rodou e não achou a falha' };
     }
     return { outcome: 'unmeasured', detail: `estado ${ctl.state}: o controle não foi medido` };
   }

@@ -103,6 +103,10 @@ test('bench: caso limpo com sonda só vale como limpo se a sonda rodou e passou 
   assert.equal(B.evaluateCase(c, found).outcome, 'false-positive');
   // Sem "probe", o mesmo estado manual sem prova não conta como limpo.
   assert.equal(B.evaluateCase(clean({ control: 'AUTH-027' }), passed).outcome, 'unmeasured');
+  // A prova assistida no código (UP-002, WEB-015, CORE-036) também mostra que rodou e não achou.
+  const assisted = report([{ id: 'UP-002', state: 'unverified', findings: [], notes: ['Prova parcial da máquina: limite de tamanho visto em 1 configuração(ões) de upload.'] }]);
+  assert.equal(B.evaluateCase(clean({ control: 'UP-002', probe: true }), assisted).outcome, 'clean');
+  assert.equal(B.evaluateCase(clean({ control: 'UP-002' }), assisted).outcome, 'unmeasured');
 });
 
 test('bench: manifesto valida auth, env (só contas falsas BENCH_*) e probe', () => {

@@ -149,7 +149,7 @@ Os itens 5.1 a 5.7 abaixo continuam como estavam; 5.8 a 5.10 são novos.
 | Lógica (acesso por objeto, atribuição em massa, CSRF, logout) | 0 de 6 detectadas; as 6 viram pergunta (depois das sondas autenticadas: 4 de 4 em execução detectadas; as 4 só no código seguem como pergunta) |
 | Falsos positivos nas aplicações limpas | 0 de 23 |
 
-A primeira execução achou uma falha do kit: o CORE-059 não pegava `"... name = '" + nome + "'"`. Foi corrigida, com teste. Próximos casos: variações das regras atuais, upload sem limite, redirecionamento aberto e SSRF. O 0 de 6 na lógica é a meta do 5.2.
+A primeira execução achou uma falha do kit: o CORE-059 não pegava `"... name = '" + nome + "'"`. Foi corrigida, com teste. Depois entraram upload sem limite, redirecionamento aberto e SSRF, com prova assistida no código (36 de 40, 0 falso positivo). Próximos casos: variações das regras atuais e valor que passa entre funções e arquivos. O 0 de 6 na lógica é a meta do 5.2.
 
 ### 5.2 Sondas autenticadas (staging ou local)
 
@@ -221,7 +221,7 @@ No clone do App B, 120 dos 142 controles aplicáveis estavam sem prova, e 110 de
 
 **Feito:** `lastro gaps` (caminho de prova de cada controle manual, indícios no código, "provavelmente não se aplica" pela tecnologia, automáticos sem `--url`, tipo de cada falha); atestação "não se aplica" com justificativa e prazo; "Por que a nota está assim" no relatório e no portal; visão geral do portal mais curta.
 
-**Feito depois (automação dos manuais):** prova assistida para CORE-015, AUTH-002, AG-001, AG-007, WEB-016, WEB-018, AUTH-011 e AUTH-016; sondas autenticadas para AUTH-022 e WEB-010; CORE-017 virou automático; o playbook reaproveita a prova parcial na atestação. Veja [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md). Entraram também campos secretos nas respostas (CORE-056) e atribuição em massa (AUTH-028). No teste real do App B, 13 controles manuais ganharam prova parcial da máquina e o CORE-017 foi verificado, sem falso positivo. **Falta:** redirecionamento aberto (WEB-015) e os demais "duas contas" (MFA, troca de senha, prazos de sessão, upload); e rodar tudo isso no App B real.
+**Feito depois (automação dos manuais):** prova assistida para CORE-015, AUTH-002, AG-001, AG-007, WEB-016, WEB-018, AUTH-011 e AUTH-016; sondas autenticadas para AUTH-022 e WEB-010; CORE-017 virou automático; o playbook reaproveita a prova parcial na atestação. Veja [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md). Entraram também campos secretos nas respostas (CORE-056) e atribuição em massa (AUTH-028). No teste real do App B, 13 controles manuais ganharam prova parcial da máquina e o CORE-017 foi verificado, sem falso positivo. Redirecionamento aberto (WEB-015), SSRF (CORE-036) e upload sem limite (UP-002) ganharam prova assistida no código. **Falta:** a sonda de redirecionamento em execução e os demais "duas contas" (MFA, troca de senha, prazos de sessão, upload); e rodar tudo isso no App B real.
 
 **Segunda aplicação (App A):** primeiro teste fora do App B, num clone com banco descartável próprio. O kit achou falhas reais e não teve falso positivo. O teste também mostrou quatro lacunas de generalidade, já corrigidas: perfil inicial em branco, conta semeada com senha fixa, rotas de diagnóstico próprias e calibragem do CSRF com `SameSite`. Detalhes em [SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md). **Falta:** uma aplicação de outra linguagem (Python ou outra pilha) para testar a descoberta e as varreduras fora do Node.
 

@@ -12,13 +12,15 @@
 
 const crypto = require('node:crypto');
 const { encodeBody, contentType } = require('./authclient');
+const { hasPrefix } = require('./util');
 
 const NOTE = 'Prova parcial da máquina:';
 const TEST_FILE = /(^|\/)(test|tests|__tests__|spec)\/|\.(test|spec)\.[cm]?[jt]s$/;
 const result = () => ({ findings: [], notes: [], tested: 0 });
 
 const workflows = (ctx) => ctx.files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f));
-const codeFiles = (ctx) => ctx.files.filter((f) => /\.([cm]?[jt]s|py)$/.test(f) && !TEST_FILE.test(f) && !/(^|\/)node_modules\//.test(f)).slice(0, 500);
+// As pastas de scan.excludePrefixes do perfil ficam de fora, como nas varreduras estáticas (checks/repo.js).
+const codeFiles = (ctx) => ctx.files.filter((f) => /\.([cm]?[jt]sx?|py)$/.test(f) && !TEST_FILE.test(f) && !/(^|\/)node_modules\//.test(f) && !hasPrefix(f, ctx.excludePrefixes)).slice(0, 500);
 
 // --- Código ------------------------------------------------------------------------------------------------
 
@@ -265,6 +267,9 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
     if (want('AG-001')) put('AG-001', ag['AG-001'], 'verifier-repo');
     if (want('AG-007')) put('AG-007', ag['AG-007'], 'verifier-repo');
   }
+  if (want('UP-002')) put('UP-002', uploadLimits(ctx), 'verifier-repo');
+  if (want('WEB-015')) put('WEB-015', openRedirect(ctx), 'verifier-repo');
+  if (want('CORE-036')) put('CORE-036', ssrf(ctx), 'verifier-repo');
   return out;
 }
 
@@ -331,6 +336,133 @@ function massAssignment(ctx) {
   return r;
 }
 
-const COVERS = ['CORE-015', 'AG-001', 'AG-007'];
+// --- Dado da requisição levado a um destino perigoso (WEB-015 e CORE-036) ------------------------------------
+// Leitura por linha, dentro de um arquivo: o valor vem da requisição (req.query, req.body, req.params, ctx.query,
+// request.args do Flask, request.GET do Django; searchParams.get só em rota do servidor para o SSRF) direto no destino
+// ou por uma variável atribuída antes. Se o arquivo mostra uma conferência dessa variável (startsWith('/'), hostname,
+// origin, lista de permitidos), não é achado: a máquina não prova que a conferência basta, então vira só nota.
+const REQ_SRC = String.raw`(?:req|request|ctx(?:\.request)?)\.(?:query|body|params)(?:\.\w+|\[\s*['"][\w-]+['"]\s*\])|request\.(?:args|form|values|GET|POST)(?:\.get\(\s*['"][\w-]+['"][^)]*\)|\[\s*['"][\w-]+['"]\s*\])`;
+const SEARCH_SRC = String.raw`(?:[\w$]+\.)*\w*[sS]earchParams\.get\(\s*['"][\w-]+['"]\s*\)`;
+const SERVER_ROUTE = /(^|\/)(app\/.*\/route\.[cm]?[jt]s|pages\/api\/|server|api|routes?|controllers?)(\/|\.|$)/i;
 
-module.exports = { runAssists, NOTE, COVERS, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+/** Variáveis que recebem o dado da requisição no arquivo: atribuição simples e desestruturação. */
+function taintedVars(text, src) {
+  const vars = new Set();
+  for (const m of text.matchAll(new RegExp(String.raw`\b(?:const|let|var)?\s*(\w+)\s*=\s*(?:String\(\s*)?(?:${src})`, 'g'))) vars.add(m[1]);
+  for (const m of text.matchAll(/\b(?:const|let|var)\s*\{([^}]{1,200})\}\s*=\s*(?:req|request|ctx(?:\.request)?)\.(?:query|body|params)\b/g)) {
+    for (const part of m[1].split(',')) { const n = part.split(':').pop().split('=')[0].trim(); if (/^\w+$/.test(n)) vars.add(n); }
+  }
+  for (const k of ['const', 'let', 'var', 'await', 'return']) vars.delete(k);
+  return vars;
+}
+
+/**
+ * A variável passa por uma conferência visível no arquivo? Três formas: método de conferência sobre ela
+ * (v.startsWith('/'), v.hostname...), new URL(v) com leitura de hostname ou origin, ou uma função de conferência
+ * chamada com ela (isAllowed(v), validarUrl(v), safeRedirect(v)).
+ */
+function guarded(text, v) {
+  const n = v.replace(/\$/g, '\\$');
+  if (new RegExp(String.raw`\b${n}\b[^\n;]{0,80}(?:\.startsWith\(\s*['"]\/|\.hostname\b|\.origin\b|\.host\b|\.protocol\b)`).test(text)) return true;
+  if (new RegExp(String.raw`new\s+URL\(\s*${n}\b`).test(text) && /\.(hostname|origin|host)\b/.test(text)) return true;
+  return new RegExp(String.raw`\b(?:allow|permit|whitelist|safe|isRelative|isInternal|valid|segur)\w*\s*\(\s*${n}\b`, 'i').test(text);
+}
+
+/**
+ * Procura, em cada arquivo, o destino (`sink`) cujo primeiro argumento é o dado da requisição. Devolve o resultado
+ * no formato das provas assistidas. `srcExtra(arquivo)` acrescenta outras fontes (searchParams.get) por arquivo.
+ */
+function taintToSink(ctx, { sink, key, severity, ignore, what, fix, srcExtra = null, skipFile = () => false }) {
+  const r = result();
+  for (const f of codeFiles(ctx)) {
+    if (skipFile(f)) continue;
+    const text = ctx.read(f) || '';
+    const sinkRe = new RegExp(sink);
+    if (!sinkRe.test(text)) continue;
+    r.tested += 1;
+    const src = srcExtra && srcExtra(f) ? `${REQ_SRC}|${srcExtra(f)}` : REQ_SRC;
+    const vars = [...taintedVars(text, src)];
+    const hits = [];
+    let guardedSeen = false;
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (new RegExp(`lastro-ignore\\s+${ignore}`).test(line) || /^\s*(\/\/|\*|#)/.test(line)) return;
+      for (const m of line.matchAll(new RegExp(String.raw`${sink}\s*\(?\s*(?:await\s+)?`, 'g'))) {
+        const rest = line.slice(m.index + m[0].length);
+        const direct = new RegExp(String.raw`^\(?\s*(?:String\()?\s*(?:${src})`).test(rest);
+        const v = vars.find((x) => new RegExp(String.raw`^\(?\s*(?:\`\$\{\s*)?${x.replace(/\$/g, '\\$')}\b(?!\s*\.\w+\()`).test(rest));
+        if (direct) hits.push(i + 1);
+        else if (v) { if (guarded(text, v)) guardedSeen = true; else hits.push(i + 1); }
+      }
+    });
+    if (hits.length) r.findings.push({ severity, key: `${key}:${f}`, location: `${f}:${hits[0]}`, message: `${what} em ${f} (linha(s) ${[...new Set(hits)].slice(0, 5).join(', ')}). ${fix} Se o valor já é conferido em outro lugar, justifique com 'lastro-ignore ${ignore}: motivo' na linha.` });
+    else if (guardedSeen) r.notes.push(`${NOTE} ${f} leva um dado da requisição ao destino, mas o arquivo mostra uma conferência dele. Falta testar a conferência com os casos do roteiro.`);
+  }
+  if (r.tested && !r.findings.length && !r.notes.length) r.notes.push(`${NOTE} nenhum dado da requisição levado direto ao destino em ${r.tested} arquivo(s) que o usam.`);
+  return r;
+}
+
+/** WEB-015: redirecionamento para um destino que vem da requisição (servidor ou navegador). */
+function openRedirect(ctx) {
+  return taintToSink(ctx, {
+    sink: String.raw`(?:\bres\.redirect|\bctx\.redirect|\bredirect|NextResponse\.redirect|\bwindow\.location(?:\.href)?\s*=|\blocation\.(?:href\s*=|assign|replace))`,
+    key: 'open-redirect', severity: 'medium', ignore: 'open-redirect',
+    srcExtra: () => SEARCH_SRC,
+    what: 'Redirecionamento para um destino que vem da requisição, sem conferência visível',
+    fix: 'Um link com o domínio da aplicação pode levar a pessoa a um site falso. Aceite só caminhos internos (começando com uma "/" e sem "//") ou destinos de uma lista fixa.',
+  });
+}
+
+/** CORE-036: o servidor busca uma URL que vem da requisição (SSRF). */
+function ssrf(ctx) {
+  return taintToSink(ctx, {
+    sink: String.raw`(?:\bfetch|\baxios(?:\.(?:get|post|put|request|head))?|\bgot(?:\.(?:get|post))?|\bhttps?\.(?:get|request)|\bneedle|\bsuperagent\.get|\brequests\.(?:get|post|head|request)|\bhttpx\.(?:get|post|request)|\burllib\.request\.urlopen|\burlopen)`,
+    key: 'ssrf', severity: 'high', ignore: 'ssrf',
+    srcExtra: (f) => (SERVER_ROUTE.test(f) ? SEARCH_SRC : null),
+    // Página do navegador (public/, componentes) não é SSRF: o fetch sai do navegador de quem acessa.
+    skipFile: (f) => /(^|\/)(public|static|assets|components|pages(?!\/api))\//.test(f),
+    what: 'O servidor busca uma URL que vem da requisição, sem conferência visível (SSRF)',
+    fix: 'Quem chama a rota faz o servidor acessar a rede interna ou os metadados da nuvem (169.254.169.254). Confira protocolo, host e porta contra uma lista permitida e bloqueie faixas internas depois de resolver o endereço.',
+  });
+}
+
+// --- Limite de tamanho no upload (UP-002) --------------------------------------------------------------------
+// multer, busboy e express-fileupload não limitam o tamanho do arquivo por padrão. Flask: request.files sem
+// MAX_CONTENT_LENGTH. Lê o objeto de opções da chamada (até 12 linhas depois).
+const UPLOAD_CALL = /\b(multer|busboy|Busboy|fileUpload|expressFileUpload)\s*\(/;
+
+function uploadLimits(ctx) {
+  const r = result();
+  for (const f of codeFiles(ctx)) {
+    const text = ctx.read(f) || '';
+    const lines = text.split(/\r?\n/);
+    const py = /\.py$/.test(f);
+    if (py) {
+      if (!/\brequest\.files\b/.test(text)) continue;
+      r.tested += 1;
+      const anyLimit = ctx.files.filter((x) => /\.py$/.test(x)).some((x) => /MAX_CONTENT_LENGTH|max_content_length/.test(ctx.read(x) || ''));
+      if (!anyLimit) {
+        const i = lines.findIndex((l) => /\brequest\.files\b/.test(l));
+        r.findings.push({ severity: 'medium', key: `upload-no-limit:${f}`, location: `${f}:${i + 1}`, message: `Upload lido de request.files em ${f} e nenhum MAX_CONTENT_LENGTH no projeto: o servidor aceita arquivo de qualquer tamanho. Defina app.config['MAX_CONTENT_LENGTH'].` });
+      }
+      continue;
+    }
+    if (!UPLOAD_CALL.test(text) || !/require\(\s*['"](multer|busboy|express-fileupload)['"]|from\s+['"](multer|busboy|express-fileupload)['"]/.test(text)) continue;
+    r.tested += 1;
+    const hits = [];
+    lines.forEach((line, i) => {
+      if (/lastro-ignore\s+upload-limit/.test(line) || /^\s*(\/\/|\*)/.test(line) || /require\(|import\s/.test(line)) return;
+      const m = UPLOAD_CALL.exec(line);
+      if (!m) return;
+      const window = lines.slice(i, i + 12).join('\n');
+      const limited = /limits\s*:\s*\{[^}]*fileSize/.test(window);
+      if (!limited) hits.push({ line: i + 1, lib: m[1] });
+    });
+    if (hits.length) r.findings.push({ severity: 'medium', key: `upload-no-limit:${f}`, location: `${f}:${hits[0].line}`, message: `Upload com ${hits[0].lib} sem limits.fileSize em ${f} (linha(s) ${hits.slice(0, 5).map((h) => h.line).join(', ')}): sem limite, um arquivo enorme enche o disco ou a memória do servidor. Defina limits: { fileSize, files } na configuração.` });
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} limite de tamanho visto em ${r.tested} configuração(ões) de upload. Falta conferir a dimensão máxima das imagens e o uso de memória ao decodificar.`);
+  return r;
+}
+
+const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036'];
+
+module.exports = { runAssists, NOTE, COVERS, uploadLimits, openRedirect, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };

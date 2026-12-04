@@ -29,11 +29,11 @@ Sai com `1` se algum caso **piorou** em relação ao esperado, e com `0` nos dem
 
 | Categoria | Casos | O que tem |
 |---|---|---|
-| Código | 11 | SQL por concatenação (com e sem aspas internas), template literal e f-string; `Math.random` para token; MD5 em senha; chave da AWS e senha literais; TLS desligado; `eval`; `innerHTML` |
+| Código | 14 | SQL por concatenação (com e sem aspas internas), template literal e f-string; `Math.random` para token; MD5 em senha; chave da AWS e senha literais; TLS desligado; `eval`; `innerHTML`; e, em `vuln-input`, upload com multer sem limite (UP-002), redirecionamento aberto (WEB-015) e SSRF (CORE-036) |
 | Configuração | 7 | Action por tag; workflow sem `permissions`; sem varredura de segredos; sem auditoria de dependências; sem SECURITY.md; sem modelo de ameaças; dependência com faixa e sem lockfile |
 | HTTP | 11 | Cookie de sessão sem HttpOnly, SameSite e prefixo; sem CSP e sem diretivas complementares; sem nosniff; X-Powered-By; stack trace no erro; `.env` servido; CORS refletido com credenciais; `/health` com dados internos |
 | Lógica | 8 | Quatro só no código (acesso por objeto, atribuição em massa, CSRF, logout), que o kit só transforma em pergunta; quatro em execução (pedido legível sem login, nota fiscal de outra conta, POST de origem estranha, logout que não encerra a sessão), que as [sondas autenticadas](SONDAS-AUTENTICADAS.md) detectam |
-| Limpas | 26 | Uma gêmea para cada controle acima. Em três delas (`probe: true`), o controle é manual: a sonda rodou e passou, e o controle continua "sem prova" |
+| Limpas | 29 | Uma gêmea para cada controle acima. Em seis delas (`probe: true`), o controle é manual: a sonda ou a prova assistida no código rodou e não achou a falha, e o controle continua "sem prova" |
 
 Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench os sobe em `127.0.0.1`, numa porta livre, com ambiente mínimo (sem herdar as variáveis do seu terminal), roda as sondas passivas, as ativas e as autenticadas contra eles e os encerra no fim. As duas contas de teste são **falsas** e ficam no manifesto (`env`, só nomes `BENCH_*`). Nenhuma requisição sai da máquina.
 
@@ -47,6 +47,18 @@ Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench 
 | Falsos positivos nas limpas | 0 de 23 |
 
 A primeira execução achou uma falha do próprio kit: o CORE-059 não pegava a injeção clássica com aspas simples dentro do texto SQL (`"... name = '" + nome + "'"`). A regra foi corrigida e ganhou teste.
+
+## Upload, redirecionamento e SSRF (2026-12-04)
+
+| | Resultado |
+|---|---|
+| Recall geral | 36 de 40 (90%) |
+| Código, configuração e HTTP | 32 de 32 (100%) |
+| Lógica em execução (com `--auth`) | 4 de 4 detectadas |
+| Lógica só no código | 0 de 4 detectadas; as 4 viram pergunta |
+| Falsos positivos nas limpas | 0 de 29 |
+
+Os três casos novos são de controles **manuais** (UP-002, WEB-015 e CORE-036). Antes, eles só virariam pergunta. Agora a prova assistida lê o código: o dado da requisição levado direto ao redirecionamento ou à busca de URL, e o upload sem `limits.fileSize`, reprovam o controle com prova de máquina. Quando não acha, fica só uma nota: o controle continua sem prova, porque o roteiro pede mais (dimensão de imagem, resolução do endereço, redirecionamento encadeado). A mesma ressalva da primeira medição vale aqui: as falhas foram escritas por quem conhece as regras, e a leitura é por linha, dentro de um arquivo. Um valor que passa por outra função ou outro arquivo não é seguido.
 
 ## Depois das sondas autenticadas (2026-11-17)
 

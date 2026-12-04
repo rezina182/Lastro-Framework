@@ -4,6 +4,11 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (prova assistida no código e bench)
+- **UP-002, WEB-015 e CORE-036** ganharam prova assistida no código (`verifier/src/assist.js`). Upload com multer, busboy ou express-fileupload sem `limits.fileSize`, ou `request.files` do Flask sem `MAX_CONTENT_LENGTH`, reprova o UP-002 (média). Redirecionamento para um destino que vem da requisição reprova o WEB-015 (média); isso vale no servidor e no navegador. O servidor buscar uma URL que vem da requisição (fetch, axios, got, http, requests, httpx, urlopen) reprova o CORE-036 (alta). A leitura acompanha a variável atribuída no mesmo arquivo. Uma conferência visível (`startsWith('/')`, `hostname`, `origin`, função de lista permitida) vira só nota, e `lastro-ignore open-redirect`, `ssrf` ou `upload-limit` justifica na linha. Não achar não verifica o controle.
+- **Corrigido:** as provas assistidas no código passaram a respeitar `scan.excludePrefixes` do perfil e a ler `.jsx` e `.tsx`.
+- **Bench:** apps `vuln-input` e `clean-input`, com 3 falhas plantadas (P-019 a P-021) e 3 gêmeas (C-027 a C-029). Caso limpo com `probe: true` aceita também a nota da prova assistida. Resultado: 36 de 40 (90%), 0 falso positivo em 29 limpas.
+
 ### Adicionado (modo corrigir)
 - **`lastro fix` para o AG-003** (`verifier/src/fix/codeowners.js`, [docs/CORRIGIR.md](docs/CORRIGIR.md)): cria `.github/CODEOWNERS` com dono para os arquivos de instrução do agente, `.lastro/` e `.github/`, ou acrescenta as linhas que faltam num CODEOWNERS existente. O dono vem de `--codeowner`, validado (`@usuario`, `@organizacao/time` ou e-mail). Sem ele, o modelo sai com `@LASTRO-PREENCHER`, e o AG-003 passou a recusar o marcador como dono: o controle segue falhando até uma pessoa preencher.
 
