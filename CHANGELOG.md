@@ -4,6 +4,9 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (frameworks de mercado)
+- **[docs/FRAMEWORKS.md](docs/FRAMEWORKS.md):** primeira rodada da revisão do item 8. Mapeia por ID, aos controles do catálogo, o OWASP Top 10 for LLM Applications 2026, o Top 10 for Agentic Applications 2026, o SLSA 1.1, o OpenSSF Scorecard, o OWASP SAMM 2, o NIST AI RMF 1.0 e o AWS AI-DLC, com as lacunas de leitura e cinco propostas para o catálogo (pacote `llm`, proveniência, injeção de contexto em workflow, binário no repositório, colunas SAMM e AI RMF). Nenhum controle mudou. O `RESEARCH-REGISTER.md` ganhou as fontes e as lacunas. A edição 2025 do LLM Top 10, que o roadmap citava, foi arquivada pela 2026.
+
 ### Adicionado (prazos da sessão)
 - **AUTH-024 nas sondas autenticadas** (`verifier/src/authprobe.js`, [docs/SONDAS-AUTENTICADAS.md](docs/SONDAS-AUTENTICADAS.md#prazos-da-sessão-auth-024)): com `--auth`, a validade do cookie de sessão do login (`Max-Age` ou `Expires`) sempre vira nota e prova parcial, nunca achado, com aviso acima de 30 dias. Com `authProbes.idleTimeout: { seconds: N }` (1 a 900), a sonda deixa a sessão da conta b parada por N segundos mais a margem e pede a rota protegida. Se a sessão ainda vale, é achado médio; se é recusada, nota. O aviso antes da rodada diz o tempo de espera. O login passou a devolver a validade do cookie (`lifetimeOf`, só o atributo, nunca o valor).
 

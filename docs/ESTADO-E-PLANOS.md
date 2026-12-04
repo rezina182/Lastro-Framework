@@ -264,7 +264,7 @@ Hoje o kit cita ASVS 5.0, NIST SSDF, OpenSSF, CWE e LGPD. Para ser referência e
 |---|---|---|
 | AI-DLC (AWS) | Estrutura de fases (ideação, inception, construction, operação) do ciclo com IA; o LASTRO pode mapear seus controles e portões por fase | A avaliar; o servidor MCP dele já roda no Kiro |
 | OWASP SAMM | Medir a maturidade do **processo** de segurança da organização, que complementa a maturidade da aplicação | A avaliar |
-| OWASP Top 10 for LLM Applications 2025 | Risco de aplicações que usam LLM (injeção de prompt, vazamento de prompt do sistema, agência excessiva) | A avaliar; hoje só o pacote `agent` toca o tema |
+| OWASP Top 10 for LLM Applications 2026 (a de 2025 foi arquivada) | Risco de aplicações que usam LLM | Mapeado por nome em [FRAMEWORKS.md](FRAMEWORKS.md); falta ler o texto dos itens. Proposta: pacote `llm` |
 | OWASP Top 10 for Agentic Applications (2026) e MITRE ATLAS | Ameaças a agentes, para o pacote `agent` e o modelo de ameaças | A avaliar |
 | NIST AI RMF e perfil de IA generativa; ISO/IEC 42001 | Governança de IA; o relatório poderia dizer onde a aplicação está | A avaliar |
 | NIST SP 800-218A | Práticas de SSDF para IA generativa | Já lido parcialmente (PO.5.3) |
@@ -272,7 +272,7 @@ Hoje o kit cita ASVS 5.0, NIST SSDF, OpenSSF, CWE e LGPD. Para ser referência e
 | SBOM (CycloneDX ou SPDX) | Inventário de componentes por release | Já no roadmap ("Depois") |
 | Lei de IA da UE | Obrigações por categoria de risco | A avaliar com cuidado: é jurídico e o kit não dá parecer |
 
-Regra: cada framework entra com ID e link, registrado em `RESEARCH-REGISTER.md` com o quanto foi lido. "Alinhado a" nunca vira "em conformidade com". Nesta data, a lista acima veio de buscas na web e **ainda não foi conferida nas fontes oficiais**.
+Regra: cada framework entra com ID e link, registrado em `RESEARCH-REGISTER.md` com o quanto foi lido. "Alinhado a" nunca vira "em conformidade com". **Primeira rodada feita (dezembro de 2026):** [FRAMEWORKS.md](FRAMEWORKS.md) confere nas fontes oficiais o LLM Top 10 2026, o SLSA 1.1, o Scorecard, o SAMM 2, o AI RMF e o AI-DLC, e mapeia cada um por ID aos controles. O Agentic Top 10 2026 foi conferido só por um mapeamento de terceiro. As propostas para o catálogo esperam decisão.
 
 ### 5.10 Pipeline como produto
 
