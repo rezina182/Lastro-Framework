@@ -604,3 +604,56 @@ test('vendored: pasta ignorada e não rastreada passa; sem Git fica sem prova', 
   }
   await withProject({ 'node_modules/a/i.js': 'x' }, 'repo.deps.vendored', (r) => assert.equal(r.state, 'unverified'));
 });
+
+// --- binário gerado versionado (CORE-066) -------------------------------------------------------
+
+test('binary-artifacts: .dll, .class e executável ELF sem extensão versionados falham', async () => {
+  const files = {
+    'lib/nativo.dll': 'x',
+    'build/App.class': 'y',
+    'tools/ferramenta': Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0x01]),
+    'src/app.js': 'z',
+  };
+  const root = gitProject(files, Object.keys(files));
+  try {
+    const r = await runOne('repo.code.binary-artifacts', ctxFor(root));
+    assert.equal(r.state, 'failed');
+    assert.deepEqual(r.findings.map((f) => f.location).sort(), ['build/App.class', 'lib/nativo.dll', 'tools/ferramenta']);
+    assert.ok(r.findings.every((f) => f.severity === 'medium'));
+    assert.match(r.findings.find((f) => f.location === 'tools/ferramenta').message, /ELF/);
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('binary-artifacts: código, texto sem extensão, binário não rastreado, node_modules e wrapper do Gradle passam', async () => {
+  const files = {
+    'src/app.js': 'z',
+    'bin/lastro': '#!/usr/bin/env node\nrequire("x");\n',
+    'Makefile': 'all:\n',
+    'saida/app.exe': 'MZ',
+    'node_modules/a/b.node': 'x',
+    'gradle/wrapper/gradle-wrapper.jar': 'PK',
+  };
+  const root = gitProject(files, ['src/app.js', 'bin/lastro', 'Makefile', 'node_modules/a/b.node', 'gradle/wrapper/gradle-wrapper.jar']);
+  try {
+    const r = await runOne('repo.code.binary-artifacts', ctxFor(root));
+    assert.equal(r.state, 'verified', JSON.stringify(r.findings));
+    assert.ok(r.notes.some((n) => /wrapper do Gradle/.test(n)));
+  } finally {
+    cleanup(root);
+  }
+});
+
+test('binary-artifacts: prefixo em scan.excludePrefixes fica de fora; sem Git fica sem prova', async () => {
+  const files = { 'fixtures/bin/teste.so': 'x', 'src/app.js': 'z' };
+  const root = gitProject(files, Object.keys(files));
+  try {
+    const profile = { schemaVersion: 1, name: 't', flags: require('./helpers').ALL_FALSE, scan: { excludePrefixes: ['fixtures/'] } };
+    assert.equal((await runOne('repo.code.binary-artifacts', ctxFor(root))).state, 'failed');
+    assert.equal((await runOne('repo.code.binary-artifacts', ctxFor(root, { profile }))).state, 'verified');
+  } finally {
+    cleanup(root);
+  }
+  await withProject({ 'lib/a.dll': 'x' }, 'repo.code.binary-artifacts', (r) => assert.equal(r.state, 'unverified'));
+});

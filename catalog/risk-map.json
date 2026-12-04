@@ -82,6 +82,7 @@
     "CORE-017": { "kind": "practice", "pillars": "IL", "cwe": [], "reach": "pipeline" },
     "CORE-064": { "kind": "security", "pillars": "CI", "cwe": [78, 94], "reach": "pipeline" },
     "CORE-065": { "kind": "practice", "pillars": "I", "cwe": [], "reach": "pipeline" },
+    "CORE-066": { "kind": "security", "pillars": "I", "cwe": [506], "reach": "pipeline" },
     "CORE-018": { "kind": "practice", "pillars": "I", "cwe": [], "reach": "pipeline" },
     "CORE-019": { "kind": "quality", "pillars": "I", "cwe": [], "reach": "pipeline" },
     "CORE-020": { "kind": "security", "pillars": "CI", "cwe": [923], "reach": "network" },

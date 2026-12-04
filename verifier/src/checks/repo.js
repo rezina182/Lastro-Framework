@@ -996,9 +996,72 @@ function vendoredDeps(ctx) {
   return failed(findings, [`${total} arquivo(s) de dependência instalada versionados em ${byDir.size} pasta(s).`]);
 }
 
+// Binário gerado versionado (CORE-066): executável, biblioteca compilada ou bytecode não dá para revisar no PR.
+// Pela extensão e, em arquivo sem extensão, pelos primeiros bytes (PE, ELF, Mach-O). Dependência instalada é do CORE-063.
+const BINARY_EXT = new Set(['.exe', '.dll', '.so', '.dylib', '.a', '.lib', '.o', '.obj', '.class', '.jar', '.war', '.ear',
+  '.pyc', '.pyo', '.whl', '.egg', '.msi', '.deb', '.rpm', '.apk', '.dex', '.crx', '.wasm', '.efi', '.ocx', '.drv']);
+const GRADLE_WRAPPER = /(?:^|\/)gradle\/wrapper\/gradle-wrapper\.jar$/;
+const MAGIC_LIMIT = 5000;
+
+function magicBinary(full) {
+  let fd;
+  try {
+    fd = fs.openSync(full, 'r');
+    const b = Buffer.alloc(4);
+    const n = fs.readSync(fd, b, 0, 4, 0);
+    if (n < 4) return null;
+    if (b[0] === 0x4d && b[1] === 0x5a) return 'executável do Windows (PE)';
+    if (b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46) return 'executável ELF';
+    const w = b.readUInt32BE(0);
+    if ([0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe].includes(w)) return 'executável Mach-O ou classe Java';
+    return null;
+  } catch (e) {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+function binaryArtifacts(ctx) {
+  if (!ctx.isGit) return unverified('Pasta sem repositório Git: não há como saber o que está versionado.');
+  let out;
+  try {
+    out = execFileSync('git', ['ls-files', '-z'], { cwd: ctx.root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) {
+    return unverified('Não foi possível listar os arquivos versionados (git ls-files falhou).');
+  }
+  const found = [];
+  const notes = [];
+  let probed = 0;
+  for (const f of out.split('\0').filter(Boolean)) {
+    if (INSTALLED_DEPS.test(f) || f.startsWith('.lastro/') || hasPrefix(f, ctx.excludePrefixes)) continue;
+    const ext = path.extname(f).toLowerCase();
+    if (GRADLE_WRAPPER.test(f)) {
+      notes.push(`${f}: o wrapper do Gradle é aceito; confira o checksum no CI (por exemplo com a validação do wrapper do Gradle).`);
+      continue;
+    }
+    if (BINARY_EXT.has(ext)) { found.push({ f, kind: `arquivo ${ext}` }); continue; }
+    if (ext !== '' || probed >= MAGIC_LIMIT) continue;
+    probed++;
+    const kind = magicBinary(path.join(ctx.root, f));
+    if (kind) found.push({ f, kind });
+  }
+  if (probed >= MAGIC_LIMIT) notes.push(`Só os primeiros ${MAGIC_LIMIT} arquivos sem extensão foram abertos para ler o tipo.`);
+  if (found.length === 0) return verified(['Nenhum binário gerado está versionado.', ...notes]);
+  const findings = found.slice(0, 10).map(({ f, kind }) => ({
+    severity: 'medium',
+    key: `binary:${f}`,
+    location: f,
+    message: `Binário versionado (${kind}): não dá para revisar no PR nem saber de que código saiu. Gere no build a partir do código, ou baixe de fonte com checksum ou assinatura conferidos.`,
+  }));
+  if (found.length > 10) notes.push(`${found.length} binário(s) versionado(s); a lista mostra os 10 primeiros.`);
+  return failed(findings, notes);
+}
+
 module.exports = {
   checks: {
     'repo.deps.vendored': vendoredDeps,
+    'repo.code.binary-artifacts': binaryArtifacts,
     'repo.secrets.env-ignored': envIgnored,
     'repo.deps.lockfile-exact': lockfileExact,
     'repo.ci.actions-pinned': actionsPinned,

@@ -1225,6 +1225,23 @@
         { "std": "SSDF", "id": "PS.2.1" }
       ],
       "origin": ["L-R14"]
+    },
+    {
+      "id": "CORE-066",
+      "title": "Sem binário gerado versionado no repositório",
+      "summary": "O repositório não guarda executável, biblioteca compilada ou bytecode (por exemplo .exe, .dll, .so, .jar, .class, .pyc, .wasm). O que é gerado sai do build, a partir do código revisado.",
+      "pack": "core",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["build"],
+      "check": { "type": "automated", "id": "repo.code.binary-artifacts" },
+      "enforcement": "soft",
+      "rationale": "Ninguém revisa um binário no PR. Ele pode estar velho, não corresponder ao código ou ter sido trocado por um alterado, e quem usa o repositório roda o binário sem saber de onde ele saiu.",
+      "remediation": "Tire o binário do índice (git rm --cached), gere-o no build a partir do código ou baixe-o de fonte com checksum ou assinatura conferidos. Se a pasta tem binário de teste de propósito, liste o prefixo em scan.excludePrefixes no perfil.",
+      "refs": [
+        { "std": "OpenSSF-Scorecard", "id": "Binary-Artifacts" }
+      ],
+      "origin": ["L-R15"]
     }
   ]
 }

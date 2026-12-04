@@ -401,6 +401,13 @@
       "controls": ["CORE-065"]
     },
     {
+      "id": "L-R15",
+      "source": "research",
+      "title": "Binário no repositório não passa pela revisão",
+      "summary": "A verificação Binary-Artifacts do OpenSSF Scorecard trata como risco alto o executável gerado guardado junto do código: a revisão olha o código-fonte, não o binário, e com o tempo os dois deixam de corresponder, ou o binário é trocado sem ninguém notar. Lição: o que é gerado sai do build, não do repositório.",
+      "controls": ["CORE-066"]
+    },
+    {
       "id": "L-R12",
       "source": "research",
       "title": "Requisitos do ASVS 5.0 de nível 1 e 2 aplicáveis a qualquer app web",
