@@ -285,6 +285,29 @@ test('sql-concat: interpolação com dado de requisição à vista é alta; cons
   });
 });
 
+test('sql-concat: const numérico do arquivo, literal e ternário de literais viram nota; variável, let e texto continuam achado', async () => {
+  const numeric = [
+    'const ms = Math.max(1, Math.trunc(config.inatividadeMs));',
+    `db.query(\`${SQL_SEL}$1 AND t < now() - interval '\${ms} milliseconds'\`, [id]);`,
+    `db.query(\`${SQL_SEL}$1 \${travar ? 'FOR UPDATE' : ''}\`, [id]);`,
+    `db.query(\`${SQL_SEL}$1 LIMIT \${Number(limite)}\`, [id]);`,
+  ].join('\n');
+  await withProject({ 'a.js': `${numeric}\n` }, 'repo.code.sql-concat', (r) => {
+    assert.equal(r.state, 'verified', JSON.stringify(r.findings));
+    assert.equal(r.notes.filter((n) => /valor fixo ou numérico/.test(n)).length, 3);
+  });
+  const ruins = {
+    'let.js': `let ms = Math.trunc(x);\ndb.query(\`${SQL_SEL}$1 \${ms}\`, [id]);\n`,
+    'texto.js': `const nome = String(x);\ndb.query(\`${SQL_SEL}'\${nome}'\`);\n`,
+    'concat.js': `const n = Math.trunc(a) + b;\ndb.query(\`${SQL_SEL}\${n}\`);\n`,
+    'ternario.js': `db.query(\`${SQL_SEL}$1 \${ok ? coluna : ''}\`, [id]);\n`,
+    'req.js': `const ms = Math.trunc(x);\ndb.query(\`${SQL_SEL}\${ms} \${req.query.id}\`);\n`,
+  };
+  for (const [file, content] of Object.entries(ruins)) {
+    await withProject({ [file]: content }, 'repo.code.sql-concat', (r) => assert.equal(r.state, 'failed', file));
+  }
+});
+
 test('sql-concat: consulta parametrizada, tag de template, texto comum, SQL partido e minúsculas não são achados', async () => {
   const ok = {
     'a.js': `db.query("${SQL_SEL}$1", [id]);\n`,

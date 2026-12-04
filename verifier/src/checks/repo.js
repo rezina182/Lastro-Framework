@@ -628,10 +628,44 @@ const onlyConstants = (line) => {
   return parts.length > 0 && parts.every((p) => /^\s*[A-Z][A-Z0-9_]*\s*$/.test(p[1]));
 };
 
+// Valor que só pode ser número: conversão numérica numa chamada só, sem texto nem concatenação.
+const NUMERIC_CALL = /^(?:Number|parseInt|parseFloat|Math\.(?:max|min|trunc|floor|ceil|round|abs))\s*\([^'"`+]*\)\s*;?$/;
+const NUMBER_LITERAL = /^-?\d+(?:\.\d+)?\s*;?$/;
+
+/** Nomes declarados com const antes da linha i cujo valor só pode ser número (const x = Math.trunc(...)). */
+function numericConsts(lines, i) {
+  const names = new Set();
+  for (let k = 0; k < i; k += 1) {
+    const m = /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(.+)$/.exec(lines[k]);
+    if (m && (NUMERIC_CALL.test(m[2].trim()) || NUMBER_LITERAL.test(m[2].trim()))) names.add(m[1]);
+  }
+  return names;
+}
+
+/** Interpolação de valor fixo ou numérico: constante, literal, ternário de literais, número convertido ou const numérico. */
+function fixedInterpolation(expr, nums) {
+  const e = expr.trim();
+  if (/^[A-Z][A-Z0-9_]*$/.test(e) || NUMBER_LITERAL.test(e) || /^(['"])[^'"\\]*\1$/.test(e)) return true;
+  if (NUMERIC_CALL.test(e) || nums.has(e)) return true;
+  const t = /^[^?'"`]+\?\s*(.+?)\s*:\s*(.+)$/.exec(e);
+  return Boolean(t) && fixedInterpolation(t[1], nums) && fixedInterpolation(t[2], nums);
+}
+
+const allFixed = (line, lines, i) => {
+  const parts = [...line.matchAll(/\$\{([^}]*)\}/g)];
+  if (parts.length === 0) return false;
+  const nums = numericConsts(lines, i);
+  return parts.every((p) => fixedInterpolation(p[1], nums));
+};
+
 const SQL_PATTERNS = [
   {
     id: 'js-template', ext: JS_EXT, re: new RegExp('`[^`]*\\b' + SQL_SHAPE + '[^`]*\\$\\{'),
     skip: (line) => /\bsql\s*`/.test(line) || onlyConstants(line),
+    // Literal, ternário de literais ou número (inclusive const numérico do mesmo arquivo) não injeta SQL:
+    // sai da lista de achados, mas fica a nota para alguém confirmar se o valor mudar de origem.
+    noteIf: (line, m, { lines, i }) => allFixed(line, lines, i),
+    noteText: 'interpolação só de valor fixo ou numérico (literal, ternário de literais, número convertido ou const numérico do arquivo); dispensada da lista de achados, confirme se a origem do valor mudar.',
     severityFn: interpolationSeverity,
     message: 'Consulta SQL montada com interpolação de texto: confirme que o trecho interpolado é fixo ou validado e que os valores vão por parâmetro (placeholders).',
   },

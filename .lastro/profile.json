@@ -14,7 +14,8 @@
     "publicInternet": false,
     "federatedLogin": false,
     "tokenAuth": false,
-    "oauthProvider": false
+    "oauthProvider": false,
+    "llmFeatures": false
   },
   "scan": {
     "excludePrefixes": ["verifier/test/", "fixtures/planted/"],

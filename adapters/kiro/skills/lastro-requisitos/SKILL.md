@@ -1,13 +1,13 @@
 ---
 name: lastro-requisitos
-description: Requisitos de segurança de uma funcionalidade ANTES de escrever o código (aplicação nova ou funcionalidade nova). Use quando o pedido for criar ou desenhar login, cadastro, sessão, upload, API, pagamento, tempo real, dados pessoais ou permissões.
+description: Requisitos de segurança de uma funcionalidade ANTES de escrever o código (aplicação nova ou funcionalidade nova). Use quando o pedido for criar ou desenhar login, cadastro, sessão, upload, API, pagamento, tempo real, dados pessoais, permissões ou recurso com LLM.
 ---
 
 # Requisitos de segurança de uma funcionalidade
 
 ## Passos
 
-1. Identifique o assunto e o escopo do kit: login, sessão e permissões → `auth`; páginas e API → `web`; arquivos → `uploads`; WebSocket ou SSE → `realtime`; dados pessoais → `pii`. Uma funcionalidade pode tocar mais de um.
+1. Identifique o assunto e o escopo do kit: login, sessão e permissões → `auth`; páginas e API → `web`; arquivos → `uploads`; WebSocket ou SSE → `realtime`; dados pessoais → `pii`; chat, resumo, RAG ou agente com modelo de linguagem → `llm`. Uma funcionalidade pode tocar mais de um.
 2. Rode `lastro scope <escopo>` para cada um. Se o escopo não se aplica ao perfil, mostre os flags que faltam e pergunte se o perfil está certo.
 3. Monte, para o usuário, um documento curto com:
    - **Requisitos:** um por controle aplicável, em linguagem de quem programa, com o ID (por exemplo AUTH-027) e o requisito ASVS citado pelo kit.

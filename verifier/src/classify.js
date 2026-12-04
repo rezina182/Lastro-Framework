@@ -100,6 +100,7 @@ function classifyRepo(ctx, disc, name) {
   flags.hasAuth = authDeps.length > 0 || disc.dataHints.some((h) => h.category === 'credencial');
   flags.realtime = disc.realtime.length > 0;
   flags.uploads = disc.uploads.length > 0;
+  flags.llmFeatures = (disc.llm || []).length > 0;
   flags.personalData = disc.dataHints.some((h) => ['identificacao', 'contato', 'nascimento', 'financeiro', 'sensivel'].includes(h.category));
   flags.thirdPartyAssets = files.filter((f) => MEDIA.test(f)).length >= 5;
   flags.aiCodingAgents = files.some((f) => AGENT_FILES.some((re) => re.test(f)));

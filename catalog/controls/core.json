@@ -1113,12 +1113,12 @@
       "check": { "type": "automated", "id": "repo.code.sql-concat" },
       "enforcement": "hard",
       "rationale": "Texto de SQL montado com dados externos é a porta da injeção de SQL. É um padrão que o código gerado por IA repete, porque funciona no teste feliz.",
-      "remediation": "Troque por consulta parametrizada (placeholders $1, ? ou nomeados) ou use o ORM. O que não pode ser parâmetro, como nome de coluna e de ordenação, deve vir de uma lista fixa. Casos justificados: 'lastro-ignore sql-concat: motivo'. Gravidade: alta para concatenação com variável, para % e format e para dado de requisição à vista na linha; média (revisar, não bloqueia) para interpolação de fragmento sem evidência de dado externo; constantes em MAIÚSCULAS são ignoradas.",
+      "remediation": "Troque por consulta parametrizada (placeholders $1, ? ou nomeados) ou use o ORM. O que não pode ser parâmetro, como nome de coluna e de ordenação, deve vir de uma lista fixa. Casos justificados: 'lastro-ignore sql-concat: motivo'. Gravidade: alta para concatenação com variável, para % e format e para dado de requisição à vista na linha; média (revisar, não bloqueia) para interpolação de fragmento sem evidência de dado externo; constantes em MAIÚSCULAS são ignoradas; literal, ternário de literais e valor que só pode ser número (conversão numérica ou const numérico do mesmo arquivo) viram nota, não achado.",
       "refs": [
         { "std": "ASVS", "id": "V1.2.4", "covers": "partial", "note": "varredura por texto, linha a linha: não vê SQL montado em várias linhas, em outro arquivo ou com palavras em minúsculas; o roteiro completo está em CORE-031" },
         { "std": "SSDF", "id": "PW.5.1" }
       ],
-      "origin": ["L-R07"]
+      "origin": ["L-R07", "L-B18"]
     },
     {
       "id": "CORE-060",

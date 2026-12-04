@@ -16,7 +16,7 @@ Um kit, sem dependências de execução, que mede **quanta evidência** existe d
 
 | Parte | Comando | O que faz | Documento |
 |---|---|---|---|
-| Catálogo | `lastro catalog validate` | 167 controles em 8 pacotes, 59 lições de origem, 46 verificações automáticas, mapa dos 345 requisitos do ASVS 5.0 | [ARCHITECTURE.md](../ARCHITECTURE.md), [GLOSSARIO.md](GLOSSARIO.md) |
+| Catálogo | `lastro catalog validate` | 177 controles em 9 pacotes, 63 lições de origem, 46 verificações automáticas, mapa dos 345 requisitos do ASVS 5.0 | [ARCHITECTURE.md](../ARCHITECTURE.md), [GLOSSARIO.md](GLOSSARIO.md) |
 | Perfil | `lastro init` | Flags que dizem o que a aplicação tem (web, login, upload, dados de menores...), derivadas do código como rascunho, com o motivo de cada uma e as perguntas do que o código não mostra. Decidem o escopo e o contexto | [PROFILE.md](PROFILE.md) |
 | Verificação | `lastro check` | Roda as verificações automáticas, lê as atestações e dá o portão de CI (bloqueia achado novo alto ou crítico) | [README](../README.md) |
 | Sondas HTTP | `lastro check --url` | Cabeçalhos, CSP, HSTS, cookies, erros, arquivos sensíveis; `--active` para TRACE e CORS | [README](../README.md) |
@@ -153,7 +153,7 @@ A primeira execução achou uma falha do kit: o CORE-059 não pegava `"... name 
 
 ### 5.2 Sondas autenticadas (staging ou local)
 
-**Feito:** `lastro check --auth` ([SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md)) prova acesso por objeto entre duas contas e sem login (AUTH-027), CSRF (WEB-013), logout que encerra a sessão (AUTH-023) e passa o cookie do login pela análise de cookies (AUTH-003). No banco de falhas, as 4 falhas de lógica em execução passaram de pergunta a detectadas, com 0 falso positivo. **Feito depois:** expiração por inatividade (AUTH-024), com a validade do cookie e a espera real de até 15 minutos. **Falta:** acesso por campo e atribuição em massa (AUTH-028), prazo absoluto e sessões simultâneas do AUTH-024, login federado e descoberta das rotas a partir do código (hoje o perfil declara as rotas).
+**Feito:** `lastro check --auth` ([SONDAS-AUTENTICADAS.md](SONDAS-AUTENTICADAS.md)) prova acesso por objeto entre duas contas e sem login (AUTH-027), CSRF (WEB-013), logout que encerra a sessão (AUTH-023) e passa o cookie do login pela análise de cookies (AUTH-003). No banco de falhas, as 4 falhas de lógica em execução passaram de pergunta a detectadas, com 0 falso positivo. **Feito depois:** expiração por inatividade (AUTH-024), com a validade do cookie e a espera real de até 30 minutos. **Falta:** acesso por campo e atribuição em massa (AUTH-028), prazo absoluto e sessões simultâneas do AUTH-024, login federado e descoberta das rotas a partir do código (hoje o perfil declara as rotas).
 
 Plano original, mantido para referência:
 

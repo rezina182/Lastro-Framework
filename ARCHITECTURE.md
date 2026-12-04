@@ -26,7 +26,7 @@ Cada controle tem id (`CORE-001`, `WEB-003`...), severidade, camada (`tier` 1 a 
 - lição e controle se referenciam nos dois sentidos;
 - todo pacote tem controles.
 
-Pacotes: `core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets`, `agent`. Um pacote só se aplica quando os flags do perfil o ativam.
+Pacotes: `core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets`, `agent`, `llm`. Um pacote só se aplica quando os flags do perfil o ativam.
 
 ## Fluxo de uma verificação
 

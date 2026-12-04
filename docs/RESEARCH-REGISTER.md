@@ -20,7 +20,7 @@ Data da pesquisa: novembro de 2026.
 | AWS Security Reference Architecture para agentes | Threat modeling no desenho | Página lida por inteiro | Verificar |
 | Project CodeGuard (CoSAI/OASIS) | Regras para assistentes de código; benchmark | Repositório e benchmark lidos | CC BY 4.0 |
 | Pesquisas de ataque (AGENTS.md, steering do Kiro, Rules File Backdoor, CVE-2026-10591) | Lições L-R01 e L-R04 | Lidas por agentes de apoio, resumos conferidos | Citadas por link |
-| OWASP Top 10 for LLM Applications 2026 (repositório GenAI-Security-Project/GenAI-LLM-Top10) | Mapeamento em [FRAMEWORKS.md](FRAMEWORKS.md) | Lista oficial de IDs e nomes lida; texto dos itens 2026 não lido. A edição 2025 ficou arquivada | CC BY-SA 4.0 |
+| OWASP Top 10 for LLM Applications 2026 (repositório GenAI-Security-Project/GenAI-LLM-Top10) | Mapeamento em [FRAMEWORKS.md](FRAMEWORKS.md) | Texto oficial (`2026/final/`) lido: LLM01, LLM02, LLM03, LLM06, LLM08 e LLM10 por inteiro; LLM04, LLM05, LLM07 e LLM09 na descrição e nos exemplos. Base do pacote `llm` (L-R16, L-R17). A edição 2025 ficou arquivada | CC BY-SA 4.0 |
 | OWASP Top 10 for Agentic Applications 2026 | Mapeamento em [FRAMEWORKS.md](FRAMEWORKS.md) | Página oficial só com o resumo; IDs e nomes conferidos num mapeamento de terceiro (Agent Governance Toolkit), não no PDF oficial | CC BY-SA 4.0 |
 | SLSA 1.1, página dos níveis | Trilha de build, proveniência | Página lida por inteiro | CC BY 4.0 (conferir) |
 | OpenSSF Scorecard, documentação das verificações | Equivalência com os controles do kit | Documento lido até a verificação Maintained | Apache 2.0 |
@@ -33,7 +33,7 @@ Data da pesquisa: novembro de 2026.
 - Páginas da CISA retornaram 403 e não foram lidas.
 - Uma página da AWS sobre padrão com MCP no Kiro não pôde ser lida.
 - Páginas oficiais OWASP "Top 10 agentic": só o resumo foi lido. O PDF oficial da edição 2026 não abriu pela ferramenta; IDs e nomes vieram de um mapeamento de terceiro.
-- OWASP Top 10 for LLM 2026: o texto de cada item não foi lido, só a lista oficial.
+- OWASP Top 10 for LLM 2026: LLM04, LLM05, LLM07 e LLM09 lidos só na descrição e nos exemplos.
 - ISO/IEC 42001, Lei de IA da UE e MITRE ATLAS: não lidos.
 - OWASP GenAI Data Security: partes 4 e 8 não lidas.
 - OWASP ASI, documento de ameaças e mitigações (T1 a T15): não lido.

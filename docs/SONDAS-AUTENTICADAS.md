@@ -24,7 +24,7 @@ Duas partes, com pesos diferentes:
 "authProbes": { "idleTimeout": { "seconds": 600 } }
 ```
 
-O prazo vai de 1 a 900 segundos (15 minutos). Com um prazo maior em produção, configure um prazo menor no ambiente de teste para a rodada. O aviso impresso antes da rodada diz quanto tempo ela vai ficar parada. Passar não verifica o controle: falta conferir o prazo absoluto, o limite de sessões simultâneas e a documentação dos três.
+O prazo vai de 1 a 1800 segundos (30 minutos, o prazo comum de inatividade em aplicação web). Com 30 minutos, a rodada fica cerca de 33 minutos parada. Com um prazo maior em produção, configure um prazo menor no ambiente de teste para a rodada. O aviso impresso antes da rodada diz quanto tempo ela vai ficar parada. Passar não verifica o controle: falta conferir o prazo absoluto, o limite de sessões simultâneas e a documentação dos três.
 
 ### Escrita entre contas (`writes`)
 

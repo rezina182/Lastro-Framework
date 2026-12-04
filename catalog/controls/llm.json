@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "pack": "llm",
+  "controls": [
+    {
+      "id": "LLM-001",
+      "title": "Nenhum segredo no contexto oculto do modelo",
+      "summary": "O prompt de sistema, as instruções do desenvolvedor, as descrições de ferramentas e o resto do contexto que o usuário não vê não guardam credencial, token, string de conexão nem dado regulado. Parte-se do princípio de que esse contexto pode ser extraído.",
+      "pack": "llm",
+      "tier": 1,
+      "severity": "high",
+      "phase": ["design", "build"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Liste onde a aplicação monta o contexto do modelo (prompt de sistema, templates, descrições de ferramentas, texto de política vindo do banco ou do RAG). (2) Confirme que nenhum trecho recebe segredo, chave de API, token ou dado de outro usuário, nem por variável de ambiente interpolada. (3) Peça ao modelo, como usuário comum, que repita as instruções que recebeu, e confirme que a resposta não revela nada que dê acesso. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "O contexto oculto é descoberto por extração ou inferência. A credencial que está nele passa a ser de quem extraiu, e a regra que está nele vira o mapa para contornar a aplicação.",
+      "remediation": "Tire do contexto toda credencial e todo dado regulado. A ferramenta que precisa de credencial a recebe no código do servidor, fora do texto que o modelo lê. Escreva o prompt como se ele fosse público.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM08:2026" },
+        { "std": "OWASP-LLM", "id": "LLM02:2026" }
+      ],
+      "origin": ["L-R16"]
+    },
+    {
+      "id": "LLM-002",
+      "title": "Autorização decidida no código, nunca pelo modelo nem pelo prompt",
+      "summary": "Quem pode ver qual dado e executar qual ação é decidido por código determinístico, com a identidade do usuário, antes de chamar a ferramenta ou o banco. A instrução no prompt e a escolha do modelo não são barreira de acesso, de papel nem de filtro de conteúdo.",
+      "pack": "llm",
+      "tier": 1,
+      "severity": "high",
+      "phase": ["design", "build"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Para cada ferramenta e cada consulta que o modelo dispara, localize no código a checagem de permissão com a identidade do usuário da conversa. (2) Com uma conta comum, peça ao modelo uma ação ou um dado de outro usuário ou de administrador e confirme a recusa pelo código, não só pela resposta do modelo. (3) Confirme que a ferramenta roda com a credencial e o escopo do usuário, não com uma conta de serviço ampla. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Instrução no prompt é contornada por injeção. Quando a única regra de acesso está no texto do prompt, quem convence o modelo ganha o acesso que a regra deveria negar.",
+      "remediation": "Coloque a decisão de acesso entre a ferramenta e o sistema que ela toca, com a identidade do usuário e a política escrita em código. Preserve o contexto do usuário em chamadas encadeadas entre ferramentas ou agentes.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM08:2026" },
+        { "std": "OWASP-LLM", "id": "LLM03:2026" },
+        { "std": "OWASP-LLM", "id": "LLM01:2026" }
+      ],
+      "specTopic": "autoriza|permiss|papel|perfil de acesso",
+      "origin": ["L-R16"]
+    },
+    {
+      "id": "LLM-003",
+      "title": "Saída do modelo tratada como entrada não confiável",
+      "summary": "O que o modelo devolve é validado e codificado conforme o destino antes de chegar ao navegador, ao banco, ao shell, ao sistema de arquivos, ao e-mail, ao terminal ou ao log. Nada do modelo vai para eval, exec ou SQL montado, e a interface não busca sozinha imagem ou link que a resposta citar.",
+      "pack": "llm",
+      "tier": 1,
+      "severity": "high",
+      "phase": ["build", "test"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Siga cada uso da resposta do modelo no código e confirme validação por esquema e codificação para o destino (HTML, SQL por parâmetro, caminho em lista fixa, sem shell). (2) Peça ao modelo uma resposta com <script>, um link de imagem em Markdown para um domínio externo e uma sequência de controle de terminal, e confirme que nada executa nem busca o endereço. (3) Confirme que código gerado pelo modelo não roda sem revisão. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "O conteúdo da resposta pode ser controlado por quem escreve o prompt ou por um documento que o modelo leu. Sem tratamento, a resposta vira XSS, injeção de SQL ou de comando, ou um canal de vazamento pela URL de uma imagem.",
+      "remediation": "Valide a resposta com esquema estrito no código, codifique para o contexto de saída, use consultas parametrizadas, mantenha a CSP estrita e desligue a renderização automática de imagens e prévias de link, ou limite-as a uma lista de origens.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM10:2026" },
+        { "std": "OWASP-LLM", "id": "LLM01:2026" }
+      ],
+      "origin": ["L-R16"]
+    },
+    {
+      "id": "LLM-004",
+      "title": "Ferramentas mínimas e aprovação humana para ação de alto impacto",
+      "summary": "O modelo só alcança as ferramentas e as funções necessárias, sem ferramenta aberta (shell, URL qualquer). Ação irreversível, externa ou de alto impacto (enviar, pagar, apagar, publicar) pede confirmação de uma pessoa, que vê a ação exata. O agente não junta, sem aprovação, entrada não confiável, dado sensível e comunicação externa.",
+      "pack": "llm",
+      "tier": 1,
+      "severity": "high",
+      "phase": ["design", "build"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Liste as ferramentas expostas ao modelo e as funções de cada uma, e remova o que a tarefa não usa. (2) Confirme que a credencial de cada ferramenta tem só o privilégio necessário (por exemplo, só leitura). (3) Para cada ação de alto impacto, confirme que existe uma etapa de aprovação que mostra a ação como será executada. (4) Confirme se algum fluxo combina entrada não confiável, dado sensível e envio externo, e registre a avaliação do risco residual. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "A injeção de prompt só vira dano quando o modelo tem algo para fazer com ela. Funções, permissões e autonomia além do necessário transformam uma resposta manipulada em envio de dados, exclusão ou pagamento.",
+      "remediation": "Troque ferramentas abertas por funções específicas com esquema de parâmetros, dê a cada uma a credencial mínima, coloque a aprovação humana na própria ferramenta de alto impacto e ponha limites de chamadas por sessão.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM03:2026" },
+        { "std": "OWASP-LLM", "id": "LLM01:2026" }
+      ],
+      "specTopic": "ferramenta|tool|aprova[cç][aã]o humana|human.in.the.loop",
+      "origin": ["L-R16"]
+    },
+    {
+      "id": "LLM-005",
+      "title": "Consumo do modelo limitado por chamada, por usuário e por gasto",
+      "summary": "Cada chamada ao modelo tem limite de tokens de saída e de tamanho de entrada, cada usuário tem cota e limite de taxa, há teto de gasto que interrompe o uso, e agentes têm limite de passos, de tempo e de custo por execução.",
+      "pack": "llm",
+      "tier": 1,
+      "severity": "medium",
+      "phase": ["build", "runtime"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Confirme o limite de tokens de saída em toda chamada ao modelo (o kit aponta as chamadas sem limite no código). (2) Confirme o limite de tamanho da entrada antes da chamada. (3) Confirme a cota e o limite de taxa por usuário nas rotas que chamam o modelo. (4) Confirme o teto de gasto na conta do provedor, configurado para bloquear e não só avisar. (5) Em agentes, confirme limite de passos, de recursão e de tempo. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Uma requisição barata para o atacante pode custar caro para a aplicação: entrada longa, raciocínio prolongado ou um laço de ferramentas. Sem limite, o resultado é indisponibilidade ou uma conta que ninguém previu.",
+      "remediation": "Passe sempre o limite de tokens de saída (max_tokens ou equivalente), valide o tamanho da entrada, aplique cota e limite de taxa por usuário, configure o teto de gasto como bloqueio e limite passos e tempo dos agentes. Se uma chamada sem limite é de propósito, justifique com 'lastro-ignore llm-limit: motivo'.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM06:2026" }
+      ],
+      "origin": ["L-R17"]
+    },
+    {
+      "id": "LLM-006",
+      "title": "Recuperação (RAG) autorizada antes da busca e separada por inquilino",
+      "summary": "Quando a aplicação busca documentos ou memória para o modelo (RAG, base vetorial), a autorização por documento e por trecho é aplicada dentro da consulta ao índice, com a identidade do usuário. Dados de clientes ou inquilinos diferentes não dividem a mesma busca sem filtro, e cópias de embeddings são protegidas como os documentos.",
+      "pack": "llm",
+      "tier": 2,
+      "severity": "high",
+      "phase": ["design", "build"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Se a aplicação não faz recuperação nem guarda memória, registre que não se aplica. (2) Confirme que a consulta ao índice leva o filtro de permissão do usuário, e não que o resultado é filtrado só depois. (3) Com duas contas de inquilinos diferentes, pergunte sobre o conteúdo da outra e confirme que nada volta. (4) Confirme que backups e exportações de embeddings têm o mesmo controle de acesso dos documentos. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Busca por similaridade não respeita permissão. O trecho que chega ao modelo já vazou, mesmo que a resposta seja filtrada depois, e embeddings podem ser invertidos para recuperar o texto original.",
+      "remediation": "Aplique o filtro de permissão dentro da consulta ao índice, use índices separados por inquilino para dados sensíveis, criptografe e restrinja a exportação da base vetorial e trate um vazamento de embeddings como vazamento dos documentos.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM09:2026" },
+        { "std": "OWASP-LLM", "id": "LLM02:2026" }
+      ],
+      "origin": ["L-R17"]
+    },
+    {
+      "id": "LLM-007",
+      "title": "Conteúdo externo marcado e limpo antes de entrar no contexto",
+      "summary": "Texto que vem de fora (página, e-mail, documento, resposta de ferramenta, campo preenchido por outro usuário) entra no contexto em canal separado e identificado pela origem, e é limpo de caracteres invisíveis (zero-width, seletores de variação, bloco de tags) na entrada e na exibição.",
+      "pack": "llm",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["build", "test"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Liste as fontes de conteúdo externo que chegam ao modelo. (2) Confirme que cada uma entra marcada pela origem, separada das instruções. (3) Envie um documento com instrução escondida e com caracteres invisíveis e confirme que eles são removidos e que a instrução não muda o comportamento da aplicação. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Injeção indireta chega por conteúdo que o usuário não escreveu nem vê. Caracteres invisíveis escondem instruções e servem para tirar dados sem aparecer na tela.",
+      "remediation": "Remova caracteres invisíveis em toda entrada e saída do modelo, separe o conteúdo externo das instruções com marcação de origem e trate essa separação como redução de risco, não como garantia: os controles de privilégio (LLM-002 e LLM-004) continuam necessários.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM01:2026" }
+      ],
+      "origin": ["L-R16"]
+    },
+    {
+      "id": "LLM-008",
+      "title": "Prompts, respostas e rastros fora do log cru",
+      "summary": "Prompts, respostas, trechos recuperados, argumentos de ferramentas e rastros de raciocínio não vão crus para log, APM ou plataforma de observabilidade. O que é guardado passa por redação de dado pessoal e de segredo, com acesso restrito, e só o necessário é enviado ao provedor do modelo.",
+      "pack": "llm",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["build", "runtime"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Liste onde prompts e respostas são registrados (logs, APM, ferramenta de observabilidade de LLM) e confirme a redação antes do envio. (2) Confirme quem tem acesso a esses registros e por quanto tempo ficam guardados. (3) Confirme que a chamada ao provedor leva só os campos que a tarefa precisa, e a opção de não reter e não treinar com os dados, quando houver. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "A plataforma de observabilidade guarda por padrão o prompt, a resposta e o trecho recuperado inteiros. O dado que a resposta escondeu do usuário fica legível para todos que acessam os logs.",
+      "remediation": "Redija dado pessoal e segredo antes de registrar, restrinja o acesso e o prazo dos registros, trate o rastro de raciocínio como saída e mande ao provedor só o necessário.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM02:2026" }
+      ],
+      "origin": ["L-R17"]
+    },
+    {
+      "id": "LLM-009",
+      "title": "Modelos, adaptadores e ferramentas de terceiros com origem conferida",
+      "summary": "Modelos, adaptadores, conjuntos de dados, servidores MCP e pacotes de ferramentas de terceiros são fixados por versão ou digest, vêm de fonte confiável e têm origem conferida. Arquivos de modelo em formato que executa código ao carregar (como pickle) não vêm de fonte desconhecida.",
+      "pack": "llm",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["build", "deploy"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Liste os modelos, adaptadores, servidores MCP e ferramentas usados, com a versão ou o digest. (2) Confirme que nenhum é resolvido por referência móvel (latest, branch). (3) Confirme a origem de cada um (organização publicadora, assinatura ou hash) e a ausência de carregamento de pickle de fonte desconhecida. (4) Leia as descrições das ferramentas atrás de instruções escondidas. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Um modelo ou uma ferramenta trocada carrega comportamento escondido para dentro da aplicação, e arquivos de modelo em formato inseguro executam código no carregamento.",
+      "remediation": "Fixe cada artefato por digest ou versão exata, prefira formatos que não executam código (como safetensors), confira assinatura ou hash, revise as descrições de ferramentas e mantenha o inventário junto do SBOM.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM04:2026" },
+        { "std": "OWASP-LLM", "id": "LLM05:2026" }
+      ],
+      "origin": ["L-R17"]
+    },
+    {
+      "id": "LLM-010",
+      "title": "Teste adversarial e conferência antes de agir sobre a resposta",
+      "summary": "Antes de liberar, a aplicação passa por teste de injeção de prompt (direta e indireta) feito por quem conhece as defesas. Ação ou decisão de alto impacto baseada na resposta do modelo é conferida contra uma fonte confiável ou por uma pessoa, não aceita só porque a resposta parece segura.",
+      "pack": "llm",
+      "tier": 2,
+      "severity": "medium",
+      "phase": ["test", "runtime"],
+      "check": { "type": "manual" },
+      "howToVerify": "(1) Registre o teste de injeção feito antes da liberação: casos diretos, indiretos (documento, página, campo de outro usuário) e codificados, com o resultado. (2) Liste as decisões ou ações que dependem da resposta do modelo e confirme a conferência de cada uma contra a fonte ou por uma pessoa. (3) Repita o teste a cada troca de modelo, prompt ou ferramenta. Registre com data.",
+      "enforcement": "soft",
+      "rationale": "Defesa testada só com ataques conhecidos parece funcionar até alguém adaptar o ataque a ela. A resposta fluente e confiante também é aceita sem conferência, e o erro vira ação.",
+      "remediation": "Inclua no plano de testes casos de injeção adaptados às defesas da aplicação, repita a cada mudança de modelo ou prompt e separe gerar de agir: confira a afirmação antes de executar a ação que depende dela.",
+      "refs": [
+        { "std": "OWASP-LLM", "id": "LLM01:2026" },
+        { "std": "OWASP-LLM", "id": "LLM07:2026" }
+      ],
+      "origin": ["L-R16"]
+    }
+  ]
+}

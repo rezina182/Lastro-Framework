@@ -240,6 +240,20 @@
       "controls": ["AG-015"]
     },
     {
+      "id": "L-B18",
+      "source": "app-b",
+      "title": "Número interpolado no SQL acusado como injeção",
+      "summary": "No App B, a única falha real do CORE-059 era um intervalo de limpeza de sessões montado com um número: o prazo vinha da configuração, passava por Math.trunc e entrava no texto do SQL. A varredura só reconhecia constantes em maiúsculas e tratou o valor como texto desconhecido. As outras 14 interpolações do projeto eram constantes ou ternários de texto fixo. Lição: interpolação de valor que só pode ser número (conversão numérica ou const numérico do mesmo arquivo), de literal ou de ternário de literais sai da lista de achados e vira nota; qualquer outra continua achado.",
+      "controls": ["CORE-059"]
+    },
+    {
+      "id": "L-B19",
+      "source": "app-b",
+      "title": "Prazo de inatividade de 30 minutos fora do alcance da sonda",
+      "summary": "O App B encerra a sessão depois de 30 minutos sem uso, um prazo comum em aplicação web. A sonda de inatividade do AUTH-024 aceitava no máximo 15 minutos, então a rodada no staging só conseguiu ler a validade do cookie, e a expiração por inatividade ficou sem teste. Lição: o teto da espera cobre o prazo comum (30 minutos), e o aviso antes da rodada diz quanto tempo ela fica parada.",
+      "controls": ["AUTH-024"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",
@@ -406,6 +420,20 @@
       "title": "Binário no repositório não passa pela revisão",
       "summary": "A verificação Binary-Artifacts do OpenSSF Scorecard trata como risco alto o executável gerado guardado junto do código: a revisão olha o código-fonte, não o binário, e com o tempo os dois deixam de corresponder, ou o binário é trocado sem ninguém notar. Lição: o que é gerado sai do build, não do repositório.",
       "controls": ["CORE-066"]
+    },
+    {
+      "id": "L-R16",
+      "source": "research",
+      "title": "Injeção de prompt não tem prevenção confiável: a defesa é o desenho",
+      "summary": "A edição 2026 do OWASP Top 10 para aplicações com LLM afirma que o modelo não separa instrução de dado, e que nenhum filtro impede a injeção de forma confiável. Os incidentes graves aconteceram porque o modelo comprometido tinha ferramentas, permissões ou credenciais para agir com o privilégio do usuário. Lição: credencial, autorização e decisão de acesso ficam no código, fora do modelo; a saída do modelo é entrada não confiável; ferramentas são as mínimas, e ação de alto impacto pede aprovação de uma pessoa.",
+      "controls": ["LLM-001", "LLM-002", "LLM-003", "LLM-004", "LLM-007", "LLM-010"]
+    },
+    {
+      "id": "L-R17",
+      "source": "research",
+      "title": "Custo, dado e contexto do LLM também são superfície de ataque",
+      "summary": "A mesma edição 2026 trata como riscos próprios o consumo sem limite (o atacante gasta pouco e a aplicação paga muito em tokens), o vazamento por logs e rastros de raciocínio, a recuperação (RAG) que busca antes de autorizar, e modelos, adaptadores e ferramentas de terceiros sem origem conferida. Lição: limite de tokens por chamada e cota por usuário, prompts e respostas fora do log cru, autorização dentro da consulta ao índice e artefatos de modelo fixados e conferidos.",
+      "controls": ["LLM-005", "LLM-006", "LLM-008", "LLM-009"]
     },
     {
       "id": "L-R12",

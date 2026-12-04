@@ -11,6 +11,7 @@ Descreve a aplicação. Os flags decidem quais pacotes e controles se aplicam.
 | `uploads` | pacote `uploads` | aceita arquivos enviados por usuários |
 | `thirdPartyAssets` | pacote `assets` | versiona mídia (áudio, imagem, fonte, vídeo) |
 | `aiCodingAgents` | pacote `agent` | agentes de IA escrevem ou alteram código |
+| `llmFeatures` | pacote `llm` | a aplicação coloca um modelo de linguagem diante do usuário (chat, resumo, agente com ferramentas, RAG). Flag nova: perfil antigo sem ela continua válido e ela vale `false`, com aviso no relatório (mais alto quando o código usa um SDK de modelo) |
 | `federatedLogin` | `AUTH-020` e `AUTH-021` | o login usa provedor de identidade externo (OIDC, SAML, SSO) |
 | `tokenAuth` | `AUTH-030`, `AUTH-031`, `AUTH-034` | a aplicação emite ou valida tokens autocontidos (JWT e semelhantes) ou tokens de acesso OAuth |
 | `oauthProvider` | `AUTH-035` a `AUTH-039` | a aplicação atua como servidor de autorização OAuth ou provedor OpenID |

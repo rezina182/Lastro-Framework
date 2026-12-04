@@ -4,7 +4,7 @@ Parte dos controles não tem como ser provada por máquina: proteção de branch
 
 ```bash
 lastro playbook --out playbook.html            # todos os controles manuais sem prova
-lastro playbook --scope auth --out auth.md     # só um assunto (core, web, auth, pii, realtime, uploads, assets, agent)
+lastro playbook --scope auth --out auth.md     # só um assunto (core, web, auth, pii, realtime, uploads, assets, agent, llm)
 lastro playbook --only CORE-014,AUTH-027       # só alguns controles
 lastro playbook --all                          # inclui os que já estão atestados (para repetir o teste)
 ```

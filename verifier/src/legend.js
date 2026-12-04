@@ -18,6 +18,7 @@ const PACK_INFO = {
   uploads: { name: 'Upload de arquivos', what: 'Tipo conferido pelo conteúdo, limites de tamanho, arquivo que nunca executa no servidor e arquivo compactado.' },
   assets: { name: 'Ativos de mídia', what: 'Origem e licença de imagem, áudio, fonte e vídeo versionados no repositório.' },
   agent: { name: 'Agente de código', what: 'Arquivos de instrução do agente de IA, hooks sem rede, segredos fora do alcance dele e revisão humana.' },
+  llm: { name: 'Aplicação com LLM', what: 'Aplicação que coloca um modelo de linguagem diante do usuário: injeção de prompt, saída do modelo, ferramentas e aprovação humana, consumo, contexto oculto e RAG.' },
 };
 
 const STATES = [

@@ -224,6 +224,9 @@ async function runCheck(opts = {}) {
     if (perrs.length) throw new ConfigError(`perfil derivado inválido:\n- ${perrs.join('\n- ')}`);
     profile = opts.profile;
   } else profile = loadProfile(root);
+  // Flag nova ausente em perfil antigo vale false; o aviso sai depois da descoberta (que diz se o código usa a tecnologia).
+  const missingFlags = schema.FLAGS_ADDED.filter((f) => !(f in profile.flags));
+  if (missingFlags.length) profile = { ...profile, flags: { ...profile.flags, ...Object.fromEntries(missingFlags.map((f) => [f, false])) } };
   const baselineFile = loadOptional(root, '.lastro/baseline.json', schema.validateBaseline, null);
   const baseline = new Set(baselineFile ? baselineFile.fingerprints : []);
   const status = loadOptional(root, '.lastro/status.json', schema.validateStatus, { schemaVersion: 1, attestations: {} });
@@ -273,7 +276,17 @@ async function runCheck(opts = {}) {
   const authProbe = authAccounts ? await runAuthProbes(ctx, profile.authProbes, authAccounts) : null;
   // Prova assistida dos controles manuais (assist.js): só os que se aplicam e foram pedidos.
   const wanted = new Set(catalog.controls.filter((c) => c.check.type === 'manual' && (!only || only.has(c.id)) && isApplicable(c, catalog.packs, profile.flags)).map((c) => c.id));
-  const assists = opts.noAssist ? {} : await runAssists(ctx, profile, { active: !!opts.active, disc: discover(ctx), want: (id) => wanted.has(id) });
+  const disc = discover(ctx);
+  // O pacote llm não pode sumir em silêncio: perfil sem a flag, ou com false enquanto o código usa um SDK de LLM, é avisado.
+  const llmDeps = (disc.llm || []).join(', ');
+  if (missingFlags.includes('llmFeatures')) {
+    warnings.push(llmDeps
+      ? `O perfil não tem a flag llmFeatures (nova) e o código usa SDK de modelo de linguagem (${llmDeps}): o pacote llm não foi avaliado. Declare "llmFeatures": true em .lastro/profile.json.`
+      : 'O perfil não tem a flag llmFeatures (nova) e ela vale false. Se a aplicação usa um modelo de linguagem, declare "llmFeatures": true em .lastro/profile.json.');
+  } else if (!profile.flags.llmFeatures && llmDeps) {
+    warnings.push(`O código usa SDK de modelo de linguagem (${llmDeps}), mas o perfil declara llmFeatures false: o pacote llm não foi avaliado. Confira o perfil.`);
+  }
+  const assists = opts.noAssist ? {} : await runAssists(ctx, profile, { active: !!opts.active, disc, want: (id) => wanted.has(id) });
   // Leitura da plataforma (GitHub), só com --github: proteção de branch, revisão dos PRs e prazos do Dependabot.
   const platform = opts.github ? await runGithubProbes({ root, repo: opts.githubRepo || null, env: opts.env || process.env, now, fetchImpl: opts.githubFetch }) : null;
   const validRisk = (rk) => U.parseDate(rk.expires) > now.getTime();

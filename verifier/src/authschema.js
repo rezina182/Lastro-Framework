@@ -83,13 +83,13 @@ function validateAuthProbes(a) {
   if (!isObj(a)) return [`${w}: deve ser objeto`];
   keys(a, ['login', 'accounts', 'protected'], ['logout', 'objects', 'csrf', 'csrfToken', 'massAssignment', 'idleTimeout'], w, errs);
 
-  // Prazo de inatividade da sessão (AUTH-024): a sonda espera esse tempo de verdade, com teto de 15 minutos.
+  // Prazo de inatividade da sessão (AUTH-024): a sonda espera esse tempo de verdade, com teto de 30 minutos.
   if (a.idleTimeout !== undefined) {
     if (!isObj(a.idleTimeout)) errs.push(`${w}.idleTimeout: deve ser objeto, por exemplo { "seconds": 600 }`);
     else {
       keys(a.idleTimeout, ['seconds'], [], `${w}.idleTimeout`, errs);
       const s = a.idleTimeout.seconds;
-      if (!Number.isInteger(s) || s < 1 || s > 900) errs.push(`${w}.idleTimeout.seconds: inteiro de 1 a 900 (15 minutos). Com prazo maior, configure um prazo menor no ambiente de teste`);
+      if (!Number.isInteger(s) || s < 1 || s > 1800) errs.push(`${w}.idleTimeout.seconds: inteiro de 1 a 1800 (30 minutos). Com prazo maior, configure um prazo menor no ambiente de teste`);
     }
   }
 

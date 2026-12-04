@@ -56,7 +56,7 @@
     { "id": "D-012", "app": "vuln-web", "kind": "planted", "category": "http", "control": "WEB-015", "messageIncludes": "leva para fora da aplicação", "cwe": "CWE-601", "title": "Redirecionamento aberto em execução (/entrar?next=)", "expect": "detected" },
     { "id": "D-011", "app": "vuln-web", "kind": "planted", "category": "http", "control": "WEB-002", "messageIncludes": "diretivas complementares", "cwe": "CWE-693", "title": "Sem diretivas complementares de CSP", "expect": "detected" },
 
-    { "id": "C-001", "app": "clean-static", "kind": "clean", "control": "CORE-059", "title": "SQL parametrizado (gêmea de P-001 a P-004)", "expect": "clean" },
+    { "id": "C-001", "app": "clean-static", "kind": "clean", "control": "CORE-059", "title": "SQL parametrizado, número e ternário fixo interpolados (gêmea de P-001 a P-004)", "expect": "clean" },
     { "id": "C-002", "app": "clean-static", "kind": "clean", "control": "CORE-060", "title": "Token com crypto.randomBytes (gêmea de P-005)", "expect": "clean" },
     { "id": "C-003", "app": "clean-static", "kind": "clean", "control": "CORE-061", "title": "scrypt e SHA-256 (gêmea de P-006)", "expect": "clean" },
     { "id": "C-004", "app": "clean-static", "kind": "clean", "control": "CORE-062", "title": "Segredos vindos do ambiente (gêmea de P-007 e P-008)", "expect": "clean" },

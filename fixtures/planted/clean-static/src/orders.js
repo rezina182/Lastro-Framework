@@ -9,4 +9,10 @@ function findUser(db, req, res) {
   return db.query('SELECT * FROM users WHERE name = $1', [req.query.name]).then((rows) => res.json(rows));
 }
 
-module.exports = { listOrders, findUser };
+// Lição L-B18: número interpolado (const numérico do arquivo) e ternário de texto fixo não são injeção.
+const limpezaMs = Math.max(1, Math.trunc(Number(process.env.LIMPEZA_MS)));
+function purge(db, travar) {
+  return db.query(`DELETE FROM sessions WHERE seen < now() - interval '${limpezaMs} milliseconds' ${travar ? 'RETURNING id' : ''}`);
+}
+
+module.exports = { listOrders, findUser, purge };

@@ -106,7 +106,7 @@ Uso:
                                              --url, --active ou --auth, declarar rotas), o que o kit precisa
                                              evoluir (com o peso que cada evolução destravaria) e os limites de
                                              leitura nesta aplicação
-  lastro scope <auth|web|pii|realtime|uploads|assets|agent|core>
+  lastro scope <auth|web|pii|realtime|uploads|assets|agent|llm|core>
                                              só os controles de um assunto, com estado e o que fazer em cada um
   lastro adapter kiro [--write]              copia os arquivos de steering do Kiro para .kiro/steering do projeto
                                              (nunca sobrescreve um arquivo existente)
@@ -209,7 +209,7 @@ function printHttpNotice(root, flags) {
   if (flags.auth) {
     let idle = null;
     try { idle = ((loadProfile(root).authProbes || {}).idleTimeout || {}).seconds || null; } catch (e) { idle = null; }
-    if (idle) lines.push(`- ESPERA POR INATIVIDADE (AUTH-024): a rodada vai parar cerca de ${Math.min(idle, 900) + Math.max(5, Math.round(Math.min(idle, 900) / 10))} s com a sessão da conta b sem uso, para ver se o servidor a encerra.`);
+    if (idle) lines.push(`- ESPERA POR INATIVIDADE (AUTH-024): a rodada vai parar cerca de ${Math.min(idle, 1800) + Math.max(5, Math.round(Math.min(idle, 1800) / 10))} s com a sessão da conta b sem uso, para ver se o servidor a encerra.`);
   }
   console.error(lines.join('\n'));
 }
@@ -726,7 +726,7 @@ async function main(argv) {
     const report = await runCheck({ root, allowExternalRepos: !!flags['allow-external-repos'] });
     const t = report.threatModel;
     console.log(`Modelo de ameaças de "${report.profile.name}": ${t.counts.threats} ameaça(s) (${t.counts.exposed} exposta(s), ${t.counts.unproven} sem prova, ${t.counts.mitigated} mitigada(s)), ${t.counts.pending} sem decisão.`);
-    console.log(`Descoberta: ${t.discovery.routes.total} rota(s), ${t.discovery.routes.byAuth['nao-vista']} sem autenticação vista; armazenamento: ${t.discovery.stores.join(', ') || 'nenhum encontrado'}; tempo real: ${t.discovery.realtime.join(', ') || 'não'}; uploads: ${t.discovery.uploads.join(', ') || 'não'}.`);
+    console.log(`Descoberta: ${t.discovery.routes.total} rota(s), ${t.discovery.routes.byAuth['nao-vista']} sem autenticação vista; armazenamento: ${t.discovery.stores.join(', ') || 'nenhum encontrado'}; tempo real: ${t.discovery.realtime.join(', ') || 'não'}; uploads: ${t.discovery.uploads.join(', ') || 'não'}; LLM: ${(t.discovery.llm || []).join(', ') || 'não'}.`);
     for (const h of t.discovery.dataHints.filter((x) => x.sensitive)) console.log(`ATENÇÃO: indício de ${h.name} em ${h.files.slice(0, 2).join(', ')}. Confirme e, se for o caso, declare context.sensitiveData no perfil.`);
     // Com --write, grava primeiro: o Markdown de --out descreve o modelo já gravado, e não um rascunho.
     if (flags.write) {

@@ -40,7 +40,7 @@ Pergunte se a aplicação é **nova** ou **existente**, e se há `.lastro/profil
 
 ## Aplicação nova: requisitos antes do código
 
-Para cada funcionalidade (login, upload, pagamento, tempo real), use a skill `lastro-requisitos` antes de escrever código. Ela entrega os requisitos de segurança, as decisões de arquitetura a tomar, as ameaças e os testes que vão provar cada requisito. Escreva o código já com esses testes.
+Para cada funcionalidade (login, upload, pagamento, tempo real, recurso com LLM), use a skill `lastro-requisitos` antes de escrever código. Ela entrega os requisitos de segurança, as decisões de arquitetura a tomar, as ameaças e os testes que vão provar cada requisito. Escreva o código já com esses testes.
 
 ## Aplicação existente: medir, corrigir, provar
 

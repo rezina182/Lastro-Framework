@@ -4,6 +4,18 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (pacote `llm`, aplicação com modelo de linguagem)
+- **Pacote `llm`** com a flag nova `llmFeatures`: LLM-001 a LLM-010, escritos a partir do texto oficial do OWASP Top 10 para aplicações com LLM 2026 (lições L-R16 e L-R17). Cobrem segredo fora do contexto oculto, autorização no código, saída do modelo como entrada não confiável, ferramentas mínimas com aprovação humana, limites de consumo, RAG autorizado antes da busca, conteúdo externo marcado e sem caracteres invisíveis, prompts fora do log cru, artefatos de modelo conferidos e teste adversarial.
+- **Prova assistida do LLM-005:** arquivo que chama o modelo (SDKs comuns de JS e Python) sem limite de tokens em lugar nenhum é achado médio; `lastro-ignore llm-limit: motivo` justifica.
+- **Perfil:** `llmFeatures` é opcional por ter entrado depois da versão 1 do perfil. Perfil antigo continua válido e a flag vale `false`, com aviso no relatório; o aviso cita o SDK quando o código usa um. Perfil com `false` e SDK no código também é avisado. `lastro init` deriva a flag das dependências e pergunta quando não vê.
+- Steering `lastro-escopo-llm.md`, `lastro scope llm`, legenda, contexto de risco e skill de requisitos. O modelo de ameaças usa a superfície web para estes controles; superfície própria fica para depois.
+
+### Mudado (sonda de inatividade até 30 minutos, lição L-B19)
+- O teto de `authProbes.idleTimeout.seconds` subiu de 900 para 1800 segundos. O App B encerra a sessão depois de 30 minutos sem uso, e a sonda do AUTH-024 não conseguia testar esse prazo. Com 30 minutos, a rodada fica cerca de 33 minutos parada, e o aviso antes da rodada diz isso.
+
+### Mudado (CORE-059 menos ruidoso, lição L-B18)
+- A interpolação em SQL de literal, de ternário de literais ou de valor que só pode ser número (`Number`, `parseInt`, `Math.trunc` e afins, ou um `const` do mesmo arquivo declarado assim) sai da lista de achados e vira nota no relatório. Variável `let`, texto, concatenação e dado de requisição continuam achado. No App B, isso tirou a única falha real do CORE-059, um intervalo em milissegundos vindo da configuração. O bench ganhou o caso na gêmea limpa C-001 e continua com 0 falso positivo.
+
 ### Adicionado (cadeia de suprimentos do CI)
 - **CORE-064** (automático, `repo.ci.script-injection`, alta, lição L-R13): texto que quem abre issue, PR ou comentário controla (título, corpo, mensagem de commit, nome de branch, `github.head_ref`), colado por `${{ }}` dentro de `run:` ou do `script:` do `actions/github-script`, é achado. O valor por `env:` passa, e `lastro-ignore script-injection: motivo` justifica.
 - **CORE-065** (automático, `repo.ci.provenance`, baixa, lição L-R14, SLSA Build L1): o workflow que publica artefato (release, tag, npm publish, docker push, gh release...) gera atestação de proveniência (`actions/attest-build-provenance`, `npm publish --provenance`, `provenance:` do build-push-action). Sem workflow de publicação, não se aplica.

@@ -16,8 +16,9 @@ Todo controle tem um id com o prefixo do pacote: `CORE-012` é o controle 12 do 
 | `UP` | Upload de arquivos | Tipo conferido pelo conteúdo, limites de tamanho, arquivo que nunca executa no servidor e arquivo compactado | `uploads` |
 | `AST` | Ativos de mídia | Origem e licença de imagem, áudio, fonte e vídeo versionados no repositório | `thirdPartyAssets` |
 | `AG` | Agente de código | Arquivos de instrução do agente de IA, hooks sem rede, segredos fora do alcance dele e revisão humana | `aiCodingAgents` |
+| `LLM` | Aplicação com LLM | Injeção de prompt, saída do modelo, ferramentas e aprovação humana, consumo, contexto oculto e RAG | `llmFeatures` |
 
-O comando `lastro scope <pacote>` mostra só os controles de um pacote (`core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets`, `agent`).
+O comando `lastro scope <pacote>` mostra só os controles de um pacote (`core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets`, `agent`, `llm`).
 
 ## Estados de um controle
 

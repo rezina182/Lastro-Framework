@@ -33,6 +33,13 @@ const STORE_DEPS = {
 };
 const REALTIME_DEPS = { ws: 'WebSocket (ws)', 'socket.io': 'Socket.IO', websocket: 'WebSocket', sockjs: 'SockJS' };
 const UPLOAD_DEPS = { multer: 'multer', formidable: 'formidable', busboy: 'busboy', 'express-fileupload': 'express-fileupload', 'multer-s3': 'multer-s3' };
+// SDKs de modelo de linguagem e de orquestração (npm e PyPI, em minúsculas no requirements). O rótulo é o nome do pacote.
+const LLM_DEPS = Object.fromEntries([
+  'openai', '@anthropic-ai/sdk', 'anthropic', '@google/generative-ai', '@google/genai', 'google-generativeai', 'google-genai',
+  'langchain', '@langchain/core', '@langchain/openai', '@langchain/anthropic', 'langchain-core', 'langchain-openai', 'ai',
+  'ollama', 'llamaindex', 'llama-index', '@aws-sdk/client-bedrock-runtime', '@mistralai/mistralai', 'mistralai', 'cohere-ai',
+  'cohere', '@huggingface/inference', 'huggingface-hub', 'groq-sdk', 'groq', 'litellm',
+].map((n) => [n, n]));
 
 const DATA_CATEGORIES = [
   { id: 'identificacao', name: 'identificação pessoal', re: /\b(cpf|cnpj|rg|passaporte|cnh|ssn|document[oa]?_?id)\b/i, sensitive: false },
@@ -494,6 +501,7 @@ function discover(ctx) {
   const realtime = [...pick(REALTIME_DEPS), ...(sse ? ['SSE (text/event-stream)'] : [])];
   const pyUploads = files.some((f) => f.endsWith('.py') && /request\.files/.test(ctx.read(f) || ''));
   const uploads = [...pick(UPLOAD_DEPS), ...(pyUploads ? ['request.files (Python)'] : [])];
+  const llm = pick(LLM_DEPS);
   const workflows = ctx.files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f)).length;
   const prefixOf = S.mountPrefixes(ctx, files, targetResolver(ctx));
   const found = S.discoverTables(ctx, DATA_CATEGORIES);
@@ -519,6 +527,7 @@ function discover(ctx) {
     stores: pick(STORE_DEPS),
     realtime,
     uploads,
+    llm,
     externalHosts: discoverExternal(ctx, files),
     env: discoverEnv(ctx, files),
     dataHints: discoverDataHints(ctx),

@@ -41,6 +41,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-escopo-auth.md` | ao ler arquivo com `auth` no caminho | Autenticação, sessão e autorização |
 | `lastro-escopo-dados.md` | ao ler arquivo `.sql` | Consulta parametrizada, dado pessoal e sensível, hash de senha, migração com backup |
 | `lastro-escopo-web.md`, `-upload.md`, `-tempo-real.md` | arquivos com `route`, `upload` ou `socket` no caminho | Os pontos de cada superfície |
+| `lastro-escopo-llm.md` | arquivos com `llm`, `prompt`, `chat`, `agent`, `rag` ou `embedding` no caminho | Aplicação com modelo de linguagem: segredo fora do prompt, autorização no código, saída não confiável, ferramentas e limites |
 | `lastro-revisao-ameacas.md` | quando o pedido combina com a descrição | Conduz a revisão do modelo de ameaças, ameaça por ameaça |
 
 ## Hooks
@@ -68,7 +69,7 @@ lastro scope auth      # só os controles de autenticação, com estado, como pr
 lastro scope core      # controles de base
 ```
 
-Os escopos são os pacotes do catálogo: `core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets` e `agent`. Um escopo que o perfil não ativa diz quais flags faltam.
+Os escopos são os pacotes do catálogo: `core`, `web`, `auth`, `pii`, `realtime`, `uploads`, `assets`, `agent` e `llm`. Um escopo que o perfil não ativa diz quais flags faltam.
 
 ## O que o adaptador não faz
 

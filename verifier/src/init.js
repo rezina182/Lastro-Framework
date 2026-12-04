@@ -19,6 +19,7 @@ const ASK = {
   oauthProvider: 'a aplicação emite tokens para outros sistemas (servidor de autorização OAuth)?',
   publicInternet: 'a aplicação fica exposta à internet (e não só numa rede interna)?',
   personalData: 'a aplicação guarda dados pessoais (nome, e-mail, documento, telefone)?',
+  llmFeatures: 'a aplicação usa um modelo de linguagem (chat, resumo, agente com ferramentas, RAG), mesmo por HTTP direto ou gateway interno?',
 };
 
 function reasonsFor(flags, disc, deps) {
@@ -30,6 +31,7 @@ function reasonsFor(flags, disc, deps) {
   }
   if (flags.realtime) r.realtime = disc.realtime.join(', ');
   if (flags.uploads) r.uploads = disc.uploads.join(', ');
+  if (flags.llmFeatures) r.llmFeatures = `SDK de modelo de linguagem nas dependências: ${disc.llm.slice(0, 4).join(', ')}`;
   if (flags.personalData) r.personalData = `indícios de dado pessoal: ${[...new Set(disc.dataHints.map((h) => h.name || h.category))].slice(0, 3).join(', ')}`;
   if (flags.tokenAuth) r.tokenAuth = 'biblioteca de tokens (JWT) nas dependências';
   if (flags.federatedLogin) r.federatedLogin = 'biblioteca de login externo (OAuth/OIDC) nas dependências';

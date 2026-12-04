@@ -42,7 +42,7 @@ const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 const IMPACT_BY_SEVERITY = { critical: 4, high: 3, medium: 2, low: 1 };
 const LIKELIHOOD_PT = { 1: 'rara', 2: 'possível', 3: 'provável', 4: 'quase certa' };
 const IMPACT_PT = { 1: 'pequeno', 2: 'moderado', 3: 'grande', 4: 'severo' };
-const DEFAULT_REACH = { web: 'internet', auth: 'internet', realtime: 'internet', uploads: 'internet', core: 'internet', pii: 'internal', agent: 'pipeline', assets: 'pipeline' };
+const DEFAULT_REACH = { web: 'internet', auth: 'internet', realtime: 'internet', uploads: 'internet', core: 'internet', pii: 'internal', agent: 'pipeline', assets: 'pipeline', llm: 'internet' };
 const REACH_PT = {
   internet: 'alcançável por requisição remota',
   network: 'exige posição na rede (interceptação)',

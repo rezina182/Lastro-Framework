@@ -18,22 +18,22 @@ Data da revisão: dezembro de 2026. A profundidade de leitura de cada fonte est�
 
 ## OWASP Top 10 for LLM Applications 2026
 
-A edição 2026 saiu em agosto de 2026 e mudou a ordem e os itens da de 2025. O roadmap citava a de 2025, que agora está arquivada. Só a lista de IDs e nomes foi conferida na fonte oficial. O texto de cada item 2026 não foi lido, então a ligação abaixo é pelo nome e precisa de uma segunda leitura antes de virar referência no catálogo.
+A edição 2026 saiu em agosto de 2026 e mudou a ordem e os itens da de 2025, que agora está arquivada. Na segunda rodada (dezembro de 2026), o texto dos dez itens foi lido no [repositório oficial do projeto](https://github.com/GenAI-Security-Project/GenAI-LLM-Top10) (`2026/final/`). LLM04, LLM05, LLM07 e LLM09 foram lidos na descrição e nos exemplos; os demais, por inteiro.
 
-| ID | Onde o LASTRO toca hoje (recorte do agente de código) |
-|---|---|
-| LLM01:2026 | AG-002 (texto invisível em instruções), AG-012 (Regra de Dois) |
-| LLM02:2026 | AG-001 (segredos fora do alcance do agente) |
-| LLM03:2026 | AG-007, AG-009, AG-010, AG-012 (o agente não muda as próprias regras, não publica, rede negada) |
-| LLM04:2026 | AG-008, AG-014, CORE-002, CORE-006 |
-| LLM05:2026 | Nada: o kit não trata quem treina modelo |
-| LLM06:2026 | Nada |
-| LLM07:2026 | AG-013 (revisão humana do código gerado) |
-| LLM08:2026 | Sem ligação até ler o item: o nome é novo na edição 2026 |
-| LLM09:2026 | Nada |
-| LLM10:2026 | CORE-008 e CORE-009 tocam a saída usada em `eval` ou HTML, mas não a saída de um modelo |
+| ID | Pacote `agent` (o agente que escreve o código) | Pacote `llm` (a aplicação que usa um modelo) |
+|---|---|---|
+| LLM01:2026 Prompt Injection | AG-002, AG-012 | LLM-002, LLM-003, LLM-004, LLM-007, LLM-010 |
+| LLM02:2026 Sensitive Information Disclosure | AG-001 | LLM-001, LLM-006, LLM-008 |
+| LLM03:2026 Excessive Agency | AG-007, AG-009, AG-010, AG-012 | LLM-002, LLM-004 |
+| LLM04:2026 Supply Chain | AG-008, AG-014, CORE-002, CORE-006 | LLM-009 |
+| LLM05:2026 Data and Model Poisoning | Nada | LLM-009 (artefato de modelo); quem treina modelo fica fora do kit |
+| LLM06:2026 Unbounded Consumption | Nada | LLM-005 (com leitura do código) |
+| LLM07:2026 Misinformation | AG-013 | LLM-010 |
+| LLM08:2026 Hidden Context Exposure | Nada | LLM-001, LLM-002 |
+| LLM09:2026 Vector and Embedding Weaknesses | Nada | LLM-006 |
+| LLM10:2026 Improper Output Handling | CORE-008, CORE-009 (saída genérica) | LLM-003 |
 
-**Conclusão:** o catálogo cobre o desenvolvedor que **usa** um agente. Ele não tem nada para a aplicação que **coloca um LLM** na mão do usuário (chat, resumo, agente de atendimento). Esse seria um pacote novo, `llm`, ativado por um flag novo no perfil.
+**Conclusão:** o pacote `llm` (flag `llmFeatures`) cobre a aplicação que coloca um modelo na mão do usuário. Os controles seguem a tese do próprio texto oficial: a injeção não tem prevenção confiável, então a defesa é o desenho (credencial e autorização fora do modelo, saída tratada como não confiável, ferramentas mínimas e aprovação humana). Nove dos dez controles são manuais; o LLM-005 tem prova assistida no código (chamada ao modelo sem limite de tokens).
 
 ## OWASP Top 10 for Agentic Applications 2026
 
@@ -111,7 +111,7 @@ O AI-DLC é um fluxo de trabalho para agentes de código: fases, etapas, agentes
 
 Nada disto entrou no catálogo ainda. Cada item novo precisa de lição de origem, referência com ID conferido e teste.
 
-1. **Pacote `llm`** (flag `llmFeatures` no perfil): para aplicação que usa LLM. Controles a partir do LLM Top 10 2026 e do ASI07 e ASI08. Antes, ler o texto oficial de cada item 2026.
+1. **Pacote `llm`** (flag `llmFeatures` no perfil): para aplicação que usa LLM. **Feito:** LLM-001 a LLM-010, a partir do texto oficial do LLM Top 10 2026 (lições L-R16 e L-R17). Os itens ASI07 e ASI08 ficaram de fora até a leitura do texto oficial do Agentic Top 10.
 2. **Controle de proveniência** (SLSA Build L1). **Feito:** CORE-065 (`repo.ci.provenance`).
 3. **Injeção de contexto em workflow** (Scorecard Dangerous-Workflow). **Feito:** CORE-064 (`repo.ci.script-injection`).
 4. **Binário gerado no repositório** (Scorecard Binary-Artifacts). **Feito:** CORE-066 (`repo.code.binary-artifacts`).
@@ -119,8 +119,8 @@ Nada disto entrou no catálogo ainda. Cada item novo precisa de lição de orige
 
 ## Lacunas desta revisão
 
-- O texto dos itens do LLM Top 10 2026 não foi lido, só a lista oficial de IDs e nomes.
-- O PDF oficial do Agentic Top 10 2026 não abriu: IDs e nomes vieram de um mapeamento de terceiro.
+- Do LLM Top 10 2026, LLM04, LLM05, LLM07 e LLM09 foram lidos na descrição e nos exemplos, sem o resto do texto.
+- A página e o PDF oficiais do Agentic Top 10 2026 continuam sem abrir pela ferramenta. Os IDs ASI02, ASI03, ASI04, ASI06 e ASI08 aparecem citados no texto oficial do LLM Top 10 2026, o que confere esses números; os demais vieram de um mapeamento de terceiro.
 - Do SAMM, só o modelo e a função Governança foram lidos.
 - Do AI RMF, só a seção do núcleo e as categorias de GOVERN.
 - ISO/IEC 42001, Lei de IA da UE e MITRE ATLAS não foram lidos.

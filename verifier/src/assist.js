@@ -321,6 +321,7 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
     put('WEB-015', joinResults(openRedirect(ctx), live), live && live.findings.length ? 'verifier-http' : 'verifier-repo');
   }
   if (want('CORE-036')) put('CORE-036', ssrf(ctx), 'verifier-repo');
+  if (want('LLM-005')) put('LLM-005', llmLimits(ctx), 'verifier-repo');
   return out;
 }
 
@@ -514,6 +515,34 @@ function uploadLimits(ctx) {
   return r;
 }
 
-const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036'];
+// --- Limite de tokens nas chamadas ao modelo (LLM-005) --------------------------------------------------------
+// Chamadas de geração dos SDKs comuns (JS e Python). Sem limite de tokens de saída, uma requisição barata para quem
+// pede pode custar caro para a aplicação. O limite pode vir num objeto de opções montado antes da chamada, então
+// basta ele aparecer no mesmo arquivo; o arquivo que chama o modelo e não limita em lugar nenhum é achado.
+const LLM_IMPORT = /(?:require\(\s*|from\s+|import\s+)['"]?(?:openai|@anthropic-ai\/sdk|anthropic|@google\/generative-ai|@google\/genai|google\.generativeai|google\.genai|langchain[\w./-]*|@langchain\/[\w-]+|ai|ollama|llamaindex|llama_index|@aws-sdk\/client-bedrock-runtime|@mistralai\/mistralai|mistralai|cohere-ai|cohere|@huggingface\/inference|groq-sdk|groq|litellm)['"]?(?=[\s;),.]|$)|from\s+google\s+import\s+genai\b/m;
+const LLM_CALL = /\.(?:chat\.completions\.create|completions\.create|responses\.create|messages\.create|messages\.stream|generateContent|generateContentStream|generate_content)\s*\(|\b(?:generateText|streamText|generateObject|streamObject|litellm\.completion|ollama\.chat|ollama\.generate)\s*\(|\bnew\s+Chat(?:OpenAI|Anthropic|GoogleGenerativeAI|Ollama|Mistral)\s*\(|\bChat(?:OpenAI|Anthropic|GoogleGenerativeAI)\s*\(/;
+const LLM_LIMIT = /\b(?:max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens|maxCompletionTokens|num_predict|max_new_tokens)\b/;
 
-module.exports = { runAssists, NOTE, COVERS, uploadLimits, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+function llmLimits(ctx) {
+  const r = result();
+  for (const f of codeFiles(ctx)) {
+    if (!/\.(?:[cm]?js|jsx|ts|tsx|py)$/.test(f)) continue;
+    const text = ctx.read(f) || '';
+    if (!LLM_IMPORT.test(text) || !LLM_CALL.test(text)) continue;
+    r.tested += 1;
+    if (LLM_LIMIT.test(text)) continue;
+    const lines = text.split(/\r?\n/);
+    const hits = [];
+    lines.forEach((line, i) => {
+      if (/lastro-ignore\s+llm-limit/.test(line) || /^\s*(\/\/|\*|#)/.test(line)) return;
+      if (LLM_CALL.test(line)) hits.push(i + 1);
+    });
+    if (hits.length) r.findings.push({ severity: 'medium', key: `llm-no-limit:${f}`, location: `${f}:${hits[0]}`, message: `Chamada ao modelo sem limite de tokens de saída em ${f} (linha(s) ${hits.slice(0, 5).join(', ')}): uma requisição barata pode gerar uma resposta longa e cara. Passe max_tokens (ou o equivalente do SDK) e limite também o tamanho da entrada.` });
+  }
+  if (r.tested && !r.findings.length) r.notes.push(`${NOTE} limite de tokens visto em ${r.tested} arquivo(s) que chamam o modelo. Falta conferir a cota por usuário, o limite de taxa, o teto de gasto e os limites de passos dos agentes.`);
+  return r;
+}
+
+const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005'];
+
+module.exports = { runAssists, NOTE, COVERS, uploadLimits, llmLimits, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };

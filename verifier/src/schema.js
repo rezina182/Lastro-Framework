@@ -9,22 +9,26 @@ const { validateAuthProbes } = require('./authschema');
 const FLAGS = [
   'webApp', 'hasAuth', 'anonymousUsers', 'realtime', 'uploads', 'personalData',
   'minorsData', 'thirdPartyAssets', 'aiCodingAgents', 'publicInternet', 'federatedLogin', 'tokenAuth', 'oauthProvider',
+  'llmFeatures',
 ];
+// Flags que entraram depois da versão 1 do perfil: perfil antigo sem elas continua válido. A ausência vale false, e o
+// motor avisa no relatório (mais alto quando o código mostra a tecnologia), para o pacote não sumir em silêncio.
+const FLAGS_ADDED = ['llmFeatures'];
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 // "govern": governança e planejamento (política, papéis, critérios de risco, prazos), como o SAMM Governance e o
 // grupo PO do NIST SSDF. Os demais seguem a ordem do ciclo.
 const PHASES = ['govern', 'design', 'build', 'test', 'deploy', 'runtime', 'respond'];
 const ENFORCEMENT = ['hard', 'soft', 'advisory'];
-const PACKS = ['core', 'web', 'auth', 'pii', 'realtime', 'uploads', 'assets', 'agent'];
+const PACKS = ['core', 'web', 'auth', 'pii', 'realtime', 'uploads', 'assets', 'agent', 'llm'];
 const PACK_PREFIX = {
-  core: 'CORE', web: 'WEB', auth: 'AUTH', pii: 'PII', realtime: 'RT', uploads: 'UP', assets: 'AST', agent: 'AG',
+  core: 'CORE', web: 'WEB', auth: 'AUTH', pii: 'PII', realtime: 'RT', uploads: 'UP', assets: 'AST', agent: 'AG', llm: 'LLM',
 };
 const CHECK_TYPES = ['automated', 'manual'];
 const TICKET_STATUS = ['open', 'in_progress', 'done', 'accepted'];
 const PRIORITIES = ['P0', 'P1', 'P2', 'P3'];
 const LESSON_SOURCES = { A: 'app-a', B: 'app-b', C: 'app-c', D: 'app-d', R: 'research' };
 
-const ID_CONTROL = /^(CORE|WEB|AUTH|PII|RT|UP|AST|AG)-\d{3}$/;
+const ID_CONTROL = /^(CORE|WEB|AUTH|PII|RT|UP|AST|AG|LLM)-\d{3}$/;
 const ID_LESSON = /^L-[ABCDR]\d{2}$/;
 const ID_RISK = /^RISK-\d{4}$/;
 const ID_TICKET = /^T-\d{4}$/;
@@ -235,7 +239,7 @@ function validateProfile(p) {
   text(p.name, 'profile.name', errs, 80);
   if (!isObj(p.flags)) errs.push('profile.flags: deve ser objeto');
   else {
-    checkKeys(p.flags, FLAGS, [], 'profile.flags', errs);
+    checkKeys(p.flags, FLAGS.filter((f) => !FLAGS_ADDED.includes(f)), FLAGS_ADDED, 'profile.flags', errs);
     for (const f of FLAGS) if (f in p.flags && typeof p.flags[f] !== 'boolean') errs.push(`profile.flags.${f}: deve ser true ou false`);
   }
   if (p.urls !== undefined) {
@@ -467,7 +471,7 @@ function validateRiskMap(m, controlIds) {
 module.exports = {
   RISK_KINDS, RISK_REACH, PILLAR_CODES, validateRiskMap,
   ID_ASVS, validateAsvsMap,
-  FLAGS, SEVERITIES, PHASES, ENFORCEMENT, PACKS, PACK_PREFIX, CHECK_TYPES, TICKET_STATUS, PRIORITIES, LESSON_SOURCES,
+  FLAGS, FLAGS_ADDED, SEVERITIES, PHASES, ENFORCEMENT, PACKS, PACK_PREFIX, CHECK_TYPES, TICKET_STATUS, PRIORITIES, LESSON_SOURCES,
   ID_CONTROL, ID_LESSON, ID_RISK, ID_TICKET, ID_CHECK, FINGERPRINT,
   validateControl, validateControlFile, validatePacks, validateLessons, validateProfile,
   validateRisk, validateTicket, validateStatus, validateAssets, validateBaseline, PROCESS_KINDS,

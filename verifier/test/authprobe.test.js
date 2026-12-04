@@ -322,11 +322,13 @@ test('AUTH-024: servidor que encerra a sessão parada passa, e passar só vira n
   assert.ok(!quick.notes.some((n) => /parada/.test(n)));
 });
 
-test('AUTH-024: o esquema aceita idleTimeout de 1 a 900 s e recusa o resto', () => {
+test('AUTH-024: o esquema aceita idleTimeout de 1 a 1800 s e recusa o resto', () => {
   const { validateAuthProbes } = require('../src/authschema');
   const base = { login: { path: '/login' }, accounts: CFG.accounts, protected: '/api/me' };
   assert.deepEqual(validateAuthProbes({ ...base, idleTimeout: { seconds: 600 } }), []);
-  for (const bad of [{ seconds: 0 }, { seconds: 901 }, { seconds: 1.5 }, { seconds: '600' }, {}, { seconds: 60, extra: 1 }, 600]) {
+  // 30 minutos: o prazo de inatividade do App B (lição L-B19) cabe na sonda.
+  assert.deepEqual(validateAuthProbes({ ...base, idleTimeout: { seconds: 1800 } }), []);
+  for (const bad of [{ seconds: 0 }, { seconds: 1801 }, { seconds: 1.5 }, { seconds: '600' }, {}, { seconds: 60, extra: 1 }, 600]) {
     assert.ok(validateAuthProbes({ ...base, idleTimeout: bad }).length > 0, JSON.stringify(bad));
   }
 });

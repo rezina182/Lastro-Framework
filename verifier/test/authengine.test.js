@@ -101,5 +101,5 @@ test('motor sem --auth: nada muda (nenhuma requisição de login, nenhum campo n
 });
 
 test('perfil: ALL_FALSE continua válido e o bloco authProbes é opcional', () => {
-  assert.equal(Object.keys(ALL_FALSE).length, 13);
+  assert.deepEqual(Object.keys(ALL_FALSE).sort(), [...require('../src/schema').FLAGS].sort());
 });

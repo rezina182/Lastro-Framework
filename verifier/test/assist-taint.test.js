@@ -170,3 +170,56 @@ test('perfil: redirectProbes valida caminho e parâmetro', () => {
     assert.ok(validateProfile({ ...base, redirectProbes: bad }).length > 0, JSON.stringify(bad));
   }
 });
+
+// --- LLM-005: limite de tokens nas chamadas ao modelo ---------------------------------------------------------
+
+test('LLM-005: chamada ao modelo sem limite de tokens em JS e Python é achado médio, com as linhas', () => {
+  const bad = A.llmLimits(ctxOf({
+    'src/chat.js': "const OpenAI = require('openai');\nconst client = new OpenAI();\nconst r = await client.chat.completions.create({ model: m, messages });\nconst s = await client.responses.create({ model: m, input });\n",
+    'src/gen.ts': "import { generateText } from 'ai';\nconst { text } = await generateText({ model, prompt });\n",
+    'app.py': "from openai import OpenAI\nclient = OpenAI()\nr = client.chat.completions.create(model=m, messages=msgs)\n",
+  }));
+  assert.equal(bad.tested, 3);
+  assert.deepEqual(bad.findings.map((f) => f.location).sort(), ['app.py:3', 'src/chat.js:3', 'src/gen.ts:2']);
+  assert.ok(bad.findings.every((f) => f.severity === 'medium'));
+  assert.match(bad.findings.find((f) => f.location === 'src/chat.js:3').message, /linha\(s\) 3, 4/);
+});
+
+test('LLM-005: limite na chamada ou em opções do arquivo passa com nota; sem SDK ou com justificativa não é achado', () => {
+  const good = A.llmLimits(ctxOf({
+    'src/chat.js': "const OpenAI = require('openai');\nconst r = await client.chat.completions.create({ model: m, messages, max_tokens: 500 });\n",
+    'src/claude.mjs': "import Anthropic from '@anthropic-ai/sdk';\nconst OPCOES = { maxTokens: 800 };\nconst r = await client.messages.create({ ...OPCOES, model });\n",
+    'app.py': "import anthropic\nr = client.messages.create(model=m, max_tokens=1024, messages=msgs)\n",
+  }));
+  assert.equal(good.tested, 3);
+  assert.equal(good.findings.length, 0, JSON.stringify(good.findings));
+  assert.match(good.notes[0], /cota por usuário/);
+  // Um método com o mesmo nome, sem SDK de modelo importado, não é chamada ao modelo.
+  assert.equal(A.llmLimits(ctxOf({ 'src/x.js': "const db = require('./db');\ndb.messages.create({ texto });\n" })).tested, 0);
+  const sup = A.llmLimits(ctxOf({ 'src/x.js': "const OpenAI = require('openai');\nawait c.chat.completions.create({ model }); // lastro-ignore llm-limit: resposta de uma palavra, modelo pequeno\n" }));
+  assert.equal(sup.findings.length, 0);
+});
+
+test('pacote llm: só se aplica com llmFeatures; perfil antigo sem a flag é aceito, com aviso que cita o SDK achado', async () => {
+  const { validateProfile } = require('../src/schema');
+  const base = JSON.parse(profileJson({ webApp: true }));
+  delete base.flags.llmFeatures;
+  assert.deepEqual(validateProfile(base), [], 'perfil antigo, sem a flag nova, continua válido');
+  assert.ok(validateProfile({ ...base, flags: { ...base.flags, llmFeatures: 'sim' } }).length > 0);
+  const code = { 'package.json': '{"name":"x","dependencies":{"openai":"4.0.0"}}', 'src/chat.js': "const OpenAI = require('openai');\nawait c.chat.completions.create({ model, messages });\n" };
+  let root = makeProject({ '.lastro/profile.json': JSON.stringify(base), ...code });
+  try {
+    const r = await runCheck({ root, now: NOW });
+    assert.ok(r.warnings.some((w) => /não tem a flag llmFeatures.*openai/.test(w)), JSON.stringify(r.warnings));
+    assert.ok(r.controls.filter((c) => c.pack === 'llm').every((c) => c.state === 'not_applicable'));
+  } finally { cleanup(root); }
+  root = makeProject({ '.lastro/profile.json': profileJson({ webApp: true, llmFeatures: true }), ...code });
+  try {
+    const r = await runCheck({ root, now: NOW });
+    const c5 = r.controls.find((c) => c.id === 'LLM-005');
+    assert.equal(c5.state, 'failed', 'achado da prova assistida é prova de máquina');
+    assert.match(c5.findings[0].location, /^src\/chat\.js:2$/);
+    assert.ok(r.controls.filter((c) => c.pack === 'llm' && c.id !== 'LLM-005').every((c) => c.state === 'unverified'));
+    assert.ok(!r.warnings.some((w) => /llmFeatures/.test(w)));
+  } finally { cleanup(root); }
+});

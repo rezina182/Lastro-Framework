@@ -33,6 +33,10 @@
     "agent": {
       "title": "Agente de código: arquivos de instrução, hooks e orçamento de contexto",
       "requires": ["aiCodingAgents"]
+    },
+    "llm": {
+      "title": "Aplicação com LLM: injeção de prompt, saída do modelo, ferramentas, consumo e RAG",
+      "requires": ["llmFeatures"]
     }
   }
 }

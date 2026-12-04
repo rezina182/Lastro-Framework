@@ -18,8 +18,9 @@ const { validSecret } = require('./totp');
 const EVIL_ORIGIN = 'https://lastro-probe.invalid';
 const NOTE = 'Sonda autenticada:';
 const CONTROLS = ['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'AUTH-014', 'AUTH-024'];
-// Teto da espera por inatividade (AUTH-024): 15 minutos. Margem depois do prazo declarado: 10% ou 5 s, o maior.
-const IDLE_MAX_SECONDS = 900;
+// Teto da espera por inatividade (AUTH-024): 30 minutos, o prazo comum de inatividade em aplicação web (lição L-B19).
+// Margem depois do prazo declarado: 10% ou 5 s, o maior.
+const IDLE_MAX_SECONDS = 1800;
 const DAY = 24 * 60 * 60;
 
 const fill = (tpl, id) => tpl.replace('{id}', encodeURIComponent(id));
@@ -298,7 +299,7 @@ function probeLifetime(life, out) {
 
 /**
  * AUTH-024, parte 2 (só com authProbes.idleTimeout): a sessão da conta b fica parada além do prazo declarado e a rota
- * protegida não pode mais aceitá-la. A espera é real, com teto de 15 minutos. Usa a conta b, que o logout não encerra.
+ * protegida não pode mais aceitá-la. A espera é real, com teto de 30 minutos. Usa a conta b, que o logout não encerra.
  */
 async function probeIdle(client, cfg, jars, out, ctx) {
   const t = cfg.idleTimeout;

@@ -16,6 +16,7 @@ const FACTORS = [
   ['realtime', 1, 'mantém conexões de tempo real'],
   ['tokenAuth', 1, 'emite ou valida tokens'],
   ['aiCodingAgents', 1, 'usa agentes de IA para escrever código'],
+  ['llmFeatures', 1, 'coloca um modelo de linguagem diante do usuário'],
 ];
 
 const RISK_BY_LEVEL = { low: 'baixo', medium: 'moderado', high: 'alto' };
@@ -76,6 +77,7 @@ const FLAG_LABELS = {
   federatedLogin: 'login federado',
   tokenAuth: 'tokens autocontidos',
   oauthProvider: 'servidor de autorização OAuth',
+  llmFeatures: 'modelo de linguagem na aplicação',
 };
 
 module.exports = { FACTORS, FLAG_LABELS, TARGET_BY_RISK, deriveContext, describeScope };
