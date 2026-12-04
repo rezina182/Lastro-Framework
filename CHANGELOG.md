@@ -4,6 +4,10 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (portão do agente lido no GitHub, AG-009)
+- Com `--github` e o token que o agente usa, o kit lê a permissão dessa credencial, a proteção da branch padrão e, em cada regra de PR, se o GitHub deixa a credencial ignorá-la. Sem escrita, ou com escrita mas sem como passar por cima da aprovação: prova parcial. Escrita com branch sem PR ou PR sem aprovação: achado alto; administrador sem a trava de bypass ou credencial que pode ignorar a regra: médio. Sem token ou sem a permissão informada: inconclusivo. O kit só faz GET; nunca tenta o push. A leitura da proteção é feita uma vez e serve ao CORE-014 e ao AG-009.
+- O AG-010 (rede do agente) saiu do caminho "plataforma" no mapa de prova: nenhuma API do GitHub mostra isso, e ele continua com uma pessoa.
+
 ### Adicionado (prova dos cenários guardada)
 - A rodada que executa os cenários grava a prova em `.lastro/probes.json` (passaram, passo negativo, falhas e o SHA-256 de cada arquivo, nunca o corpo da resposta). A rodada sem `--auth` reaproveita por 30 dias, com a data: falha volta como falha, cenário que mudou perde a prova com aviso, e a revisão no PR é conferida de novo nesta execução. Rodada inconclusiva não apaga a prova anterior; registro adulterado invalida o arquivo. Veja [docs/CENARIOS.md](docs/CENARIOS.md#prova-guardada).
 
