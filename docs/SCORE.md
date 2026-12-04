@@ -13,6 +13,7 @@ Base: OWASP SAMM (resposta parcial vale fração, nota pela média das partes, u
 |---|---|
 | Verificado pela máquina, ou atestado e validado por outra pessoa | 1 |
 | Atestado só por quem fez (autodeclarado), sempre marcado | 0,5 |
+| Controle manual de desenho atendido por uma decisão de arquitetura aceita ([ADR.md](ADR.md)), autodeclarado | 0,5 |
 | Prova parcial (sonda passou nas rotas do perfil; prática documentada na spec do Kiro) | 0,5 |
 | Falhando, ou prática do time sem evidência | 0 |
 | Achado só em arquivo de teste (o código de produção passou) | 1 |

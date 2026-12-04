@@ -32,6 +32,7 @@ const SSDLC = require('./ssdlc');
 const PS = require('./probestore');
 const { runGithubProbes } = require('./github');
 const { isInstructionFile } = require('./checks/repo');
+const ADR = require('./adr');
 
 class ConfigError extends Error {}
 
@@ -366,6 +367,18 @@ async function runCheck(opts = {}) {
     warnings.push(`${reused.length} controle(s) usam a prova das sondas HTTP guardada em ${PS.FILE} (a mais antiga de ${oldest.slice(0, 10)}, vale ${PS.TTL_DAYS} dias). Rode com --url para renovar.`);
   }
 
+  // Decisões de arquitetura (adr.js): a aceita vira prova parcial autodeclarada dos controles manuais de desenho que
+  // lista, só enquanto eles estão sem prova. Falha e verificação não mudam; a nota é só da Nota SSDLC (ssdlc.js).
+  const decisions = ADR.loadAdrs(root, { catalogIds: new Set(catalog.controls.map((c) => c.id)), now });
+  const credit = ADR.designCredit(decisions.items, controls);
+  warnings.push(...decisions.warnings, ...credit.warnings);
+  for (const c of controls) {
+    const a = credit.byControl.get(c.id);
+    if (!a || c.state !== 'unverified') continue;
+    c.adr = a;
+    c.notes = [`Decisão de arquitetura registrada: ${a.map((x) => `${x.id} (aceita por ${x.decidedBy} em ${x.date})`).join(', ')}. Conta como prova parcial autodeclarada; falta conferir que o código segue a decisão.`, ...c.notes];
+  }
+
   const count = (s) => controls.filter((x) => x.state === s).length;
   const allFindings = controls.flatMap((x) => x.findings);
   const blocking = allFindings.filter((f) => f.blocking).length;
@@ -464,6 +477,11 @@ async function runCheck(opts = {}) {
     baselineView,
     // O baseline lido (.lastro/baseline.json): só a contagem e a data, para dizer "o que é novo desde o baseline".
     baseline: baselineFile ? { count: baselineFile.fingerprints.length, generatedAt: baselineFile.generatedAt || null } : null,
+    // Decisões de arquitetura lidas de .lastro/decisions, e os controles que elas atendem nesta execução.
+    decisions: {
+      items: decisions.items.map((a) => ({ id: a.id, title: a.title, status: a.status, date: a.date, decidedBy: a.decidedBy, controls: a.controls, threats: a.threats, supersedes: a.supersedes, supersededBy: a.supersededBy || null, valid: a.valid, file: a.file })),
+      credited: [...credit.byControl.keys()].sort(),
+    },
     legend: { packs: packLegend(catalog) },
     risk,
     threatModel,

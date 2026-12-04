@@ -4,6 +4,15 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (contribuição)
+- **Modelo de PR** (`.github/pull_request_template.md`), com o que muda, onde olhar com atenção, o que é leitura rápida, o que não muda, a validação e o checklist do revisor. O CONTRIBUTING ganhou as regras de tamanho: um assunto por PR, dividir quando o código passa de algumas centenas de linhas, refatoração separada, e dizer ao revisor onde está o risco.
+
+### Adicionado (decisões de arquitetura)
+- **ADR em `.lastro/decisions/`** (`verifier/src/adr.js`, [docs/ADR.md](docs/ADR.md)): um Markdown por decisão, com cabeçalho validado (id, título, status, data, quem decidiu, controles, ameaças, substitui) e texto livre com a seção "Decisão". A decisão "aceita", válida e com quem decidiu, vira prova parcial autodeclarada (metade do peso) dos controles manuais de desenho que lista, na Nota SSDLC. Nunca verifica um controle nem esconde falha. Proposta, rejeitada, substituída ou inválida não contam; inválida, substituída ainda aceita e controle fora do desenho viram aviso.
+- **`lastro adr`** lista as decisões; **`lastro adr novo "Título" --controls ID,ID [--write]`** gera o rascunho, sempre "proposta" e sem quem decidiu, com o próximo id livre e sem sobrescrever.
+- Portal: a aba Desenho mostra as decisões, a situação e onde cada uma conta. O relatório JSON traz `decisions`.
+- Kiro: o hook `lastro-protect` pede confirmação ao gravar em `.lastro/decisions/` ou rodar `lastro adr novo --write`; a skill `lastro-requisitos` oferece o rascunho de cada decisão e nunca marca "aceita".
+
 ### Adicionado (prova assistida no código e bench)
 - **UP-002, WEB-015 e CORE-036** ganharam prova assistida no código (`verifier/src/assist.js`). Upload com multer, busboy ou express-fileupload sem `limits.fileSize`, ou `request.files` do Flask sem `MAX_CONTENT_LENGTH`, reprova o UP-002 (média). Redirecionamento para um destino que vem da requisição reprova o WEB-015 (média); isso vale no servidor e no navegador. O servidor buscar uma URL que vem da requisição (fetch, axios, got, http, requests, httpx, urlopen) reprova o CORE-036 (alta). A leitura acompanha a variável atribuída no mesmo arquivo. Uma conferência visível (`startsWith('/')`, `hostname`, `origin`, função de lista permitida) vira só nota, e `lastro-ignore open-redirect`, `ssrf` ou `upload-limit` justifica na linha. Não achar não verifica o controle.
 - **Corrigido:** as provas assistidas no código passaram a respeitar `scan.excludePrefixes` do perfil e a ler `.jsx` e `.tsx`.

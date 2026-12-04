@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'codeowner']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'codeowner', 'controls', 'threats']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -124,6 +124,10 @@ Uso:
                                              planilha, com proteção contra fórmula nas células.
                                              --redact termo1,termo2 troca esses termos por [omitido] em todo o
                                              relatório, para compartilhá-lo sem nomes de empresa ou produto.
+  lastro adr [--json]                        decisões de arquitetura em .lastro/decisions: estado, quem decidiu e os
+                                             controles ligados. A "aceita" vira prova parcial dos controles de desenho
+  lastro adr novo "Título" --controls ID,ID [--threats TM-S-web] [--write]
+                                             rascunho de decisão (status "proposta"). Sem --write, só mostra o texto
   lastro pr-comment --file ARQ.md --repo DONO/NOME --pr N
                                              cria ou atualiza o comentário do LASTRO no PR (o gravado por
                                              check --pr-comment), pela API do GitHub. Token em GITHUB_TOKEN, com
@@ -757,6 +761,37 @@ async function main(argv) {
       console.log(`Criado .lastro/profile.json.\n${formatDerived(d)}`);
     }
     console.log('Controles só se aplicam quando o perfil os ativa; um perfil honesto é a base de tudo.');
+    return 0;
+  }
+
+  if (cmd === 'adr') {
+    // Decisões de arquitetura (.lastro/decisions). Só lê, ou grava um RASCUNHO ("proposta") com --write.
+    const ADR = require('../src/adr');
+    const cat = loadCatalog();
+    const catalogIds = new Set(cat.controls.map((c) => c.id));
+    const loaded = ADR.loadAdrs(root, { catalogIds });
+    if (pos[1] === undefined) { console.log(flags.json ? JSON.stringify(loaded, null, 2) : ADR.formatAdrs(loaded)); return 0; }
+    if (pos[1] !== 'novo') { console.error(`Subcomando desconhecido: adr ${pos[1]}. Use "lastro adr" ou "lastro adr novo \"Título\" --controls ID,ID".`); return 3; }
+    const title = pos[2] ? String(pos[2]).trim() : '';
+    const controls = flags.controls && flags.controls !== true ? String(flags.controls).split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const threats = flags.threats && flags.threats !== true ? String(flags.threats).split(',').map((s) => s.trim()).filter(Boolean) : [];
+    if (title.length < 3) { console.error('Informe o título: lastro adr novo "Sessão no servidor" --controls AUTH-003,AUTH-022'); return 3; }
+    const bad = controls.filter((c) => !catalogIds.has(c));
+    if (!controls.length || bad.length) { console.error(bad.length ? `Controle(s) fora do catálogo: ${bad.join(', ')}` : 'Informe os controles que a decisão atende: --controls AUTH-003,AUTH-022'); return 3; }
+    const id = ADR.nextId(loaded.items);
+    const today = nowIso().slice(0, 10);
+    const text = ADR.draftAdr({ id, title, controls, threats, today });
+    const errs = ADR.validateAdr(ADR.parseAdr(text), { file: `${id}-x.md`, catalogIds });
+    if (errs.length) { console.error(`Rascunho inválido:\n- ${errs.join('\n- ')}`); return 3; }
+    const rel = `${ADR.DIR}/${id}-${ADR.slug(title)}.md`;
+    if (!flags.write) {
+      console.log(`Rascunho de ${rel} (rode com --write para gravar):\n\n${text}`);
+      return 0;
+    }
+    const file = path.join(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try { fs.writeFileSync(file, text, { flag: 'wx' }); } catch (e) { console.error(`${rel} já existe: não sobrescrevo.`); return 3; }
+    console.log(`Rascunho gravado em ${rel}, com status "proposta". Preencha o texto, e quem decidir muda para "aceita" e põe o nome em decidiuPor, no PR.`);
     return 0;
   }
 

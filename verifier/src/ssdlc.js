@@ -147,6 +147,8 @@ function classify(c, { riskMap, disc, specText, aidlc = null }) {
   }
   // sem prova
   if (c.partial) return { ...base, v: 0.5, proof: 0.5, origin: 'maquina', gap: 'parcial', why: 'prova parcial da máquina' };
+  // Decisão de arquitetura aceita (adr.js): uma pessoa decidiu e registrou; vale metade, como autodeclaração.
+  if (c.adr && c.adr.length) return { ...base, v: 0.5, proof: 0.5, origin: 'autodeclarado', gap: 'parcial', why: `decisão de arquitetura registrada (${c.adr.map((a) => a.id).join(', ')}); falta conferir que o código a segue` };
   if (kind === 'practice' && specText && topicOf(c) && topicOf(c).test(specText)) {
     return { ...base, v: 0.5, proof: 0.5, origin: 'maquina', gap: 'parcial', why: 'documentado na spec de requisitos e desenho (falta uma pessoa confirmar)' };
   }

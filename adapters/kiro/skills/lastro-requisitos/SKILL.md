@@ -14,8 +14,9 @@ description: Requisitos de segurança de uma funcionalidade ANTES de escrever o 
    - **Decisões de arquitetura:** o que precisa ser escolhido antes do código (onde a sessão vive, como a autorização por objeto é aplicada, qual biblioteca de hash de senha). Para cada uma, proponha uma opção e diga o motivo; quem decide é o usuário.
    - **Ameaças:** as categorias STRIDE da superfície (rode `lastro threat-model` se o projeto já tiver código).
    - **Testes que provam:** para cada requisito, o teste automatizado que falha se o controle sumir (por exemplo, "a conta A recebe 403 ou 404 ao ler o pedido da conta B").
-4. Se o projeto usa specs do Kiro, ofereça colocar os requisitos e os testes na spec da funcionalidade.
-5. Ao escrever o código, escreva os testes junto. Depois rode `lastro check` e, com o app local, `lastro check --url ... --auth --confirm-non-production` se a funcionalidade tiver login.
+4. Para cada decisão de arquitetura, ofereça registrar um rascunho: `lastro adr novo "Título" --controls ID,ID` mostra o texto, e `--write` grava em `.lastro/decisions/` com status "proposta". Preencha contexto, decisão, alternativas e o que muda e o que não muda. Explique ao usuário: o que muda é que, quando ele mudar o status para "aceita" e puser o nome em `decidiuPor`, a decisão passa a valer como prova parcial dos controles de desenho listados; o que não muda é que ela não verifica nenhum controle por inteiro. Nunca marque "aceita" você mesmo.
+5. Se o projeto usa specs do Kiro, ofereça colocar os requisitos e os testes na spec da funcionalidade.
+6. Ao escrever o código, escreva os testes junto. Depois rode `lastro check` e, com o app local, `lastro check --url ... --auth --confirm-non-production` se a funcionalidade tiver login.
 
 ## Cuidados
 

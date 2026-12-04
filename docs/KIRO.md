@@ -47,7 +47,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 
 | Hook | Gatilho | O que faz |
 |---|---|---|
-| `lastro-protect` | antes de escrita e de terminal | Pede confirmação antes de mexer em `.lastro/status.json`, `.lastro/risks/`, `.lastro/threat-model.json`, `.lastro/baseline.json`, `.lastro/system.json`, `.lastro/probes.json`, ou rodar `lastro baseline --write` ou `lastro atestar ... --write` |
+| `lastro-protect` | antes de escrita e de terminal | Pede confirmação antes de mexer em `.lastro/status.json`, `.lastro/risks/`, `.lastro/decisions/`, `.lastro/threat-model.json`, `.lastro/baseline.json`, `.lastro/system.json`, `.lastro/probes.json`, ou rodar `lastro baseline --write`, `lastro atestar ... --write`, `lastro processo ... --write` ou `lastro adr novo ... --write` |
 | `lastro-publish` | antes de comando de terminal | **Bloqueia** (saída 2) `git push`, `gh pr create/merge/review/ready`, `gh release create`, `gh api` de PR, merge ou release, e `npm publish` vindos do agente. `git stash push` e `gh pr view` passam |
 | `lastro-stop` | quando o agente termina | Roda `lastro check` (só leitura, sem rede). Com achado novo alto ou crítico, pede ao agente para continuar e tratar o achado, **uma vez por sessão**, para não entrar em ciclo |
 

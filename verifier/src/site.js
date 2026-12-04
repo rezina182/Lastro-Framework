@@ -781,6 +781,28 @@ function layerSections(d) {
   return out;
 }
 
+/** As decisões de arquitetura (.lastro/decisions): o que foi decidido, por quem, e o que conta na nota. */
+function decisionSections(report) {
+  const dec = report.decisions || { items: [], credited: [] };
+  const credited = new Set(dec.credited || []);
+  const out = ['<section id="decisoes-arq" aria-labelledby="t-adr"><h2 id="t-adr">Decisões de arquitetura</h2>'];
+  out.push('<p class="lead">Cada decisão de desenho tomada antes do código, registrada em <code>.lastro/decisions/</code>: o que foi decidido, quem decidiu e quais controles ela atende.</p>');
+  out.push('<p class="why"><strong>O que muda:</strong> uma decisão "aceita", com quem decidiu, vale como prova parcial (metade do peso, autodeclarada) dos controles manuais de desenho que ela lista, na Nota SSDLC. <strong>O que não muda:</strong> ela não verifica nenhum controle por inteiro, não vale para controle automático e não esconde uma falha que o código mostre. Proposta, rejeitada ou substituída não conta.</p>');
+  if (!dec.items.length) {
+    out.push('<p class="empty">Nenhuma decisão registrada. Para criar um rascunho: <code>lastro adr novo "Título" --controls AUTH-026,CORE-023 --write</code>. Quem decidir muda o status para "aceita" e põe o nome, no PR.</p></section>');
+    return out;
+  }
+  const STATUS = { proposta: ['info', 'proposta'], aceita: ['ok', 'aceita'], substituida: ['none', 'substituída'], rejeitada: ['none', 'rejeitada'] };
+  out.push(table('Decisões registradas', ['Decisão', 'Situação', 'Quem decidiu e quando', 'Controles que atende'], dec.items.map((a) => {
+    const [tone, label] = !a.valid ? ['bad', 'inválida'] : a.supersededBy ? ['warn', `substituída por ${a.supersededBy}`] : (STATUS[a.status] || ['none', a.status || '-']);
+    const ctls = (a.controls || []).map((id) => `<code>${h(id)}</code>${credited.has(id) && a.valid && a.status === 'aceita' && !a.supersededBy ? ' <span class="badge ok">conta</span>' : ''}`).join(', ');
+    return [`<strong>${h(a.id || '-')}</strong> ${h(a.title)}<br><small><code>${h(a.file)}</code></small>`, `<span class="badge ${tone}">${h(label)}</span>`, h(a.decidedBy ? `${a.decidedBy}, ${a.date}` : a.date || '-'), ctls || '-'];
+  })));
+  if (dec.items.some((a) => !a.valid)) out.push('<p class="empty">Uma decisão inválida não conta. Rode <code>lastro adr</code> para ver o motivo.</p>');
+  out.push('</section>');
+  return out;
+}
+
 /** Fase 1, desenho: o mapa da aplicação, cada área, o impacto de uma mudança e o modelo de ameaças. */
 function designPage({ report, now, theme }) {
   const d = (report.threatModel && report.threatModel.discovery) || {};
@@ -827,11 +849,12 @@ function designPage({ report, now, theme }) {
     if (loose.length) sections.push(`<p class="empty">${h(`Dados sem área ligada no código das rotas (podem ser usados por serviços ou tarefas): ${loose.slice(0, 20).join(', ')}${loose.length > 20 ? '...' : ''}.`)}</p>`);
     sections.push('</section>');
   }
+  sections.push(...decisionSections(report));
   sections.push(...journeySections(d), ...layerSections(d));
   if (report.threatModel) sections.push(...ui.threatHtml(report));
   return tabPage('desenho.html', {
     report, theme, now, sections,
-    nav: [['como-ler', 'O mapa'], ...(map.areas.length ? [['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']] : []), ['jornada', 'A jornada'], ['camadas', 'As camadas'], ...(report.threatModel ? [['ameacas', 'Modelo de ameaças']] : [])],
+    nav: [['como-ler', 'O mapa'], ...(map.areas.length ? [['areas', 'As áreas'], ['impacto', 'Impacto de uma mudança']] : []), ['decisoes-arq', 'Decisões de arquitetura'], ['jornada', 'A jornada'], ['camadas', 'As camadas'], ...(report.threatModel ? [['ameacas', 'Modelo de ameaças']] : [])],
   });
 }
 

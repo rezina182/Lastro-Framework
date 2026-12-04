@@ -101,6 +101,9 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
     // Gravar uma atestação pela CLI também é decisão de uma pessoa.
     { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js atestar AUTH-027 --by "Ana" --ref "https://x/pr/1" --write' } },
     { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js processo --declare ai-dlc --by "Ana" --write' } },
+    // Decisão de arquitetura: o agente só propõe; gravar ou editar o arquivo pede confirmação.
+    { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/decisions/ADR-0001-sessao.md', text: '---' } },
+    { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js adr novo "Sessão" --controls AUTH-026 --write' } },
   ]) {
     const out = ask(p);
     assert.equal(out && out.permissionDecision, 'ask', JSON.stringify(p));
@@ -110,6 +113,7 @@ test('hook do Kiro: pede confirmação ao citar atestação, risco aceito, decis
     { tool_name: 'fs_write', tool_input: { path: '/app/src/server.js', text: 'const a = 1;' } },
     { tool_name: 'execute_pwsh', tool_input: { command: 'npm test' } },
     { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js atestar AUTH-027 --by "Ana"' } },
+    { tool_name: 'execute_pwsh', tool_input: { command: 'node verifier/bin/lastro.js adr' } },
     { tool_name: 'fs_write', tool_input: { path: '/app/.lastro/profile.json' } },
   ]) assert.equal(ask(p), null, JSON.stringify(p));
   assert.equal(run('texto que não é json').stdout, '');

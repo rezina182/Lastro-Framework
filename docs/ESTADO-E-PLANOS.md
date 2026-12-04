@@ -250,11 +250,11 @@ Revisar as lições de origem (descrevem aplicações reais), decidir sobre o e-
 Hoje o modelo de ameaças nasce da leitura do código, então só ajuda depois que o código existe. Para a aplicação nova, o kit precisa agir **antes**:
 
 - Um comando e uma skill que, dado o assunto ("login", "upload", "pagamento", "tempo real"), devolvem os requisitos de segurança daquele assunto: os controles do catálogo, o requisito do ASVS que cada um cobre, as decisões de arquitetura a tomar, as ameaças prováveis e os testes que provarão cada requisito. É o `lastro scope` levado para a fase de desenho.
-- Decisões de arquitetura registradas (ADR curto, com dono e data), ligadas aos controles que elas atendem.
+- Decisões de arquitetura registradas (ADR curto, com dono e data), ligadas aos controles que elas atendem. **Feito:** `.lastro/decisions/` em Markdown com cabeçalho validado e `lastro adr` ([ADR.md](ADR.md)); a decisão aceita vale prova parcial autodeclarada dos controles manuais de desenho.
 - Uma arquitetura-alvo por tipo de aplicação (web com login, API, tempo real, aplicação com agente de IA), como ponto de partida que a pessoa adapta. O kit propõe, a pessoa decide.
 - Integração com a especificação do Kiro (requisitos, desenho e tarefas): os requisitos de segurança entram na spec e as tarefas incluem os testes.
 
-Ainda não decidido: o formato do artefato (arquivo em `.lastro/` ou seção da spec) e quanto do texto o kit gera. Isso se define com um caso real (a tela de login).
+Decidido para as ADRs: arquivo Markdown em `.lastro/decisions/`, com o kit gerando só o rascunho e uma pessoa aceitando. Ainda em aberto: como ligar a decisão à spec do Kiro, e quanto do texto o kit gera. Isso se define com um caso real (a tela de login).
 
 ### 5.9 Revisão dos frameworks de mercado
 
