@@ -147,6 +147,9 @@ function classify(c, { riskMap, disc, specText, aidlc = null }) {
   }
   // sem prova
   if (c.partial) return { ...base, v: 0.5, proof: 0.5, origin: 'maquina', gap: 'parcial', why: 'prova parcial da máquina' };
+  // Política estruturada (policy.js): coerente com o código e aprovada num PR por outra pessoa; vale metade, porque
+  // falta conferir na prática que a aplicação faz o que o documento diz.
+  if (c.policy) return { ...base, v: 0.5, proof: 0.5, origin: 'validado', gap: 'parcial', why: `política estruturada aprovada no PR #${c.policy.pr} (${c.policy.file}); falta uma pessoa conferir na prática` };
   // Decisão de arquitetura aceita (adr.js): uma pessoa decidiu e registrou; vale metade, como autodeclaração.
   if (c.adr && c.adr.length) return { ...base, v: 0.5, proof: 0.5, origin: 'autodeclarado', gap: 'parcial', why: `decisão de arquitetura registrada (${c.adr.map((a) => a.id).join(', ')}); falta conferir que o código a segue` };
   if (kind === 'practice' && specText && topicOf(c) && topicOf(c).test(specText)) {
@@ -176,6 +179,7 @@ function rollup(items) {
 /** Como comprovar um controle que falta, em palavras simples. */
 function howToProve(i) {
   if (i.origin === 'autodeclarado') return 'já atestado por quem fez; peça a outra pessoa (AppSec ou par) para validar no PR, e a prova passa a valer inteira';
+  if (/^política estruturada/.test(i.why || '')) return 'a política já foi revisada no PR; uma pessoa confere na prática que a aplicação faz o que ela diz e registra a atestação (playbook)';
   if (i.why === 'prova parcial da máquina') return 'a máquina já testou parte; falta uma pessoa completar e registrar a atestação (playbook)';
   if (/spec/.test(i.why)) return 'está documentado na spec; uma pessoa confere que a aplicação faz o que o documento diz e registra (playbook)';
   if (/não rodou/.test(i.why)) return 'rode o kit no ambiente certo (lastro check --url, em local ou staging)';

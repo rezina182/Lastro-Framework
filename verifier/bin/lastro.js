@@ -128,6 +128,10 @@ Uso:
                                              controles ligados. A "aceita" vira prova parcial dos controles de desenho
   lastro adr novo "Título" --controls ID,ID [--threats TM-S-web] [--write]
                                              rascunho de decisão (status "proposta"). Sem --write, só mostra o texto
+  lastro politica [--json]                   políticas estruturadas em .lastro/policies: modelos, estado e coerência
+                                             com o código. Aprovada num PR por outra pessoa, vira prova parcial
+  lastro politica novo ID [--write]          rascunho da política do controle, com o que o código já mostra.
+                                             Sem --write, só mostra o texto; nunca sobrescreve
   lastro pr-open --title "Título" --body-file ARQ.md [--base main] [--head BRANCH]
                                              abre o PR da branch de trabalho pela API do GitHub (sem gh). Nunca a
                                              partir da branch principal; o merge é de uma pessoa. Token em
@@ -808,6 +812,29 @@ async function main(argv) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     try { fs.writeFileSync(file, text, { flag: 'wx' }); } catch (e) { console.error(`${rel} já existe: não sobrescrevo.`); return 3; }
     console.log(`Rascunho gravado em ${rel}, com status "proposta". Preencha o texto, e quem decidir muda para "aceita" e põe o nome em decidiuPor, no PR.`);
+    return 0;
+  }
+
+  if (cmd === 'politica') {
+    // Políticas estruturadas (.lastro/policies). Só lê, ou grava um RASCUNHO com --write (nunca sobrescreve).
+    const POL = require('../src/policy');
+    const U = require('../src/util');
+    const files = U.listFiles(root);
+    const set = new Set(files);
+    const cache = new Map();
+    const repo = { files, has: (rel) => set.has(rel), read: (rel) => { if (!cache.has(rel)) cache.set(rel, U.readText(root, rel)); return cache.get(rel); } };
+    const loaded = POL.loadPolicies(root, { repo });
+    if (pos[1] === undefined) { console.log(flags.json ? JSON.stringify(loaded, null, 2) : POL.formatPolicies(loaded)); return 0; }
+    if (pos[1] !== 'novo') { console.error(`Subcomando desconhecido: politica ${pos[1]}. Use "lastro politica" ou "lastro politica novo CORE-023".`); return 3; }
+    const id = String(pos[2] || '').trim().toUpperCase();
+    if (!POL.TEMPLATES[id]) { console.error(`Sem modelo de política para "${id.slice(0, 20)}". Modelos: ${Object.keys(POL.TEMPLATES).join(', ')}.`); return 3; }
+    const text = `${JSON.stringify(POL.draftPolicy(id, repo, nowIso().slice(0, 10)), null, 2)}\n`;
+    const rel = `${POL.DIR}/${id}.json`;
+    if (!flags.write) { console.log(`Rascunho de ${rel} (rode com --write para gravar):\n\n${text}`); return 0; }
+    const file = path.join(root, rel);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try { fs.writeFileSync(file, text, { flag: 'wx' }); } catch (e) { console.error(`${rel} já existe: não sobrescrevo.`); return 3; }
+    console.log(`Rascunho gravado em ${rel}. Troque cada ${POL.MARKER} pelo que vale nesta aplicação e confira o que o kit tirou do código. A política conta depois que outra pessoa aprova o PR (lastro check --github).`);
     return 0;
   }
 

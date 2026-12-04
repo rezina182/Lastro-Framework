@@ -4,6 +4,12 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (políticas estruturadas)
+- **Políticas em `.lastro/policies/<ID>.json`** (verifier/src/policy.js, [docs/POLITICAS.md](docs/POLITICAS.md)): o documento que um controle manual pede, num formato que o kit lê. Há modelos para CORE-023 (destinos de log), CORE-040 (regras de validação), CORE-043 (chaves), CORE-050 (classificação), PII-001 (coleta mínima), PII-002 (retenção e exclusão), UP-004 (uploads) e AUTH-026 (funções). O kit confere os campos, o prazo de revisão (até 400 dias) e a coerência com o código: o arquivo citado existe e tem a chamada de log, o segredo, a exclusão, a função; o algoritmo não é fraco; o limite `fileSize` do código não passa do da política.
+- A política válida, coerente e com a versão atual aprovada num PR por outra pessoa (`--github`) vira prova parcial do controle sem prova, na Nota SSDLC, na parte revisada por outra pessoa. Inválida, incoerente, vencida ou sem revisão não conta, e a nota ou o aviso dizem por quê. Nunca verifica o controle, não vale para controle automático e não esconde falha.
+- `lastro politica [novo ID [--write]]`: lista o estado de cada política e gera o rascunho com o que o código já mostra (arquivos de log, variáveis com nome de chave, uploads e o limite de tamanho). O resto sai com `LASTRO-PREENCHER`, que impede a política de contar. O `lastro gaps` mostra os controles que têm modelo.
+- ROADMAP: a contagem dos manuais por caminho foi corrigida (plataforma 2, processo 45), depois que o AG-010 voltou para uma pessoa.
+
 ### Mudado (o agente sobe o PR quando a pessoa deixa)
 - Hook `lastro-publish`: o push de uma branch de trabalho pelo nome e a abertura do PR passam a **pedir confirmação** no Kiro, em vez de bloquear. Continuam bloqueados push na branch principal ou de entrega, push sem branch explícita, force push, apagar branch, `--all`/`--mirror`/`--tags`, push encadeado com outros comandos, merge, aprovação, release e publicação. Entrada grande demais para conferir agora bloqueia (antes passava).
 - `lastro pr-open`: abre o PR da branch de trabalho pela API do GitHub, sem precisar do `gh`. Recusa a branch principal como origem, devolve o PR já aberto em vez de abrir outro, nunca faz merge e não deixa o token em mensagem.
