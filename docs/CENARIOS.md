@@ -1,6 +1,6 @@
 # Cenários executáveis (playbook que o kit roda)
 
-O playbook de um controle manual diz o que uma pessoa deve testar. O cenário é esse passo a passo escrito para a máquina, com as rotas da aplicação. O agente QA (`lastro-qa`, skill `lastro-cenarios`) escreve; o motor do kit executa no staging; o revisor aprova o arquivo uma vez no PR. Daí em diante, cada rodada no staging prova o controle de novo, sem ninguém repetir o teste.
+O playbook de um controle manual diz o que uma pessoa deve testar. O cenário é esse passo a passo escrito para a máquina, com as rotas da aplicação. O agente QA de SI (`lastro-qa-si`, skill `lastro-cenarios`) escreve; o motor do kit executa no staging; o revisor aprova o arquivo uma vez no PR. Daí em diante, cada rodada no staging prova o controle de novo, sem ninguém repetir o teste.
 
 ## Onde e como
 

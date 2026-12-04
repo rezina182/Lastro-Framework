@@ -36,10 +36,10 @@ test('adapter kiro: sem LASTRO_CLI, avisa como configurar o hook lastro-stop; co
 
 test('agentes LASTRO: front matter válido para o IDE (sem "hooks"), recursos de steering e skills, e publicação negada', () => {
   const agents = listFiles('kiro', 'agents');
-  assert.deepEqual(agents.map((a) => a.name).sort(), ['lastro-qa.md', 'lastro.md']);
+  assert.deepEqual(agents.map((a) => a.name).sort(), ['lastro-qa-si.md', 'lastro.md']);
   const cites = {
-    lastro: ['lastro-requisitos', 'lastro-triagem', 'lastro-corrigir', 'lastro-testes', 'lastro-pr', 'lastro-revisao-ameacas', 'lastro-qa'],
-    'lastro-qa': ['lastro-cenarios', 'lastro-testes', 'lastro-corrigir', 'lastro-pr', '--confirm-non-production'],
+    lastro: ['lastro-requisitos', 'lastro-triagem', 'lastro-corrigir', 'lastro-testes', 'lastro-pr', 'lastro-revisao-ameacas', 'lastro-qa-si'],
+    'lastro-qa-si': ['lastro-cenarios', 'lastro-testes', 'lastro-corrigir', 'lastro-pr', '--confirm-non-production'],
   };
   for (const agent of agents) {
     const t = fs.readFileSync(agent.file, 'utf8');

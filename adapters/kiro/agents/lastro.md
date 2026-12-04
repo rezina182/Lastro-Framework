@@ -44,7 +44,7 @@ Para cada funcionalidade (login, upload, pagamento, tempo real, recurso com LLM)
 
 ## Aplicação existente: medir, corrigir, provar
 
-Trabalhe **um tema por vez** (por exemplo autenticação, depois upload), com uma branch e um PR por tema. Para executar os playbooks de um tema como um QA de segurança, sugira ao usuário o agente `lastro-qa`.
+Trabalhe **um tema por vez** (por exemplo autenticação, depois upload), com uma branch e um PR por tema. Para executar os playbooks de um tema como um QA de SI (Segurança da Informação), sugira ao usuário o agente `lastro-qa-si`.
 
 1. `lastro check` e a skill `lastro-triagem` para separar o que bloqueia, o que é dívida e o que só falta provar.
 2. Skill `lastro-corrigir` para o que tem correção previsível.

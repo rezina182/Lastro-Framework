@@ -19,7 +19,7 @@ Depois, escolha o agente **lastro** no seletor de agentes do chat (canto inferio
 
 Ele carrega o steering e as skills do projeto (`resources`) e para nos pontos de decisão humana: gravar atestação, risco aceito, decisão de ameaça e baseline; rodar sondas HTTP; rodar testes de repositório de terceiros; e publicar. As permissões do agente **negam** `git commit`, `git push`, `gh pr create` e `gh pr merge`: ele prepara, você publica.
 
-O segundo agente, `lastro-qa`, é o QA de segurança. Para um tema, ele escolhe a prova de cada controle manual sem prova (cenário executável, teste marcado, leitura do código ou, por último, pessoa), escreve tudo numa branch, roda no staging com o seu aviso, manda o que falha para correção e prepara um PR por tema. As mesmas permissões negam commit, push e PR.
+O segundo agente, `lastro-qa-si`, é o QA de SI (Segurança da Informação), não um QA funcional. Para um tema, ele escolhe a prova de cada controle manual sem prova (cenário executável, teste marcado, leitura do código ou, por último, pessoa), escreve tudo numa branch, roda no staging com o seu aviso, manda o que falha para correção e prepara um PR por tema. As mesmas permissões negam commit, push e PR.
 
 ## Skills
 
