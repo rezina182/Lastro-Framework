@@ -13,6 +13,9 @@ LASTRO_GITHUB_TOKEN=... node verifier/bin/lastro.js check --github
 | CORE-014 | A branch padrão: proteção ativa, regras (rulesets) e, com leitura de administração, a proteção clássica | Exige PR, ao menos uma aprovação e bloqueia force push: **prova parcial** (falta uma pessoa confirmar na prática que um push direto é recusado) | Aceita push direto (alto, bloqueia o portão); protegida sem exigir PR, PR sem aprovação ou force push liberado (médio) |
 | CORE-018 | Os últimos 20 PRs mesclados: alguma aprovação de outra pessoa, não da autora | 80% ou mais com aprovação independente: **prova parcial** | Abaixo disso, só uma nota: teste automático no CI também vale como evidência, e o kit não sabe disso pelo GitHub |
 | CORE-053 | Os alertas abertos do Dependabot | Nenhum crítico ou alto aberto há mais de 30 dias: **prova parcial** (falta a política de prazos documentada e o SBOM) | Crítico ou alto aberto há mais de 30 dias (alto, bloqueia o portão) |
+| AG-009 | Com o token **que o agente usa**: a permissão dessa credencial no repositório, a proteção da branch padrão e, em cada regra (ruleset) de PR, se o GitHub deixa essa credencial ignorá-la (`current_user_can_bypass`). O kit só lê; nunca tenta o push | A credencial não tem escrita, ou tem escrita mas a branch exige PR com aprovação e ela não passa por cima: **prova parcial** (falta confirmar que é a mesma credencial do agente) | Escrita e branch sem PR (alto); PR sem aprovação (alto); administrador sem a trava "Do not allow bypassing" ou credencial que pode ignorar a regra (médio) |
+
+O AG-010 (rede do agente negada por padrão) não aparece em nenhuma API do GitHub: continua sendo provado por uma pessoa, no ambiente onde o agente roda.
 
 Passar nunca verifica o controle sozinho: a pessoa confere o resto e registra com `lastro atestar`.
 

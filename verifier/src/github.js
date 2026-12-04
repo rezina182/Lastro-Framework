@@ -22,7 +22,7 @@ const OVERDUE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 const NOTE = 'Leitura do GitHub:';
-const CONTROLS = ['CORE-014', 'CORE-018', 'CORE-053'];
+const CONTROLS = ['CORE-014', 'CORE-018', 'CORE-053', 'AG-009'];
 
 /** "dono/repositório" do remoto origin em .git/config (https ou ssh do github.com), ou null. */
 function repoFromGit(root) {
@@ -63,21 +63,30 @@ const empty = () => Object.fromEntries(CONTROLS.map((id) => [id, { findings: [],
 // O texto do GitHub não é mostrado: só a causa reconhecida (alertas desligados) vira uma frase do kit.
 const why = (res) => (res.status === 403 && res.body && /disabled/i.test(String(res.body.message || '')) ? 'o recurso está desligado neste repositório (403)' : res.status === 401 ? 'o token foi recusado (401)' : res.status === 403 ? 'sem permissão ou limite de requisições (403)' : res.status === 404 ? 'não encontrado ou sem acesso (404)' : res.status ? `HTTP ${res.status}` : res.error || 'sem resposta');
 
-async function branchProtection(client, slug, branch, out) {
+/** Lê a proteção da branch uma vez (regras ativas e, com permissão de administração, a proteção clássica). */
+async function readProtection(client, slug, branch) {
   const enc = encodeURIComponent(branch);
   const b = await client.get(`/repos/${slug}/branches/${enc}`);
   const rules = await client.get(`/repos/${slug}/rules/branches/${enc}`);
-  if (!b.ok || !rules.ok || !Array.isArray(rules.body)) {
-    out.notes.push(`${NOTE} proteção da branch ${branch} inconclusiva: ${why(!b.ok ? b : rules)}. O token precisa de leitura de metadados e de administração (Administration: read).`);
-    return;
-  }
+  if (!b.ok || !rules.ok || !Array.isArray(rules.body)) return { ok: false, res: !b.ok ? b : rules };
   // Proteção clássica: só com permissão de administração. Sem ela, valem as regras (rulesets) ativas.
   const classic = await client.get(`/repos/${slug}/branches/${enc}/protection`);
   const c = classic.ok && classic.body ? classic.body : null;
   const pr = rules.body.find((r) => r && r.type === 'pull_request');
-  const approvals = Math.max(Number((pr && pr.parameters && pr.parameters.required_approving_review_count) || 0), Number((c && c.required_pull_request_reviews && c.required_pull_request_reviews.required_approving_review_count) || 0));
-  const requiresPr = !!pr || !!(c && c.required_pull_request_reviews);
-  const forceBlocked = rules.body.some((r) => r && r.type === 'non_fast_forward') || !!(c && c.allow_force_pushes && c.allow_force_pushes.enabled === false);
+  return {
+    ok: true, b, rules, classic, c, pr,
+    approvals: Math.max(Number((pr && pr.parameters && pr.parameters.required_approving_review_count) || 0), Number((c && c.required_pull_request_reviews && c.required_pull_request_reviews.required_approving_review_count) || 0)),
+    requiresPr: !!pr || !!(c && c.required_pull_request_reviews),
+    forceBlocked: rules.body.some((r) => r && r.type === 'non_fast_forward') || !!(c && c.allow_force_pushes && c.allow_force_pushes.enabled === false),
+  };
+}
+
+async function branchProtection(client, slug, branch, prot, out) {
+  if (!prot.ok) {
+    out.notes.push(`${NOTE} proteção da branch ${branch} inconclusiva: ${why(prot.res)}. O token precisa de leitura de metadados e de administração (Administration: read).`);
+    return;
+  }
+  const { b, rules, classic, c, pr, approvals, requiresPr, forceBlocked } = prot;
   // Protegida pela regra clássica, mas sem permissão para ler o detalhe: não dá para saber se exige PR.
   if (b.body.protected && !c && !pr) {
     out.notes.push(`${NOTE} a branch ${branch} está protegida, mas o detalhe da proteção não pôde ser lido (${why(classic)}): confirme se exige PR e aprovação. Com leitura de administração no token, o kit confere sozinho.`);
@@ -92,6 +101,47 @@ async function branchProtection(client, slug, branch, out) {
   else if (approvals < 1) out.findings.push({ severity: 'medium', key: `branch-no-approval:${branch}`, location: `github:${slug}#${branch}`, message: `A branch ${branch} exige PR, mas nenhuma aprovação: quem escreveu pode mesclar sozinho.` });
   if (!forceBlocked && (c || rules.body.length)) out.findings.push({ severity: 'medium', key: `branch-force-push:${branch}`, location: `github:${slug}#${branch}`, message: `A branch ${branch} não bloqueia force push: o histórico revisado pode ser reescrito.` });
   if (!out.findings.length) out.notes.push(`${NOTE} a branch ${branch} exige PR com ${approvals} aprovação(ões)${forceBlocked ? ' e bloqueia force push' : ''}, pela configuração ativa no GitHub. Falta uma pessoa confirmar na prática que um push direto é recusado.`);
+}
+
+/**
+ * AG-009: com o token informado (que deve ser o do agente), a plataforma impede que essa credencial chegue à branch
+ * principal sem aprovação humana? Lê a permissão da credencial, a proteção e, nas regras (rulesets), se ela pode
+ * passar por cima (current_user_can_bypass). Nada é escrito: o kit nunca tenta o push.
+ */
+async function agentPushGate(client, slug, branch, meta, prot, hasToken, out) {
+  if (!hasToken) { out.notes.push(`${NOTE} portão do agente inconclusivo: sem ${TOKEN_ENV}, não há credencial para conferir. Use o token que o agente usa.`); return; }
+  const perms = meta.permissions;
+  if (!perms || typeof perms.push !== 'boolean') { out.notes.push(`${NOTE} portão do agente inconclusivo: o GitHub não informou a permissão da credencial neste repositório.`); return; }
+  const where = `github:${slug}#${branch}`;
+  if (!perms.push) {
+    out.tested += 1;
+    out.notes.push(`${NOTE} a credencial do token não tem escrita no repositório: ela não faz push nem merge. Falta confirmar que é a mesma credencial que o agente usa.`);
+    return;
+  }
+  if (!prot.ok) { out.notes.push(`${NOTE} portão do agente inconclusivo: a credencial tem escrita e a proteção da branch ${branch} não pôde ser lida (${why(prot.res)}).`); return; }
+  out.tested += 1;
+  if (!prot.requiresPr) {
+    out.findings.push({ severity: 'high', key: `agent-direct-push:${branch}`, location: where, message: `A credencial do token tem escrita e a branch ${branch} não exige PR: um agente com essa credencial faz push direto, sem aprovação de ninguém.` });
+    return;
+  }
+  if (prot.approvals < 1) out.findings.push({ severity: 'high', key: `agent-self-merge:${branch}`, location: where, message: `A branch ${branch} exige PR, mas nenhuma aprovação: um agente com escrita abre o PR e mescla sozinho.` });
+  // Proteção clássica: administrador passa por cima, a não ser que "Do not allow bypassing" (enforce_admins) esteja ligado.
+  if (perms.admin && prot.c && !(prot.c.enforce_admins && prot.c.enforce_admins.enabled)) {
+    out.findings.push({ severity: 'medium', key: `agent-admin-bypass:${branch}`, location: where, message: `A credencial do token é de administrador e a proteção clássica da branch ${branch} deixa administrador passar por cima: um agente com ela faz push direto. Ligue "Do not allow bypassing the above settings" ou use uma credencial sem administração.` });
+  } else if (perms.admin && !prot.c && prot.b.body && prot.b.body.protected) {
+    out.notes.push(`${NOTE} a credencial é de administrador e a proteção clássica não pôde ser lida: confirme se administradores podem passar por cima.`);
+  }
+  // Regras (rulesets): o próprio GitHub diz se a credencial do token pode ignorar a regra.
+  const ids = [...new Set(prot.rules.body.filter((r) => r && r.type === 'pull_request' && Number.isInteger(r.ruleset_id)).map((r) => r.ruleset_id))].slice(0, 5);
+  for (const id of ids) {
+    const rs = await client.get(`/repos/${slug}/rulesets/${id}`);
+    if (!rs.ok || !rs.body) { out.notes.push(`${NOTE} a regra ${id} não pôde ser lida (${why(rs)}): confirme se a credencial do agente está na lista de quem pode ignorá-la.`); continue; }
+    const by = rs.body.current_user_can_bypass;
+    if (by === 'always' || by === 'pull_requests_only') {
+      out.findings.push({ severity: 'medium', key: `agent-ruleset-bypass:${id}`, location: where, message: `A credencial do token pode ignorar a regra "${String(rs.body.name || id).slice(0, 80)}" da branch ${branch} (${by === 'always' ? 'sempre' : 'ao mesclar um PR'}): um agente com ela chega à branch sem a aprovação exigida. Tire essa credencial da lista de quem pode ignorar a regra.` });
+    }
+  }
+  if (!out.findings.length) out.notes.push(`${NOTE} a credencial do token tem escrita, mas a branch ${branch} exige PR com ${prot.approvals} aprovação(ões) e a credencial não passa por cima da proteção. Falta confirmar que é a mesma credencial que o agente usa.`);
 }
 
 async function independentReview(client, slug, out) {
@@ -157,7 +207,10 @@ async function runGithubProbes({ root, repo = null, env = process.env, now = new
     r.requests = client.sent();
     return r;
   }
-  await branchProtection(client, slug, meta.body.default_branch, results['CORE-014']);
+  const branch = meta.body.default_branch;
+  const prot = await readProtection(client, slug, branch);
+  await branchProtection(client, slug, branch, prot, results['CORE-014']);
+  await agentPushGate(client, slug, branch, meta.body, prot, !!env[TOKEN_ENV], results['AG-009']);
   await independentReview(client, slug, results['CORE-018']);
   await dependabotDeadlines(client, slug, now, results['CORE-053']);
   return { ran: true, repo: slug, inconclusive: null, requests: client.sent(), results };

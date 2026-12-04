@@ -132,3 +132,61 @@ test('repositório pelo remoto origin do Git (https e ssh); nome inválido ou ou
     try { assert.equal(G.repoFromGit(root), want, url); } finally { cleanup(root); }
   }
 });
+
+// --- AG-009: a credencial do agente não chega à branch principal sem aprovação humana ------------------------
+
+const runAgent = async (routes, env = { LASTRO_GITHUB_TOKEN: TOKEN }) => {
+  const root = makeProject({ '.lastro/profile.json': profileJson({ aiCodingAgents: true }) });
+  const api = fakeApi(routes);
+  try {
+    const r = await runCheck({ root, now: NOW, only: ['AG-009'], github: true, githubRepo: REPO, githubFetch: api.impl, env });
+    return { c: r.controls.find((x) => x.id === 'AG-009'), calls: api.calls };
+  } finally { cleanup(root); }
+};
+const perms = (p) => ({ ...goodRoutes, [`/repos/${REPO}`]: [200, { default_branch: 'main', permissions: p }] });
+const withRuleset = (bypass) => ({
+  ...perms({ push: true, admin: false }),
+  [`/repos/${REPO}/rules/branches/main`]: [200, [{ type: 'pull_request', ruleset_id: 42, parameters: { required_approving_review_count: 1 } }, { type: 'non_fast_forward', ruleset_id: 42 }]],
+  [`/repos/${REPO}/rulesets/42`]: [200, { name: 'Proteção da main', current_user_can_bypass: bypass }],
+});
+
+test('AG-009: credencial sem escrita, ou com escrita sem poder passar por cima da regra, é prova parcial; nada é escrito', async () => {
+  const ro = await runAgent(perms({ push: false, admin: false }));
+  assert.equal(ro.c.state, 'unverified');
+  assert.ok(ro.c.partial && ro.c.partial.tested > 0);
+  assert.match(ro.c.notes[0], /não tem escrita no repositório/);
+  const ok = await runAgent(withRuleset('never'));
+  assert.equal(ok.c.state, 'unverified');
+  assert.ok(ok.c.partial);
+  assert.match(ok.c.notes[0], /exige PR com 1 aprovação\(ões\) e a credencial não passa por cima/);
+  assert.ok(ok.calls.some((x) => x.url.endsWith('/rulesets/42')));
+  assert.ok([...ro.calls, ...ok.calls].every((x) => x.method === 'GET'), 'o kit nunca tenta o push');
+});
+
+test('AG-009: credencial com escrita e branch sem PR, sem aprovação, admin sem trava ou com permissão de ignorar a regra falha', async () => {
+  const direct = await runAgent({ ...perms({ push: true, admin: false }), [`/repos/${REPO}/branches/main`]: [200, { protected: false }], [`/repos/${REPO}/rules/branches/main`]: [200, []] });
+  assert.equal(direct.c.state, 'failed');
+  assert.equal(direct.c.findings[0].severity, 'high');
+  assert.match(direct.c.findings[0].message, /faz push direto/);
+  const self = await runAgent({ ...perms({ push: true, admin: false }), [`/repos/${REPO}/rules/branches/main`]: [200, [{ type: 'pull_request', parameters: { required_approving_review_count: 0 } }]] });
+  assert.match(self.c.findings[0].message, /mescla sozinho/);
+  const admin = await runAgent({ ...perms({ push: true, admin: true }), [`/repos/${REPO}/branches/main/protection`]: [200, { required_pull_request_reviews: { required_approving_review_count: 1 }, enforce_admins: { enabled: false } }] });
+  assert.equal(admin.c.state, 'failed');
+  assert.match(admin.c.findings[0].message, /administrador passar por cima/);
+  for (const by of ['always', 'pull_requests_only']) {
+    const r = await runAgent(withRuleset(by));
+    assert.equal(r.c.state, 'failed', by);
+    assert.match(r.c.findings[0].message, /pode ignorar a regra "Proteção da main"/);
+  }
+});
+
+test('AG-009: sem token ou sem a permissão informada pelo GitHub, inconclusivo e nunca "passou"', async () => {
+  const none = await runAgent(perms({ push: true }), {});
+  assert.equal(none.c.partial, null);
+  assert.match(none.c.notes[0], /sem LASTRO_GITHUB_TOKEN/);
+  const blind = await runAgent(goodRoutes);
+  assert.equal(blind.c.partial, null);
+  assert.match(blind.c.notes[0], /não informou a permissão da credencial/);
+  const rsDenied = await runAgent({ ...withRuleset('never'), [`/repos/${REPO}/rulesets/42`]: [403, { message: 'Forbidden' }] });
+  assert.ok(rsDenied.c.notes.some((n) => /regra 42 não pôde ser lida/.test(n)));
+});
