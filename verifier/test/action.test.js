@@ -37,7 +37,7 @@ const usesOf = (text) => [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gm)]
 test('action.yml: composite, com as entradas e saídas documentadas', () => {
   const t = read();
   assert.match(t, /^\s+using:\s*composite\s*$/m);
-  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version', 'pr-comment', 'token', 'portal', 'portal-redact', 'portal-retention-days']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
+  for (const input of ['root', 'sarif', 'upload-sarif', 'allow-incomplete', 'category', 'node-version', 'pr-comment', 'token', 'portal', 'portal-redact', 'portal-retention-days', 'test-results', 'review-check']) assert.match(t, new RegExp(`^  ${input}:\\n    description:`, 'm'), input);
   for (const output of ['verdict', 'exit-code', 'sarif', 'comment', 'portal']) assert.match(t, new RegExp(`^  ${output}:\\n    description:`, 'm'), output);
   assert.match(t, /allow-incomplete:\n(?:.*\n){2}\s+default: 'false'/, 'por padrão, incompleto falha o job');
 });

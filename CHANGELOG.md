@@ -4,6 +4,11 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (teste como prova, lição L-R18)
+- `lastro check --test-results <JUnit>`: teste da aplicação marcado `[LASTRO <ID>]` de um controle manual prova o controle quando passa no CI, tem caso negativo no código e a versão atual do arquivo foi aprovada num PR por outra pessoa (conferido com `--github`). Sem isso, prova parcial com o que falta. Teste marcado que falha derruba o controle com prova de máquina. Arquivo ausente ou fora do formato é erro (falha fechada); clone raso e resultado mais antigo que o último commit não contam. Veja [docs/TESTE-COMO-PROVA.md](docs/TESTE-COMO-PROVA.md).
+- Action: entradas `test-results` e `review-check`.
+- Kiro: skill `lastro-testes` reescrita para o ciclo por tema (teste marcado, caso negativo, um PR por tema), steering novo `lastro-prova.md` para arquivos de teste e agente `lastro` com o fluxo "corrigir e provar".
+
 ### Adicionado (pacote `llm`, aplicação com modelo de linguagem)
 - **Pacote `llm`** com a flag nova `llmFeatures`: LLM-001 a LLM-010, escritos a partir do texto oficial do OWASP Top 10 para aplicações com LLM 2026 (lições L-R16 e L-R17). Cobrem segredo fora do contexto oculto, autorização no código, saída do modelo como entrada não confiável, ferramentas mínimas com aprovação humana, limites de consumo, RAG autorizado antes da busca, conteúdo externo marcado e sem caracteres invisíveis, prompts fora do log cru, artefatos de modelo conferidos e teste adversarial.
 - **Prova assistida do LLM-005:** arquivo que chama o modelo (SDKs comuns de JS e Python) sem limite de tokens em lugar nenhum é achado médio; `lastro-ignore llm-limit: motivo` justifica.

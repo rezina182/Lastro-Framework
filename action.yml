@@ -54,6 +54,14 @@ inputs:
     description: Dias que o artefato do portal fica guardado (1 a 90).
     required: false
     default: '30'
+  test-results:
+    description: Arquivo JUnit com o resultado dos testes da aplicação, gerado antes neste job. Teste marcado com [LASTRO <ID>] prova o controle manual (docs/TESTE-COMO-PROVA.md). Vazio desliga.
+    required: false
+    default: ''
+  review-check:
+    description: '"true" confere no GitHub se a versão atual de cada teste marcado foi aprovada num PR por outra pessoa (usa o token). Sem isso, o teste vale só como prova parcial.'
+    required: false
+    default: 'false'
 
 outputs:
   verdict:
@@ -90,9 +98,12 @@ runs:
         LASTRO_PR_COMMENT: ${{ inputs.pr-comment }}
         LASTRO_PORTAL: ${{ inputs.portal }}
         LASTRO_RETENTION: ${{ inputs.portal-retention-days }}
+        LASTRO_TEST_RESULTS: ${{ inputs.test-results }}
+        LASTRO_REVIEW_CHECK: ${{ inputs.review-check }}
+        LASTRO_GITHUB_TOKEN: ${{ inputs.token }}
       run: |
         set -uo pipefail
-        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD" "pr-comment=$LASTRO_PR_COMMENT" "portal=$LASTRO_PORTAL"; do
+        for pair in "allow-incomplete=$LASTRO_ALLOW_INCOMPLETE" "upload-sarif=$LASTRO_UPLOAD" "pr-comment=$LASTRO_PR_COMMENT" "portal=$LASTRO_PORTAL" "review-check=$LASTRO_REVIEW_CHECK"; do
           case "${pair#*=}" in
             true|false) ;;
             *) echo "::error::Entrada ${pair%%=*} deve ser true ou false."; echo "exit-code=3" >> "$GITHUB_OUTPUT"; echo "verdict=error" >> "$GITHUB_OUTPUT"; exit 0 ;;
@@ -107,6 +118,8 @@ runs:
         rm -f -- "$comment"
         args=(check --root "$LASTRO_ROOT" --sarif "$LASTRO_SARIF" --pr-comment "$comment")
         if [ "$LASTRO_ALLOW_INCOMPLETE" = "true" ]; then args+=(--allow-incomplete); fi
+        if [ -n "$LASTRO_TEST_RESULTS" ]; then args+=(--test-results "$LASTRO_TEST_RESULTS"); fi
+        if [ "$LASTRO_REVIEW_CHECK" = "true" ]; then args+=(--github); fi
         node "$GITHUB_ACTION_PATH/verifier/bin/lastro.js" "${args[@]}"
         code=$?
         case "$code" in

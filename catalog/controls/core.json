@@ -342,7 +342,7 @@
         { "std": "SSDF", "id": "PW.8.1" },
         { "std": "SSDF", "id": "PW.8.2" }
       ],
-      "origin": ["L-B08"]
+      "origin": ["L-B08", "L-R18"]
     },
     {
       "id": "CORE-020",

@@ -42,6 +42,7 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-escopo-dados.md` | ao ler arquivo `.sql` | Consulta parametrizada, dado pessoal e sensível, hash de senha, migração com backup |
 | `lastro-escopo-web.md`, `-upload.md`, `-tempo-real.md` | arquivos com `route`, `upload` ou `socket` no caminho | Os pontos de cada superfície |
 | `lastro-escopo-llm.md` | arquivos com `llm`, `prompt`, `chat`, `agent`, `rag` ou `embedding` no caminho | Aplicação com modelo de linguagem: segredo fora do prompt, autorização no código, saída não confiável, ferramentas e limites |
+| `lastro-prova.md` | arquivos com `test` ou `spec` no caminho | Teste como prova: marca `[LASTRO <ID>]`, caso negativo, não mudar teste marcado só para passar |
 | `lastro-revisao-ameacas.md` | quando o pedido combina com a descrição | Conduz a revisão do modelo de ameaças, ameaça por ameaça |
 
 ## Hooks

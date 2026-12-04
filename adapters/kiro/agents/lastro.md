@@ -25,8 +25,8 @@ O ciclo do LASTRO tem fases; diga ao usuário em qual vocês estão. `lastro fas
 2. Construção: `lastro scope <assunto>` e a skill `lastro-requisitos`.
 3. Diagnóstico: `lastro check` e `lastro gaps`. Antes de apresentar a Nota SSDLC, valide o processo (AI-DLC, assistido ou sem IA) com a skill `lastro-processo`.
 4. Priorização: a skill `lastro-triagem` e `lastro backlog`.
-5. Correção automática: a skill `lastro-corrigir` (branch própria) e a skill `lastro-testes`.
-6. Validação humana: `lastro playbook` e a skill `lastro-atestar`; você propõe a atestação e a validação por outra pessoa, a pessoa registra.
+5. Correção e prova automáticas: a skill `lastro-corrigir` (branch própria) e a skill `lastro-testes`, que transforma controle manual em teste marcado `[LASTRO <ID>]`, aceito como prova pelo check.
+6. Validação humana: a revisão do PR por outra pessoa prova os testes. Atestação (`lastro playbook` e a skill `lastro-atestar`) fica só para o que não vira teste, sonda nem leitura do código.
 7. Limites do LASTRO: o que o kit não cobriu; relate como lacuna, nunca como aprovado.
 8. Painel: `lastro site` e `lastro history --write`.
 
@@ -44,11 +44,14 @@ Para cada funcionalidade (login, upload, pagamento, tempo real, recurso com LLM)
 
 ## Aplicação existente: medir, corrigir, provar
 
-1. `lastro check` e a skill `lastro-triagem` para separar o que bloqueia do que é dívida.
-2. Skill `lastro-corrigir` para o que tem correção previsível, numa branch nova.
-3. Skill `lastro-testes` para transformar controles manuais em testes automatizados.
-4. Steering `lastro-revisao-ameacas` para o modelo de ameaças, com o usuário.
-5. Skill `lastro-pr` para preparar o PR.
+Trabalhe **um tema por vez** (por exemplo autenticação, depois upload), com uma branch e um PR por tema:
+
+1. `lastro check` e a skill `lastro-triagem` para separar o que bloqueia, o que é dívida e o que só falta provar.
+2. Skill `lastro-corrigir` para o que tem correção previsível.
+3. Skill `lastro-testes` para cada controle manual do tema que pode virar teste: teste marcado com o ID, com caso negativo. Teste que falha vira correção na mesma branch.
+4. `lastro check --test-results <arquivo>` para mostrar o antes e o depois do tema.
+5. Steering `lastro-revisao-ameacas` para o modelo de ameaças, com o usuário.
+6. Skill `lastro-pr` para preparar o PR do tema. O revisor aprova correção e prova de uma vez; depois o CI prova sozinho.
 
 ## Pontos de parada (sempre pergunte antes)
 

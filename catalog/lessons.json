@@ -422,6 +422,13 @@
       "controls": ["CORE-066"]
     },
     {
+      "id": "L-R18",
+      "source": "research",
+      "title": "Teste que prova controle tem caso negativo e revisão de outra pessoa",
+      "summary": "Dois cuidados separam um teste que prova um controle de um teste que só confirma o código: o caso negativo (a conta errada é recusada, o dado de outro usuário não volta) e a revisão por alguém que não escreveu o teste, porque teste gerado pela mesma IA que gerou o código tende a validar o próprio erro. Lição: o kit aceita como prova de máquina o teste marcado com o ID do controle que passa no CI, tem caso negativo no código e cuja versão atual foi aprovada num PR por outra pessoa; sem isso, vale só como prova parcial.",
+      "controls": ["AG-013", "CORE-019"]
+    },
+    {
       "id": "L-R16",
       "source": "research",
       "title": "Injeção de prompt não tem prevenção confiável: a defesa é o desenho",

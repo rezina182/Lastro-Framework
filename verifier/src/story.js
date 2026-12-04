@@ -31,6 +31,7 @@ function proofOf(c, now, disc = null) {
       const left = daysLeft(c.evidence.expiresAt, now);
       return `atestado por ${c.evidence.attestedBy} em ${String(c.evidence.collectedAt).slice(0, 10)}, vale até ${String(c.evidence.expiresAt).slice(0, 10)}${left <= EXPIRING_DAYS ? ` (vence em ${Math.max(0, left)} dia(s))` : ''}`;
     }
+    if (c.evidence && c.evidence.source === 'verifier-test') return 'provado por teste da aplicação no CI, revisado no PR';
     return c.evidence && c.evidence.source === 'verifier-http' ? 'provado por sonda HTTP do kit' : 'provado pela leitura do repositório';
   }
   if (c.state === 'failed') {

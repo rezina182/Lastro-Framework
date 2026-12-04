@@ -225,7 +225,7 @@
       "rationale": "Testes gerados pela mesma IA que gerou o código tendem a confirmar o que o código já faz, inclusive o erro.",
       "remediation": "Defina as áreas sensíveis, exija revisão por pessoa nelas e escreva à mão os testes de abuso e de limite.",
       "refs": [{ "std": "Microsoft", "id": "agent-governance-toolkit" }],
-      "origin": ["L-R07"]
+      "origin": ["L-R07", "L-R18"]
     },
     {
       "id": "AG-014",

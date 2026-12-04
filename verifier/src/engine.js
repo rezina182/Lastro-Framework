@@ -30,7 +30,8 @@ const { discover } = require('./discover');
 const { packLegend } = require('./legend');
 const SSDLC = require('./ssdlc');
 const PS = require('./probestore');
-const { runGithubProbes } = require('./github');
+const { runGithubProbes, makeClient: githubClient, repoFromGit, TOKEN_ENV: GITHUB_TOKEN_ENV, SLUG: GITHUB_SLUG } = require('./github');
+const TP = require('./testproof');
 const { isInstructionFile } = require('./checks/repo');
 const ADR = require('./adr');
 
@@ -291,6 +292,21 @@ async function runCheck(opts = {}) {
   const platform = opts.github ? await runGithubProbes({ root, repo: opts.githubRepo || null, env: opts.env || process.env, now, fetchImpl: opts.githubFetch }) : null;
   const validRisk = (rk) => U.parseDate(rk.expires) > now.getTime();
 
+  // Teste como prova (testproof.js): resultado JUnit do CI, testes marcados com o ID do controle manual.
+  let testProof = null;
+  if (opts.testResults) {
+    let github = null;
+    if (opts.github) {
+      const slug = opts.githubRepo || repoFromGit(root);
+      if (slug && GITHUB_SLUG.test(slug)) github = { slug, client: githubClient({ token: (opts.env || process.env)[GITHUB_TOKEN_ENV] || null, fetchImpl: opts.githubFetch }) };
+    }
+    const t = await TP.runTestProof({ root, file: opts.testResults, ctx, manualIds: wanted, github });
+    if (!t.ok) throw new ConfigError(`--test-results: ${t.error}`);
+    testProof = t.value;
+    warnings.push(...testProof.warnings);
+    if (!testProof.tagged.length) warnings.push(`--test-results: ${testProof.cases} caso(s) de teste lidos, nenhum marcado com [LASTRO <ID>] de um controle manual. Veja docs/TESTE-COMO-PROVA.md.`);
+  }
+
   // A última prova das sondas HTTP (probestore.js): volta para o que esta execução não mediu, com a data à vista.
   const runMode = { url: !!opts.url, active: !!opts.active, auth: !!authProbe };
   const stored = opts.reuseProbes === false ? { record: null, warning: null } : PS.loadRecord(root, { catalogVersion: catalog.version });
@@ -349,6 +365,7 @@ async function runCheck(opts = {}) {
           if (r !== before) reused.push({ id: c.id, mode: e.mode, at: e.collectedAt });
         }
       }
+      if (testProof) r = TP.applyTestProof(r, testProof.byControl.get(c.id), c, now);
     }
 
     const controlRisk = risks.find((rk) => rk.control === c.id && rk.scope === 'control' && validRisk(rk)) || null;
@@ -481,6 +498,7 @@ async function runCheck(opts = {}) {
       github: platform ? { repo: platform.repo, requests: platform.requests, inconclusive: platform.inconclusive } : null,
     },
     authProbe: authProbe ? { ran: true, inconclusive: authProbe.inconclusive } : null,
+    testProof: testProof ? { cases: testProof.cases, controls: testProof.tagged } : null,
     profile: { name: profile.name, flags: profile.flags, derived: !!opts.profile },
     verdict,
     summary,

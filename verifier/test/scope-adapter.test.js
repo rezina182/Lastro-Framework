@@ -53,7 +53,7 @@ test('adaptador do Kiro: mostra o plano sem gravar, grava com --write e nunca so
 
     r = cli(root, 'adapter', 'kiro', '--write');
     assert.equal(r.status, 0, r.stderr);
-    for (const f of ['lastro-escopo-auth.md', 'lastro-escopo-dados.md', 'lastro-escopo-web.md', 'lastro-escopo-upload.md', 'lastro-escopo-tempo-real.md', 'lastro-escopo-llm.md', 'lastro-revisao-ameacas.md']) assert.ok(fs.existsSync(path.join(root, '.kiro', 'steering', f)), f);
+    for (const f of ['lastro-escopo-auth.md', 'lastro-escopo-dados.md', 'lastro-escopo-web.md', 'lastro-escopo-upload.md', 'lastro-escopo-tempo-real.md', 'lastro-escopo-llm.md', 'lastro-prova.md', 'lastro-revisao-ameacas.md']) assert.ok(fs.existsSync(path.join(root, '.kiro', 'steering', f)), f);
     for (const f of ['lastro-protect.json', 'lastro-protect.js', 'lastro-publish.json', 'lastro-publish.js', 'lastro-stop.json', 'lastro-stop.js']) assert.ok(fs.existsSync(path.join(root, '.kiro', 'hooks', f)), f);
     assert.ok(fs.existsSync(path.join(root, '.kiro', 'agents', 'lastro.md')));
     assert.equal(fs.readFileSync(path.join(root, '.kiro', 'steering', 'lastro-base.md'), 'utf8'), 'meu texto\n', 'arquivo existente fica como está');
@@ -66,7 +66,7 @@ test('adaptador do Kiro: mostra o plano sem gravar, grava com --write e nunca so
 
 test('arquivos do adaptador: front matter correto, sem caractere oculto, o sempre ativo é pequeno e nada identifica empresa', () => {
   const files = listFiles('kiro', 'steering');
-  assert.equal(files.length, 8);
+  assert.equal(files.length, 9);
   for (const f of files) {
     const t = fs.readFileSync(f.file, 'utf8');
     assert.ok(t.startsWith('---\n'), `${f.name}: front matter`);

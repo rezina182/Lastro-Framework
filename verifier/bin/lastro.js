@@ -25,7 +25,7 @@ const { nowIso } = require('../src/util');
 
 const asvsLib = require('../src/asvs');
 
-const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'codeowner', 'controls', 'threats']);
+const VALUE_FLAGS = new Set(['test-cmd', 'branch', 'commit-name', 'commit-email', 'pr-body', 'manifest', 'root', 'url', 'out', 'only', 'csv', 'level', 'delay', 'format', 'theme', 'redact', 'audit-file', 'test-results', 'name', 'repos', 'match', 'system', 'write-system', 'out-dir', 'scope', 'by', 'ref', 'note', 'days', 'validated-by', 'validation-ref', 'github-repo', 'declare', 'sarif', 'pr-comment', 'file', 'repo', 'pr', 'codeowner', 'controls', 'threats']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -155,6 +155,9 @@ Opções de check, baseline e backlog:
                        Dependabot críticos e altos abertos há mais de 30 dias (CORE-053). Token só de leitura em
                        LASTRO_GITHUB_TOKEN (sem ele, só repositório público). Passar vira prova parcial.
   --github-repo D/N    repositório no GitHub, quando o remoto origin do Git não diz
+  --test-results ARQ   resultado JUnit dos testes do CI. Teste marcado com [LASTRO <ID>] de um controle manual,
+                       com caso negativo e revisado no PR (com --github), prova o controle; o que falhou o derruba.
+                       Veja docs/TESTE-COMO-PROVA.md.
   --audit-file ARQ     resultado de "npm audit --json" gerado por você (o kit não consulta a internet). Traz as
                        vulnerabilidades conhecidas das dependências (GHSA, CWE, CVSS) para a análise de risco.
   --allow-external-repos
@@ -176,6 +179,10 @@ function httpOptions(flags) {
   const opts = { url: flags.url, active: !!flags.active, auth: !!flags.auth, confirmNonProduction: !!flags['confirm-non-production'] };
   if (flags.delay !== undefined) opts.delayMs = Number(flags.delay);
   if (flags['audit-file'] && flags['audit-file'] !== true) opts.auditFile = flags['audit-file'];
+  if (flags['test-results'] !== undefined) {
+    if (flags['test-results'] === true) throw new ConfigError('--test-results exige o caminho do arquivo JUnit gerado pelo CI.');
+    opts.testResults = flags['test-results'];
+  }
   if (flags['allow-external-repos']) opts.allowExternalRepos = true;
   // Prova guardada das sondas (.lastro/probes.json): --fresh ignora a guardada; --no-save-probes não grava a de agora.
   if (flags.fresh) opts.reuseProbes = false;
