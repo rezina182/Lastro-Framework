@@ -145,28 +145,31 @@ function evaluate({ cases, sources, reviews, manualIds, stale }) {
   return { byControl, warnings };
 }
 
+// Como a prova se apresenta. O cenário executável (scenarios.js) usa o mesmo caminho, com outra fonte e outro texto.
+const TEST_KIND = { label: 'Teste como prova', source: 'verifier-test', unit: 'teste(s) marcado(s)', ran: 'no CI', key: 'test-failed', fail: (id, t) => `Teste marcado com ${id} falhou no CI: "${clip(t.name, 160)}"${t.message ? ` (${t.message})` : ''}.` };
+
 /** Aplica a prova dos testes sobre o resultado de um controle manual. Falha de outra prova de máquina continua valendo. */
-function applyTestProof(r, p, control, now) {
+function applyTestProof(r, p, control, now, kind = TEST_KIND) {
   if (!p) return r;
   const at = now.toISOString();
   if (p.failed.length) {
     const loc = p.locations[0] || null;
-    const findings = p.failed.slice(0, 5).map((t) => ({ severity: control.severity, key: `test-failed:${t.name}`, location: loc, message: `Teste marcado com ${control.id} falhou no CI: "${clip(t.name, 160)}"${t.message ? ` (${t.message})` : ''}.` }));
+    const findings = p.failed.slice(0, 5).map((t) => ({ severity: control.severity, key: `${kind.key}:${t.name}`, location: t.location || loc, message: kind.fail(control.id, t) }));
     if (r.state === 'failed') return { ...r, findings: [...r.findings, ...findings] };
-    return { state: 'failed', findings, notes: [`Teste como prova: ${p.failed.length} teste(s) marcado(s) falharam.`, ...(r.notes || [])], evidence: { source: 'verifier-test', collectedAt: at } };
+    return { state: 'failed', findings, notes: [`${kind.label}: ${p.failed.length} ${kind.unit} falharam.`, ...(r.notes || [])], evidence: { source: kind.source, collectedAt: at } };
   }
-  if (r.state === 'failed' || r.state === 'not_applicable') return { ...r, notes: [`Teste como prova: ${p.passed} teste(s) marcado(s) passaram, mas ${r.state === 'failed' ? 'outra prova de máquina achou a falha' : 'uma pessoa registrou que não se aplica'}.`, ...(r.notes || [])] };
+  if (r.state === 'failed' || r.state === 'not_applicable') return { ...r, notes: [`${kind.label}: ${p.passed} ${kind.unit} passaram, mas ${r.state === 'failed' ? 'outra prova de máquina achou a falha' : 'uma pessoa registrou que não se aplica'}.`, ...(r.notes || [])] };
   const where = p.locations.length ? ` (${p.locations.slice(0, 3).join(', ')})` : '';
   if (p.passed && !p.why.length) {
     return {
       state: 'verified', findings: [],
-      notes: [`Teste como prova: ${p.passed} teste(s) marcado(s) passaram no CI${where}, com caso negativo, revisados no PR ${p.prs.map((n) => `#${n}`).join(', ')}.`],
-      evidence: { source: 'verifier-test', collectedAt: at, tests: p.passed, reviewedIn: p.prs },
+      notes: [`${kind.label}: ${p.passed} ${kind.unit} passaram ${kind.ran}${where}, com caso negativo, revisados no PR ${p.prs.map((n) => `#${n}`).join(', ')}.`],
+      evidence: { source: kind.source, collectedAt: at, tests: p.passed, reviewedIn: p.prs },
     };
   }
-  const note = `Teste como prova: ${p.passed} teste(s) marcado(s) passaram${where}, mas ainda não provam o controle: ${p.why.join('; ')}.`;
+  const note = `${kind.label}: ${p.passed} ${kind.unit} passaram${where}, mas ainda não provam o controle: ${p.why.join('; ')}.`;
   if (r.state !== 'unverified') return { ...r, notes: [note, ...(r.notes || [])] };
-  return { ...r, notes: [note, ...(r.notes || [])], partial: p.passed ? { source: 'verifier-test', tested: p.passed } : r.partial || null };
+  return { ...r, notes: [note, ...(r.notes || [])], partial: p.passed ? { source: kind.source, tested: p.passed } : r.partial || null };
 }
 
 /** Tudo de uma vez, para o motor. `github`: { client, slug } ou null. */
@@ -182,4 +185,4 @@ async function runTestProof({ root, file, ctx, manualIds, github }) {
   return { ok: true, value: { ...ev, cases: res.value.length, tagged: [...ev.byControl.keys()] } };
 }
 
-module.exports = { parseJUnit, loadResults, sourceTags, tagsOf, reviewsOf, evaluate, applyTestProof, runTestProof, NEGATIVE };
+module.exports = { parseJUnit, loadResults, sourceTags, tagsOf, reviewsOf, evaluate, applyTestProof, runTestProof, NEGATIVE, gitOut };

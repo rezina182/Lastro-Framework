@@ -19,6 +19,8 @@ Depois, escolha o agente **lastro** no seletor de agentes do chat (canto inferio
 
 Ele carrega o steering e as skills do projeto (`resources`) e para nos pontos de decisão humana: gravar atestação, risco aceito, decisão de ameaça e baseline; rodar sondas HTTP; rodar testes de repositório de terceiros; e publicar. As permissões do agente **negam** `git commit`, `git push`, `gh pr create` e `gh pr merge`: ele prepara, você publica.
 
+O segundo agente, `lastro-qa`, é o QA de segurança. Para um tema, ele escolhe a prova de cada controle manual sem prova (cenário executável, teste marcado, leitura do código ou, por último, pessoa), escreve tudo numa branch, roda no staging com o seu aviso, manda o que falha para correção e prepara um PR por tema. As mesmas permissões negam commit, push e PR.
+
 ## Skills
 
 Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido combina com a descrição, ou quando você digita `/nome`.
@@ -28,7 +30,8 @@ Ficam em `.kiro/skills/<nome>/SKILL.md`. O Kiro carrega cada uma quando o pedido
 | `lastro-requisitos` | Antes de escrever uma funcionalidade nova: requisitos do escopo (`lastro scope`), decisões de arquitetura, ameaças e testes |
 | `lastro-triagem` | Ler o `lastro check` e montar o plano: o que bloqueia, o que tem correção previsível, o que exige código, o que falta provar |
 | `lastro-corrigir` | `lastro fix` numa branch nova, com confirmação de rede e de testes |
-| `lastro-testes` | Transformar controles manuais (acesso por objeto, CSRF, logout, cookies) em testes no projeto, conferindo que o teste falha sem o controle |
+| `lastro-testes` | Transformar controles manuais em testes marcados `[LASTRO <ID>]`, com caso negativo, que o `check` aceita como prova ([TESTE-COMO-PROVA.md](TESTE-COMO-PROVA.md)) |
+| `lastro-cenarios` | Escrever o playbook de um controle como cenário em `.lastro/scenarios/`, que o kit executa no staging com as contas de teste ([CENARIOS.md](CENARIOS.md)) |
 | `lastro-processo` | Confirmar com o usuário se o processo é AI-DLC (com spec), assistido por IA ou sem IA, comparar com `lastro processo` e preparar o bloco `process` do perfil |
 | `lastro-atestar` | Preparar a atestação de um controle manual e a validação por outra pessoa com `lastro atestar`, mostrando o que muda e o que não muda; quem grava é a pessoa |
 | `lastro-pr` | Preparar a descrição do PR para o tech lead e entregar ao usuário os comandos de commit, push e PR |

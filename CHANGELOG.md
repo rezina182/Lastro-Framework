@@ -4,6 +4,10 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (playbook executável e agente QA de segurança)
+- **Cenários em `.lastro/scenarios/*.json`:** o passo a passo de um controle manual escrito para a máquina (quem pede, o quê, o que o servidor deve responder). O motor executa com `--auth` ou `--active` e `--confirm-non-production`, nunca na URL de produção, com host fixo em `--url`. Passo negativo não atendido derruba o controle com prova de máquina; cenário que passa, com passo negativo e PR aprovado por outra pessoa (`--github`), verifica; sem isso, prova parcial; preparação que falha ou sem resposta é inconclusivo. Arquivo inválido é ignorado com aviso. O corpo da resposta nunca vai para o relatório. Veja [docs/CENARIOS.md](docs/CENARIOS.md).
+- **Agente `lastro-qa`** (QA de segurança) e skill **`lastro-cenarios`**: um tema por vez, escolhe entre cenário, teste marcado, leitura do código ou pessoa para cada controle sem prova, roda no staging com aviso, manda a falha para correção e prepara um PR por tema.
+
 ### Adicionado (teste como prova, lição L-R18)
 - `lastro check --test-results <JUnit>`: teste da aplicação marcado `[LASTRO <ID>]` de um controle manual prova o controle quando passa no CI, tem caso negativo no código e a versão atual do arquivo foi aprovada num PR por outra pessoa (conferido com `--github`). Sem isso, prova parcial com o que falta. Teste marcado que falha derruba o controle com prova de máquina. Arquivo ausente ou fora do formato é erro (falha fechada); clone raso e resultado mais antigo que o último commit não contam. Veja [docs/TESTE-COMO-PROVA.md](docs/TESTE-COMO-PROVA.md).
 - Action: entradas `test-results` e `review-check`.

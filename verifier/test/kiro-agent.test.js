@@ -34,25 +34,32 @@ test('adapter kiro: sem LASTRO_CLI, avisa como configurar o hook lastro-stop; co
   } finally { cleanup(root); }
 });
 
-test('agente LASTRO: front matter válido para o IDE (sem "hooks"), recursos de steering e skills, e publicação negada', () => {
-  const [agent] = listFiles('kiro', 'agents');
-  assert.equal(agent.name, 'lastro.md');
-  const t = fs.readFileSync(agent.file, 'utf8');
-  clean(t, agent.name);
-  const fm = frontMatter(t);
-  assert.ok(fm, 'front matter no início');
-  assert.equal(field(fm, 'name'), 'lastro');
-  assert.ok(field(fm, 'description').length > 40);
-  assert.ok(!/^hooks:/m.test(fm), 'o IDE ignora agente com o campo hooks');
-  for (const r of ['file://.kiro/steering/**/*.md', 'skill://.kiro/skills/**/SKILL.md']) assert.ok(fm.includes(r), r);
-  assert.match(fm, /effect: deny/);
-  for (const c of ['git push*', 'gh pr create*', 'gh pr merge*']) assert.ok(fm.includes(`"${c}"`), c);
-  for (const s of ['lastro-requisitos', 'lastro-triagem', 'lastro-corrigir', 'lastro-testes', 'lastro-pr', 'lastro-revisao-ameacas']) assert.ok(t.includes(s), `o agente cita ${s}`);
+test('agentes LASTRO: front matter válido para o IDE (sem "hooks"), recursos de steering e skills, e publicação negada', () => {
+  const agents = listFiles('kiro', 'agents');
+  assert.deepEqual(agents.map((a) => a.name).sort(), ['lastro-qa.md', 'lastro.md']);
+  const cites = {
+    lastro: ['lastro-requisitos', 'lastro-triagem', 'lastro-corrigir', 'lastro-testes', 'lastro-pr', 'lastro-revisao-ameacas', 'lastro-qa'],
+    'lastro-qa': ['lastro-cenarios', 'lastro-testes', 'lastro-corrigir', 'lastro-pr', '--confirm-non-production'],
+  };
+  for (const agent of agents) {
+    const t = fs.readFileSync(agent.file, 'utf8');
+    clean(t, agent.name);
+    const fm = frontMatter(t);
+    assert.ok(fm, `${agent.name}: front matter no início`);
+    const name = field(fm, 'name');
+    assert.equal(`${name}.md`, agent.name);
+    assert.ok(field(fm, 'description').length > 40);
+    assert.ok(!/^hooks:/m.test(fm), 'o IDE ignora agente com o campo hooks');
+    for (const r of ['file://.kiro/steering/**/*.md', 'skill://.kiro/skills/**/SKILL.md']) assert.ok(fm.includes(r), `${agent.name}: ${r}`);
+    assert.match(fm, /effect: deny/);
+    for (const c of ['git push*', 'gh pr create*', 'gh pr merge*', 'git commit*']) assert.ok(fm.includes(`"${c}"`), `${agent.name}: ${c}`);
+    for (const s of cites[name]) assert.ok(t.includes(s), `${agent.name} cita ${s}`);
+  }
 });
 
 test('skills: nome igual à pasta, minúsculas, descrição dentro do limite e sem caractere oculto', () => {
   const skills = listFiles('kiro', 'skills');
-  assert.deepEqual(skills.map((s) => s.name.split('/')[0]), ['lastro-atestar', 'lastro-corrigir', 'lastro-pr', 'lastro-processo', 'lastro-requisitos', 'lastro-testes', 'lastro-triagem']);
+  assert.deepEqual(skills.map((s) => s.name.split('/')[0]), ['lastro-atestar', 'lastro-cenarios', 'lastro-corrigir', 'lastro-pr', 'lastro-processo', 'lastro-requisitos', 'lastro-testes', 'lastro-triagem']);
   for (const s of skills) {
     const t = fs.readFileSync(s.file, 'utf8');
     clean(t, s.name);

@@ -32,6 +32,7 @@ const SSDLC = require('./ssdlc');
 const PS = require('./probestore');
 const { runGithubProbes, makeClient: githubClient, repoFromGit, TOKEN_ENV: GITHUB_TOKEN_ENV, SLUG: GITHUB_SLUG } = require('./github');
 const TP = require('./testproof');
+const SC = require('./scenarios');
 const { isInstructionFile } = require('./checks/repo');
 const ADR = require('./adr');
 
@@ -294,12 +295,18 @@ async function runCheck(opts = {}) {
 
   // Teste como prova (testproof.js): resultado JUnit do CI, testes marcados com o ID do controle manual.
   let testProof = null;
+  let github = null;
+  if (opts.github && (opts.testResults || opts.auth || opts.active)) {
+    const slug = opts.githubRepo || repoFromGit(root);
+    if (slug && GITHUB_SLUG.test(slug)) github = { slug, client: githubClient({ token: (opts.env || process.env)[GITHUB_TOKEN_ENV] || null, fetchImpl: opts.githubFetch }) };
+  }
+  // Playbook executável (scenarios.js): roda só com as travas das sondas (--auth ou --active, já conferidas acima).
+  let scenarioProof = null;
+  if (ctx.url && (opts.auth || opts.active) && opts.scenarios !== false) {
+    scenarioProof = await SC.runScenarios({ ctx, root, cfg: profile.authProbes || null, accounts: authAccounts, manualIds: wanted, github });
+    warnings.push(...scenarioProof.warnings);
+  }
   if (opts.testResults) {
-    let github = null;
-    if (opts.github) {
-      const slug = opts.githubRepo || repoFromGit(root);
-      if (slug && GITHUB_SLUG.test(slug)) github = { slug, client: githubClient({ token: (opts.env || process.env)[GITHUB_TOKEN_ENV] || null, fetchImpl: opts.githubFetch }) };
-    }
     const t = await TP.runTestProof({ root, file: opts.testResults, ctx, manualIds: wanted, github });
     if (!t.ok) throw new ConfigError(`--test-results: ${t.error}`);
     testProof = t.value;
@@ -366,6 +373,7 @@ async function runCheck(opts = {}) {
         }
       }
       if (testProof) r = TP.applyTestProof(r, testProof.byControl.get(c.id), c, now);
+      if (scenarioProof) r = TP.applyTestProof(r, scenarioProof.byControl.get(c.id), c, now, SC.SCENARIO_KIND);
     }
 
     const controlRisk = risks.find((rk) => rk.control === c.id && rk.scope === 'control' && validRisk(rk)) || null;
@@ -499,6 +507,7 @@ async function runCheck(opts = {}) {
     },
     authProbe: authProbe ? { ran: true, inconclusive: authProbe.inconclusive } : null,
     testProof: testProof ? { cases: testProof.cases, controls: testProof.tagged } : null,
+    scenarios: scenarioProof ? { ran: scenarioProof.ran, files: scenarioProof.files, controls: [...scenarioProof.byControl.keys()] } : null,
     profile: { name: profile.name, flags: profile.flags, derived: !!opts.profile },
     verdict,
     summary,
