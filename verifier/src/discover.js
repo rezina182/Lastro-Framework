@@ -23,6 +23,7 @@ const JS_ROUTE = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\s*\(\s*(
 const JS_GLOBAL_USE = /\b(?:app|server|api|router)\.use\s*\(\s*([^)]*)\)/;
 const PY_ROUTE = /^\s*@\s*\w+\.(?:route|get|post|put|patch|delete)\s*\(\s*(['"])(\/[^'"]*)\1(.*)$/;
 const AUTH_HINT = /(auth|login|session|sess[aã]o|autentic|autoriz|exigir|permiss|logado|token|jwt|passport|protect|guard|role|admin|verify|credential)/i;
+const SENSITIVE_PATH = /(register|sign-?up|cadastr|forgot|reset|recover|recuper|redefin|esqueci|senha|password|otp|sms|send|enviar|envio|contato|contact|feedback|fale-?conosco|invit|convit|export|newsletter|subscri|inscri|checkout|pagamento|payment|chat|completion|gerar|generate)/i;
 const PUBLIC_PATH = /(^\/$|login|logout|signin|signup|register|health|status|ping|public|webhook|callback|manifest|robots|favicon|\.well-known|static|assets|nps|reset|forgot|recover|verify-email|sw\.js|cadastr|esqueci|recuperar|redefinir|entrar|\/sair\b|convites?\/(?:verificar|aceitar)|invit\w*\/(?:verify|accept)|accept-invit|\/(?:mfa|2fa|otp|totp)\/?$)/i;
 
 const STORE_DEPS = {
@@ -320,7 +321,7 @@ function discoverRoutes(ctx, files) {
       // Middleware que a montagem injeta na fábrica de rotas (app.use('/api', criar({ antes: [sessao] }))).
       else if (!isPy && usesInjectedAuth(rest, text, injected.get(f))) auth = 'montagem';
       else auth = 'nao-vista';
-      routes.push({ method, path: route.slice(0, 120), file: f, line: i + 1, auth });
+      routes.push({ method, path: route.slice(0, 120), file: f, line: i + 1, auth, ...(mounted.has(f) ? { mounted: true } : {}) });
     });
   }
   for (const r of nextRoutes(ctx, files)) if (routes.length < MAX_ROUTES) routes.push(r);
@@ -520,6 +521,9 @@ function discover(ctx) {
       examples: withoutAuth.slice(0, MAX_EXAMPLES).map((r) => ({ method: r.method, path: r.path, location: `${r.file}:${r.line}` })),
       // Rotas de escrita sem autenticação vista (AUTH-044), todas, até 60.
       unauthWrites: withoutAuth.filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE', 'ALL'].includes(r.method)).slice(0, 60).map((r) => ({ method: r.method, path: r.path, location: `${r.file}:${r.line}`, ...(r.via ? { via: r.via } : {}) })),
+      // Rotas de escrita sensíveis ou caras (WEB-017): cadastro, recuperação, envio, contato, convite, exportação,
+      // pagamento, geração por IA. O login fica com AUTH-016/AUTH-040. As do json-server não têm código para ler.
+      sensitive: routes.filter((r) => ['POST', 'PUT', 'PATCH', 'ALL'].includes(r.method) && SENSITIVE_PATH.test(r.path) && r.via !== 'json-server').slice(0, 40).map((r) => ({ method: r.method, path: r.path, file: r.file, line: r.line, auth: r.auth, ...(r.mounted ? { mounted: true } : {}) })),
       uploadRoutes: routes.filter((r) => /(upload|import|attach|arquivo|file|media|foto|imagem|avatar)/i.test(r.path) && r.method !== 'GET').slice(0, 6).map((r) => `${r.method} ${r.path}`),
       // GET da própria aplicação com cara de métrica, diagnóstico ou documentação, sem parâmetro (a sonda WEB-022 testa).
       diag: [...new Set(routes.filter((r) => r.method === 'GET' && /(metric|debug|diagn|swagger|openapi|api-?docs|actuator|stats|internal|interno|monitor)/i.test(r.path) && !/[:{*]/.test(r.path)).map((r) => r.path))].slice(0, 10),

@@ -48,6 +48,14 @@ Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench 
 
 A primeira execução achou uma falha do próprio kit: o CORE-059 não pegava a injeção clássica com aspas simples dentro do texto SQL (`"... name = '" + nome + "'"`). A regra foi corrigida e ganhou teste.
 
+## Antiautomação em rotas sensíveis (2026-12-05)
+
+P-027: cadastro sem limitador nem desafio antirrobô (WEB-017), com a gêmea C-036 (cadastro com limitador por origem). Resultado: **43 de 47 (92%)**, código em 18 de 18, 0 falso positivo em 36 limpas. Nos clones:
+
+- **App A:** limitador global, prova parcial.
+- **App B:** prova parcial, depois de corrigido o falso positivo da primeira leitura (lição L-B21). O limitador tinha nome próprio, e a rota de administração parecia pública pelo nome.
+- **App C:** três rotas sem limite no código (cadastro, esqueci a senha e uma rota de escrita sem autenticação). Se o limite é feito na CDN, a justificativa fica na linha da rota.
+
 ## Cifra, log e TLS entre serviços (2026-12-05)
 
 Entraram três detectores no código para controles manuais (prova assistida): P-024 (modo ECB, CORE-045), P-025 (corpo do login no log, CORE-028) e P-026 (`sslmode=disable` no banco, CORE-049), com as gêmeas C-033 a C-035. Resultado: **42 de 46 (91%)**, código em 17 de 17, 0 falso positivo em 35 limpas. Nos clones dos Apps A, B e C, os três detectores rodaram sem achado (prova parcial).

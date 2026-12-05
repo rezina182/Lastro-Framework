@@ -4,6 +4,19 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (antiautomação nas rotas sensíveis, WEB-017, lição L-B21)
+- Prova assistida do **WEB-017** (verifier/src/assist.js `rateLimits`). A descoberta de rotas lista as rotas de escrita sensíveis ou caras: cadastro, recuperação de senha, envio de código ou e-mail, contato, convite, exportação, pagamento e geração por IA. O login fica com AUTH-016 e AUTH-040.
+- Se uma rota alcançável sem login não tem limitador nem desafio antirrobô à vista, o controle falha com prova de máquina (médio). Se tem, fica só a nota, e o controle continua sem prova: falta testar em volume no staging.
+- O que vale como limitador:
+  - limitador global: `app.use`, `register`, `default_limits`, middleware do Next.js ou `limit_req` do nginx;
+  - limitador ou captcha ao lado da rota ou dentro do handler;
+  - resposta 429;
+  - módulo importado com nome de limitador ou de captcha;
+  - função local que usa o limitador, seguindo as chamadas;
+  - constante montada com um limitador.
+- A rota com sessão, ou a de um roteador montado com autenticação, não é acusada: ela aparece na nota como não conferida. `lastro-ignore rate-limit: motivo` justifica o limite feito fora do código (gateway, WAF, CDN).
+- Bench: P-027 e a gêmea C-036. Resultado: 43 de 47, 0 falso positivo em 36 limpas. A primeira leitura deu falso positivo no App B (limitador com nome próprio e rota de administração que parecia pública), que virou a lição L-B21. No App C, três rotas sem limite no código.
+
 ### Adicionado (políticas estruturadas)
 - **Políticas em `.lastro/policies/<ID>.json`** (verifier/src/policy.js, [docs/POLITICAS.md](docs/POLITICAS.md)): o documento que um controle manual pede, num formato que o kit lê. Há modelos para CORE-023 (destinos de log), CORE-040 (regras de validação), CORE-043 (chaves), CORE-050 (classificação), PII-001 (coleta mínima), PII-002 (retenção e exclusão), UP-004 (uploads) e AUTH-026 (funções). O kit confere os campos, o prazo de revisão (até 400 dias) e a coerência com o código: o arquivo citado existe e tem a chamada de log, o segredo, a exclusão, a função; o algoritmo não é fraco; o limite `fileSize` do código não passa do da política.
 - A política válida, coerente e com a versão atual aprovada num PR por outra pessoa (`--github`) vira prova parcial do controle sem prova, na Nota SSDLC, na parte revisada por outra pessoa. Inválida, incoerente, vencida ou sem revisão não conta, e a nota ou o aviso dizem por quê. Nunca verifica o controle, não vale para controle automático e não esconde falha.
