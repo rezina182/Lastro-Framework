@@ -13,9 +13,11 @@ const VIA = {
   pessoa: 'processo, documento ou teste feito por uma pessoa',
 };
 // Caminhos que o kit já executa hoje, em parte, para o controle (a sonda que passa ajuda a atestação).
-// Sondas autenticadas (authprobe.js) e prova assistida (assist.js).
-// AUTH-002, AUTH-011, AUTH-016, WEB-016 e WEB-018 têm um irmão automático (AUTH-042, AUTH-041, AUTH-040, WEB-022, WEB-023).
-const RUNS_TODAY = new Set(['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'CORE-015', 'AG-001', 'AG-007', 'AUTH-002', 'AUTH-011', 'AUTH-016', 'WEB-016', 'WEB-018', 'LLM-005', 'CORE-014', 'AG-009', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017']);
+// Sondas autenticadas (authprobe.js), prova assistida (assist.js), leitura do GitHub (github.js) e irmão automático
+// (siblings.js: o automático do mesmo requisito que passou dá prova parcial).
+const { SIBLINGS } = require('./siblings');
+const RUNS_TODAY = new Set(['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'CORE-015', 'AG-001', 'AG-007', 'LLM-005', 'CORE-014', 'AG-009', 'CORE-018', 'CORE-053',
+  'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017', ...Object.keys(SIBLINGS)]);
 
 // Caminho principal de prova de cada controle manual do catálogo.
 const ROUTE = {
@@ -23,11 +25,12 @@ const ROUTE = {
   'sonda-auth': ['AUTH-001', 'AUTH-004', 'AUTH-006', 'AUTH-007', 'AUTH-008', 'AUTH-010', 'AUTH-013', 'AUTH-014', 'AUTH-017', 'AUTH-022', 'AUTH-023', 'AUTH-024', 'AUTH-025',
     'AUTH-027', 'AUTH-028', 'AUTH-029', 'AUTH-030', 'AUTH-031', 'WEB-010', 'WEB-013', 'WEB-021', 'CORE-030', 'CORE-031', 'CORE-032', 'CORE-035', 'CORE-036', 'CORE-039',
     'CORE-041', 'CORE-056', 'RT-001', 'RT-003', 'UP-001', 'UP-002', 'UP-003', 'UP-005', 'UP-006', 'UP-007'],
-  codigo: ['AG-001', 'AG-005', 'AG-007', 'AG-014', 'AUTH-002', 'AUTH-012', 'AUTH-018', 'CORE-015', 'CORE-016', 'CORE-018', 'CORE-019', 'CORE-020', 'CORE-021',
-    'CORE-022', 'CORE-024', 'CORE-025', 'CORE-028', 'CORE-029', 'CORE-037', 'CORE-044', 'CORE-045', 'CORE-046', 'CORE-047', 'CORE-049', 'CORE-053', 'CORE-057', 'CORE-058',
+  codigo: ['AG-001', 'AG-005', 'AG-007', 'AG-014', 'AUTH-002', 'AUTH-012', 'AUTH-018', 'CORE-015', 'CORE-016', 'CORE-019', 'CORE-020', 'CORE-021',
+    'CORE-022', 'CORE-024', 'CORE-025', 'CORE-028', 'CORE-029', 'CORE-037', 'CORE-044', 'CORE-045', 'CORE-046', 'CORE-047', 'CORE-049', 'CORE-057', 'CORE-058',
     'PII-003', 'WEB-014', 'LLM-001', 'LLM-003', 'LLM-005', 'LLM-009'],
   // AG-010 (rede do agente) não aparece em nenhuma API da plataforma: fica com a pessoa, que testa no ambiente do agente.
-  plataforma: ['CORE-014', 'AG-009'],
+  // CORE-018 (revisão de outra pessoa nos PRs) e CORE-053 (prazos do Dependabot) são lidos com --github (github.js).
+  plataforma: ['CORE-014', 'AG-009', 'CORE-018', 'CORE-053'],
   pessoa: ['AG-008', 'AG-010', 'AG-011', 'AG-012', 'AG-013', 'AUTH-009', 'AUTH-015', 'AUTH-019', 'AUTH-020', 'AUTH-021', 'AUTH-026', 'AUTH-032', 'AUTH-033', 'AUTH-034', 'AUTH-035',
     'AUTH-036', 'AUTH-037', 'AUTH-038', 'AUTH-039', 'CORE-023', 'CORE-026', 'CORE-027', 'CORE-033', 'CORE-034', 'CORE-038', 'CORE-040', 'CORE-042', 'CORE-043', 'CORE-050',
     'CORE-051', 'CORE-052', 'CORE-054', 'PII-001', 'PII-002', 'PII-004', 'RT-002', 'RT-005', 'RT-006', 'UP-004',

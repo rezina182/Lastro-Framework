@@ -15,7 +15,7 @@ Base: OWASP SAMM (resposta parcial vale fração, nota pela média das partes, u
 | Atestado só por quem fez (autodeclarado), sempre marcado | 0,5 |
 | Controle manual de desenho atendido por uma decisão de arquitetura aceita ([ADR.md](ADR.md)), autodeclarado | 0,5 |
 | Controle manual coberto por uma política estruturada coerente com o código e aprovada num PR por outra pessoa ([POLITICAS.md](POLITICAS.md)) | 0,5 |
-| Prova parcial (sonda passou nas rotas do perfil; prática documentada na spec do Kiro) | 0,5 |
+| Prova parcial (sonda passou nas rotas do perfil; prática documentada na spec do Kiro; irmão automático do mesmo requisito passou no código de produção) | 0,5 |
 | Falhando, ou prática do time sem evidência | 0 |
 | Achado só em arquivo de teste (o código de produção passou) | 1 |
 | O LASTRO ainda não alcança (técnico sem sonda ou leitura que o kit tenha), ou automático que não rodou | fora da conta |

@@ -4,6 +4,13 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (irmão automático e mapa de prova mais preciso)
+- **Irmão automático** (verifier/src/siblings.js): quando o controle automático de um requisito do ASVS passa no código de produção, o manual do mesmo requisito ganha prova parcial da máquina, com a nota do que falta conferir. São 15 pares, escritos à mão com o motivo. Alguns exemplos: CORE-031 com CORE-059 (SQL), CORE-032 e CORE-037 com CORE-008 (comando e execução dinâmica), CORE-030 com CORE-009 (HTML), CORE-046 com CORE-061 (hash) e CORE-047 com CORE-060 (aleatoriedade).
+- O manual nunca fica verificado por essa ligação. Irmão que falha no código de produção não dá crédito nem derruba o manual: a mesma falha não conta duas vezes, e a nota aponta o irmão. Achado só em arquivo de teste não trava o crédito, como na Nota SSDLC.
+- Ficam fora, de propósito, os pares que compartilham requisito mas enganariam. O AUTH-044 (a rota exige login) não prova o AUTH-027 (acesso por objeto), e o AUTH-040 (limite por IP) não prova o AUTH-005 nem o AUTH-006.
+- Mapa de prova: CORE-018 (revisão de outra pessoa) e CORE-053 (prazos do Dependabot) passam para o caminho "plataforma", porque o `--github` já os lê. Eles e os manuais com irmão aparecem no `lastro gaps` como "a máquina já testa em parte".
+- Nos clones, sem nenhuma ação humana, ganharam prova parcial 6 controles manuais no App A, 15 no App B e 7 no App C.
+
 ### Adicionado (antiautomação nas rotas sensíveis, WEB-017, lição L-B21)
 - Prova assistida do **WEB-017** (verifier/src/assist.js `rateLimits`). A descoberta de rotas lista as rotas de escrita sensíveis ou caras: cadastro, recuperação de senha, envio de código ou e-mail, contato, convite, exportação, pagamento e geração por IA. O login fica com AUTH-016 e AUTH-040.
 - Se uma rota alcançável sem login não tem limitador nem desafio antirrobô à vista, o controle falha com prova de máquina (médio). Se tem, fica só a nota, e o controle continua sem prova: falta testar em volume no staging.

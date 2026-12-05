@@ -34,6 +34,7 @@ const { runGithubProbes, makeClient: githubClient, repoFromGit, TOKEN_ENV: GITHU
 const TP = require('./testproof');
 const SC = require('./scenarios');
 const POL = require('./policy');
+const { applySiblings } = require('./siblings');
 const { isInstructionFile } = require('./checks/repo');
 const ADR = require('./adr');
 
@@ -430,6 +431,9 @@ async function runCheck(opts = {}) {
     warnings.push(`${reused.length} controle(s) usam a prova das sondas HTTP guardada em ${PS.FILE} (a mais antiga de ${oldest.slice(0, 10)}, vale ${PS.TTL_DAYS} dias). Rode com --url para renovar.`);
   }
 
+  // Irmão automático (siblings.js): o automático que passou dá prova parcial da máquina ao manual do mesmo requisito.
+  const siblingsCredited = applySiblings(controls);
+
   // Decisões de arquitetura (adr.js): a aceita vira prova parcial autodeclarada dos controles manuais de desenho que
   // lista, só enquanto eles estão sem prova. Falha e verificação não mudam; a nota é só da Nota SSDLC (ssdlc.js).
   const decisions = ADR.loadAdrs(root, { catalogIds: new Set(catalog.controls.map((c) => c.id)), now });
@@ -565,6 +569,8 @@ async function runCheck(opts = {}) {
       items: decisions.items.map((a) => ({ id: a.id, title: a.title, status: a.status, date: a.date, decidedBy: a.decidedBy, controls: a.controls, threats: a.threats, supersedes: a.supersedes, supersededBy: a.supersededBy || null, valid: a.valid, file: a.file })),
       credited: [...credit.byControl.keys()].sort(),
     },
+    // Controles manuais com prova parcial vinda de um irmão automático que passou nesta execução.
+    siblings: { credited: siblingsCredited },
     // Políticas estruturadas lidas de .lastro/policies, e os controles em que elas contam nesta execução.
     policies: {
       items: policies.items.map((p) => ({ file: p.file, control: p.control, title: p.title, owner: p.owner, updatedAt: p.updatedAt, reviewBy: p.reviewBy, valid: p.valid, expired: p.expired, errors: p.errors.slice(0, 10), incoherent: p.incoherent.slice(0, 10) })),
