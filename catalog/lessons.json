@@ -261,6 +261,13 @@
       "controls": ["AUTH-024"]
     },
     {
+      "id": "L-B21",
+      "source": "app-b",
+      "title": "Limitador com nome próprio passou despercebido no detector de antiautomação",
+      "summary": "Na primeira leitura do detector do WEB-017, o App B saiu com 10 rotas sensíveis acusadas, mas todas eram protegidas. As públicas passam por uma função local que confere o bloqueio e responde 429, junto com um desafio antirrobô, e o limitador vem de um módulo próprio com nome em português. As de administração moram num roteador montado com autenticação, e uma delas parecia pública só porque o caminho tinha \"reset\". Lição: vale como limitador o módulo importado com nome de limitador ou de captcha, a função local que responde 429 (seguindo as chamadas) e a constante montada com um limitador; e só a rota alcançável sem login é acusada, enquanto as outras ficam na nota como não conferidas.",
+      "controls": ["WEB-017"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",

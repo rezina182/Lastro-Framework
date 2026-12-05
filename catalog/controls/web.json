@@ -298,7 +298,7 @@
       "rationale": "Sem freio, qualquer função útil vira ferramenta de extração em massa, de spam ou de gasto indevido. O limitador precisa existir em cada função cara, não só no login.",
       "remediation": "Aplique limites por conta e por origem confiável, cotas por plano ou por usuário, desafio antirrobô nos fluxos anônimos e alertas de consumo. Veja também WEB-011 sobre a chave do limitador.",
       "refs": [{ "std": "ASVS", "id": "V2.4.1", "covers": "full" }],
-      "origin": ["L-R12", "L-B01"]
+      "origin": ["L-R12", "L-B01", "L-B21"]
     },
     {
       "id": "WEB-018",

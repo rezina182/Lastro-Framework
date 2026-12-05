@@ -329,6 +329,7 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
     if (want('PII-003')) put('PII-003', { ...logs, findings: logs.findings.map((f) => ({ ...f, key: `${f.key}:pii` })) }, 'verifier-repo');
   }
   if (want('CORE-049')) put('CORE-049', plaintextServices(ctx), 'verifier-repo');
+  if (want('WEB-017')) put('WEB-017', rateLimits(ctx, disc), 'verifier-repo');
   return out;
 }
 
@@ -645,6 +646,88 @@ function plaintextServices(ctx) {
   return r;
 }
 
-const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049'];
+// WEB-017: rota de escrita sensível ou cara (cadastro, recuperação de senha, envio de código ou e-mail, contato,
+// convite, exportação, pagamento, geração por IA) sem limitador nem desafio antirrobô à vista no código. As rotas vêm da
+// descoberta (disc.routes.sensitive). Conta como limitada a rota com limitador global (app.use, register, default_limits,
+// middleware do Next.js, limit_req do nginx), com limitador ou captcha ao lado da rota (decorador ou middleware) ou
+// dentro do handler. Limite feito fora do código (gateway, WAF, CDN) se justifica com 'lastro-ignore rate-limit: motivo'.
+const RATE = /rate.?limit|limiter|limitador|throttl|slow.?down|express-brute|\.consume\s*\(|captcha|turnstile|status\(\s*429\s*\)|\b429\b|Retry-After|too many requests|muitas tentativas/i;
+const RATE_GLOBAL = /\.(?:use|register)\s*\([^)]*(?:rate.?limit|limiter|limitador|throttl|slow.?down)|default_limits\s*=|\bThrottlerModule\b|\bThrottlerGuard\b/i;
+const ROUTE_WINDOW = 25;
+const LIMIT_MODULE = /limit|throttl|brute|captcha|turnstile|anti-?bot|antirrobo/i;
+// Rota que só quem já entrou alcança: o detector não acusa (a nota diz que ela não foi conferida). A "pública esperada"
+// pelo nome (reset, cadastro...) que mora num roteador montado com autenticação é de quem já entrou, como as vizinhas.
+const anonymous = (x) => x.auth === undefined || x.auth === 'nao-vista' || (x.auth === 'publica-esperada' && !x.mounted);
 
-module.exports = { runAssists, NOTE, COVERS, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+/**
+ * Nomes que, no arquivo, valem como limitador: o que vem de um módulo com nome de limitador ou de captcha (const limite =
+ * require('./limite'), import { checar } from './rate-limit') e a função local cujo corpo usa o limitador ou responde 429
+ * (também por meio de outra função local, até três níveis).
+ */
+function limiterNames(text) {
+  const names = new Set();
+  for (const m of text.matchAll(/(?:const|let|var)\s+(\w+|\{[^}]*\})\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)|import\s+(\w+|\{[^}]*\}|\*\s+as\s+\w+)(?:\s*,\s*\{[^}]*\})?\s+from\s+['"]([^'"]+)['"]/g)) {
+    const bind = m[1] || m[3];
+    if (!LIMIT_MODULE.test(m[2] || m[4] || '')) continue;
+    for (const n of bind.replace(/[{}]|\*\s+as\s+/g, '').split(',').map((s) => s.trim().split(/\s*(?::|\bas\b)\s*/).pop()).filter(Boolean)) names.add(n);
+  }
+  const lines = text.split(/\r?\n/);
+  // Constante montada com um limitador: const limiteCadastro = rateLimit({ ... }).
+  for (const l of lines) {
+    const m = /^\s*(?:const|let|var)\s+(\w+)\s*=\s*(.+)$/.exec(l);
+    if (m && !COMMENT.test(l) && RATE.test(m[2])) names.add(m[1]);
+  }
+  const defs = [];
+  lines.forEach((l, i) => {
+    const m = /\bfunction\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/.exec(l);
+    if (m) defs.push({ name: m[1] || m[2], body: lines.slice(i + 1, i + 20).filter((x) => !COMMENT.test(x)).join('\n') });
+  });
+  const calls = (body) => [...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(body));
+  for (let pass = 0; pass < 3; pass += 1) for (const d of defs) if (!names.has(d.name) && (RATE.test(d.body) || calls(d.body))) names.add(d.name);
+  return names;
+}
+
+function rateLimits(ctx, disc) {
+  const r = result();
+  const all = (disc && disc.routes && disc.routes.sensitive) || [];
+  const routes = all.filter(anonymous);
+  const behindLogin = all.length - routes.length;
+  const tail = behindLogin ? ` ${behindLogin} rota(s) sensível(is) com sessão ou de administração não foram conferidas aqui (só quem já entrou as alcança).` : '';
+  if (!routes.length) {
+    if (behindLogin) { r.tested = behindLogin; r.notes.push(`${NOTE} nenhuma rota sensível alcançável sem login no código.${tail} Falta conferir o limite por conta nas funções caras.`); }
+    return r;
+  }
+  // Limitador global: em qualquer arquivo de código, no middleware do Next.js ou na configuração do nginx.
+  const code = codeFiles(ctx);
+  const global = code.find((f) => (ctx.read(f) || '').split(/\r?\n/).some((l) => !COMMENT.test(l) && RATE_GLOBAL.test(l)))
+    || ctx.files.find((f) => /^(?:src\/)?middleware\.(?:ts|js|mjs)$/.test(f) && RATE.test(ctx.read(f) || ''))
+    || ctx.files.find((f) => /\.conf$/.test(f) && /\blimit_req(?:_zone)?\b/.test(ctx.read(f) || ''));
+  r.tested = routes.length;
+  if (global) {
+    r.notes.push(`${NOTE} limitador global em ${global}, que vale para as ${routes.length} rota(s) sensível(is) lidas no código (${routes.slice(0, 4).map((x) => `${x.method} ${x.path}`).join(', ')}${routes.length > 4 ? '...' : ''}). Falta conferir em volume no staging que o limite dispara nessas rotas e que a chave do limitador não é burlável (WEB-011).${tail}`);
+    return r;
+  }
+  const open = [];
+  const namesOf = new Map();
+  for (const rt of routes) {
+    const text = ctx.read(rt.file) || '';
+    if (!namesOf.has(rt.file)) namesOf.set(rt.file, limiterNames(text));
+    const names = namesOf.get(rt.file);
+    const lines = text.split(/\r?\n/);
+    const i = rt.line - 1;
+    if (ignored(`${lines[i - 1] || ''} ${lines[i] || ''}`, 'rate-limit')) continue;
+    // Rota do Next.js: o arquivo inteiro é o handler.
+    const nextFile = /(^|\/)(app\/.*\/route|pages\/api\/.*)\.(?:ts|js|mjs)$/.test(rt.file);
+    const win = (nextFile ? lines : lines.slice(Math.max(0, i - 3), i + ROUTE_WINDOW)).filter((l) => !COMMENT.test(l)).join('\n');
+    if (!RATE.test(win) && ![...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(win) || new RegExp(`[(,]\\s*${n}\\s*[,)]`).test(win))) open.push(rt);
+  }
+  for (const [f, hs] of groupBy(open)) {
+    r.findings.push({ severity: 'medium', key: `rate-limit:${f}`, location: `${f}:${hs[0].line}`, message: `${hs.length} rota(s) sensível(is) sem limitador nem desafio antirrobô à vista em ${f}: ${hs.slice(0, 6).map((x) => `${x.method} ${x.path} (linha ${x.line})`).join('; ')}${hs.length > 6 ? '...' : ''}. Sem freio, a rota vira ferramenta de criação de contas falsas, de spam ou de gasto. Aplique um limitador por conta e por origem (express-rate-limit, rate-limiter-flexible, @fastify/rate-limit, Flask-Limiter) ou um desafio antirrobô. Se o limite é feito fora do código (gateway, WAF, CDN), justifique com 'lastro-ignore rate-limit: motivo' na linha da rota.` });
+  }
+  if (!r.findings.length) r.notes.push(`${NOTE} limitador ou desafio antirrobô visto junto de ${routes.length} rota(s) sensível(is) lidas no código. Falta conferir em volume no staging que o limite dispara e que a chave do limitador não é burlável (WEB-011).${tail}`);
+  return r;
+}
+
+const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017'];
+
+module.exports = { runAssists, NOTE, COVERS, rateLimits, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };

@@ -290,3 +290,145 @@ test('motor: os três detectores derrubam o controle manual com prova de máquin
     } finally { cleanup(root); }
   }
 });
+
+// --- Antiautomação em rotas sensíveis (WEB-017) ------------------------------------------------------------------
+
+const sens = (...list) => ({ routes: { sensitive: list.map(([method, p, file, line]) => ({ method, path: p, file, line })) } });
+
+test('WEB-017: rota sensível sem limitador nem captcha é achado médio; com limitador ao lado, no handler ou justificada, não', () => {
+  const bad = A.rateLimits(ctxOf({
+    'src/conta.js': [
+      "router.post('/cadastro', async (req, res) => {",
+      '  await criarConta(req.body);',
+      '  res.sendStatus(201);',
+      '});',
+      "router.post('/esqueci-senha', enviarCodigo);",
+    ].join('\n'),
+  }), sens(['POST', '/cadastro', 'src/conta.js', 1], ['POST', '/esqueci-senha', 'src/conta.js', 5]));
+  assert.equal(bad.findings.length, 1, 'um achado por arquivo');
+  assert.equal(bad.findings[0].severity, 'medium');
+  assert.equal(bad.findings[0].location, 'src/conta.js:1');
+  assert.match(bad.findings[0].message, /2 rota\(s\) sensível\(is\) .*POST \/cadastro \(linha 1\); POST \/esqueci-senha \(linha 5\)/);
+  assert.match(bad.findings[0].message, /lastro-ignore rate-limit: motivo/);
+
+  const good = A.rateLimits(ctxOf({
+    'src/conta.js': [
+      "router.post('/cadastro', limiteCadastro, async (req, res) => res.sendStatus(201));",
+      "router.post('/contato', async (req, res) => {",
+      '  await rateLimiter.consume(req.ip);',
+      '  res.sendStatus(202);',
+      '});',
+      "router.post('/convite', async (req, res) => { await conferirTurnstile(req.body.token); res.sendStatus(202); });",
+      '// lastro-ignore rate-limit: limitado no gateway da API (regra de 10/min por IP)',
+      "router.post('/exportar', exportar);",
+    ].join('\n'),
+    'app.py': '@app.post("/password/reset")\n@limiter.limit("5/minute")\ndef reset():\n    return ""\n',
+  }), sens(['POST', '/contato', 'src/conta.js', 2], ['POST', '/convite', 'src/conta.js', 6], ['POST', '/exportar', 'src/conta.js', 8], ['POST', '/password/reset', 'app.py', 1]));
+  assert.equal(good.findings.length, 0, JSON.stringify(good.findings));
+  assert.match(good.notes[0], /visto junto de 4 rota\(s\).*WEB-011/);
+
+  // Comentário que cita o limitador não conta como limitador.
+  const commented = A.rateLimits(ctxOf({ 'src/c.js': "router.post('/cadastro', criar);\n// TODO: pôr rateLimit aqui\n" }), sens(['POST', '/cadastro', 'src/c.js', 1]));
+  assert.equal(commented.findings.length, 1);
+  // Sem rota sensível, nada a dizer.
+  assert.equal(A.rateLimits(ctxOf({ 'src/x.js': 'const a = 1;\n' }), { routes: { sensitive: [] } }).tested, 0);
+});
+
+test('WEB-017: limitador global (app.use, register, default_limits, middleware do Next, nginx) vale para todas as rotas', () => {
+  const route = sens(['POST', '/cadastro', 'src/conta.js', 1]);
+  const conta = { 'src/conta.js': "router.post('/cadastro', criar);\n" };
+  for (const extra of [
+    { 'src/app.js': "const rateLimit = require('express-rate-limit');\napp.use(rateLimit({ windowMs: 60000, max: 100 }));\n" },
+    { 'src/app.js': "app.use('/api/', limiter);\n" },
+    { 'src/app.js': "await fastify.register(require('@fastify/rate-limit'), { max: 100 });\n" },
+    { 'app.py': 'limiter = Limiter(get_remote_address, app=app, default_limits=["200 per day"])\n' },
+    { 'middleware.ts': "import { Ratelimit } from '@upstash/ratelimit';\nexport async function middleware(req) { await ratelimit.limit(ip); }\n" },
+    { 'deploy/nginx.conf': 'limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;\n' },
+  ]) {
+    const r = A.rateLimits(ctxOf({ ...conta, ...extra }), route);
+    assert.equal(r.findings.length, 0, `${Object.keys(extra)[0]}: ${JSON.stringify(r.findings)}`);
+    assert.match(r.notes[0], /limitador global em /);
+  }
+  // Global só em comentário não vale.
+  const r = A.rateLimits(ctxOf({ ...conta, 'src/app.js': '// app.use(rateLimit())\n' }), route);
+  assert.equal(r.findings.length, 1);
+});
+
+test('motor: WEB-017 falha com prova de máquina na rota de cadastro sem limitador; o login fica com AUTH-016', async () => {
+  const app = [
+    "const express = require('express');",
+    'const app = express();',
+    "app.post('/login', entrar);",
+    "app.post('/api/cadastro', async (req, res) => { await criar(req.body); res.sendStatus(201); });",
+  ].join('\n');
+  for (const [code, state] of [[app, 'failed'], [`${app}\napp.use(rateLimit({ max: 100 }));\n`, 'unverified']]) {
+    const root = makeProject({ '.lastro/profile.json': profileJson({ webApp: true, hasAuth: true }), 'src/app.js': code });
+    try {
+      const r = await runCheck({ root, now: NOW });
+      const c = r.controls.find((x) => x.id === 'WEB-017');
+      assert.equal(c.state, state, c.notes.join(' | '));
+      if (state === 'failed') {
+        assert.equal(c.evidence.source, 'verifier-repo');
+        assert.match(c.findings[0].message, /POST \/api\/cadastro/);
+        assert.ok(!/\/login/.test(c.findings[0].message), 'login não entra no WEB-017');
+      } else assert.match(c.notes[0], /limitador global/);
+    } finally { cleanup(root); }
+  }
+});
+
+test('WEB-017: limitador com nome próprio (módulo, função local que responde 429, constante) conta; rota com sessão não é acusada', () => {
+  const rotas = [
+    "const freio = require('../seguranca/limite');",
+    "const { conferirDesafio } = require('../seguranca/captcha');",
+    "const limiteEnvio = rateLimit({ windowMs: 60000, limit: 3 });",
+    'async function travado(res, chave) {',
+    '  if (await freio.msBloqueado(chave)) { res.status(429).end(); return true; }',
+    '  return false;',
+    '}',
+    'async function portao(req, res) {',
+    '  if (await travado(res, req.ip)) return null;',
+    '  return req.ip;',
+    '}',
+    ...Array.from({ length: 30 }, () => '// ...'),
+    "router.post('/cadastro', async (req, res) => {",
+    '  const ok = await portao(req, res);',
+    '  if (!ok) return;',
+    '  res.sendStatus(201);',
+    '});',
+    ...Array.from({ length: 30 }, () => '// ...'),
+    "router.post('/esqueci', async (req, res) => {",
+    '  await freio.registrarFalha(req.ip);',
+    '  res.sendStatus(202);',
+    '});',
+    ...Array.from({ length: 30 }, () => '// ...'),
+    "router.post('/contato', async (req, res) => { if (!(await conferirDesafio(req.body.desafio))) return res.sendStatus(400); res.sendStatus(202); });",
+    ...Array.from({ length: 30 }, () => '// ...'),
+    "router.post('/convite/enviar', limiteEnvio, enviar);",
+  ];
+  const text = rotas.join('\n');
+  const at = (p) => rotas.findIndex((l) => l.includes(`'${p}'`)) + 1;
+  const ok = A.rateLimits(ctxOf({ 'src/rotas.js': text }), sens(...['/cadastro', '/esqueci', '/contato', '/convite/enviar'].map((p) => ['POST', p, 'src/rotas.js', at(p)])));
+  assert.equal(ok.findings.length, 0, JSON.stringify(ok.findings));
+  // Sem as ajudas, as mesmas rotas são achado.
+  const plain = text.replace(/^const freio.*$|^const \{ conferirDesafio \}.*$|^const limiteEnvio.*$/gm, '').replace(/res\.status\(429\)\.end\(\); /, '');
+  const bad = A.rateLimits(ctxOf({ 'src/rotas.js': plain }), sens(...['/cadastro', '/esqueci', '/contato', '/convite/enviar'].map((p) => ['POST', p, 'src/rotas.js', at(p)])));
+  assert.equal(bad.findings.length, 1);
+  assert.match(bad.findings[0].message, /^4 rota\(s\)/);
+
+  // Rota que só quem já entrou alcança: não é acusada, e a nota diz que não foi conferida.
+  const logged = A.rateLimits(ctxOf({ 'src/rotas.js': "router.post('/senha', sessao, trocarSenha);\nrouter.post('/cadastro', criar);\n" }),
+    { routes: { sensitive: [{ method: 'POST', path: '/senha', file: 'src/rotas.js', line: 1, auth: 'visivel' }, { method: 'POST', path: '/cadastro', file: 'src/rotas.js', line: 2, auth: 'publica-esperada' }] } });
+  assert.equal(logged.findings.length, 1);
+  assert.match(logged.findings[0].message, /POST \/cadastro/);
+  assert.ok(!/\/senha/.test(logged.findings[0].message));
+  const onlyLogged = A.rateLimits(ctxOf({ 'src/rotas.js': "router.post('/senha', sessao, trocarSenha);\n" }), { routes: { sensitive: [{ method: 'POST', path: '/senha', file: 'src/rotas.js', line: 1, auth: 'montagem' }] } });
+  assert.equal(onlyLogged.findings.length, 0);
+  assert.match(onlyLogged.notes[0], /1 rota\(s\) sensível\(is\) com sessão ou de administração não foram conferidas/);
+});
+
+test('WEB-017: rota "pública" pelo nome num roteador montado com autenticação fica com as vizinhas (não é acusada)', () => {
+  const r = A.rateLimits(ctxOf({ 'src/acesso.js': "router.post('/pessoas/:id/resetar-mfa', resetar);\n" }),
+    { routes: { sensitive: [{ method: 'POST', path: '/pessoas/:id/resetar-mfa', file: 'src/acesso.js', line: 1, auth: 'publica-esperada', mounted: true }] } });
+  assert.equal(r.findings.length, 0);
+  assert.match(r.notes[0], /não foram conferidas/);
+});
