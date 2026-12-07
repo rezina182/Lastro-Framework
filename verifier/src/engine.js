@@ -448,7 +448,7 @@ async function runCheck(opts = {}) {
 
   // Políticas estruturadas (policy.js): válida, coerente com o código, no prazo e aprovada num PR por outra pessoa vira
   // prova parcial do controle manual que ela cobre, só enquanto ele está sem prova. Nunca verifica nem esconde falha.
-  const policies = POL.loadPolicies(root, { repo: { files: ctx.files, has: ctx.has, read: ctx.read }, now });
+  const policies = POL.loadPolicies(root, { repo: { files: ctx.files, has: ctx.has, read: ctx.read, routes: (disc.routes && disc.routes.authEvents) || [] }, now });
   warnings.push(...policies.warnings);
   const polFiles = policies.items.filter((p) => p.valid && controls.some((c) => c.id === p.control && c.state === 'unverified')).map((p) => p.file);
   const polReviews = polFiles.length ? await TP.reviewsOf(root, polFiles, github && github.client, github && github.slug) : new Map();

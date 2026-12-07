@@ -22,6 +22,10 @@ const CODE = {
   'src/cofre.js': 'const chave = process.env.CHAVE_PEDIDOS;\n',
   'src/upload.js': "const multer = require('multer');\nconst up = multer({ limits: { fileSize: 5 * 1024 * 1024 } });\n",
   'src/conta.js': 'async function apagar(id) { await db.query("DELETE FROM contas WHERE id = $1", [id]); }\nconst email = req.body.email;\n',
+  'src/fila.js': "const { Queue } = require('bullmq');\nconst exportacoes = new Queue('exportacoes');\n",
+  'src/entrar.js': "router.post('/api/login', entrar);\nrouter.post('/api/login/mfa', conferirTotp);\n",
+  'public/entrada.html': '<p>Olá! Para jogar, guardamos só o seu apelido por 30 dias.</p>\n',
+  'src/sala.js': 'const MAX_POR_IP = 40;\nconst MAX_POR_SALA = 35;\nconst MSG_POR_SEGUNDO = 5;\n',
 };
 const repoOf = (files) => ({ files: Object.keys(files), has: (r) => r in files, read: (r) => (r in files ? files[r] : null) });
 const REPO = repoOf(CODE);
@@ -36,6 +40,13 @@ const GOOD = {
   'PII-002': { dados: [{ nome: 'conta', retencaoDias: 730, exclusao: 'src/conta.js' }] },
   'UP-004': { uploads: [{ arquivo: 'src/upload.js', tipos: ['image/png'], extensoes: ['.png'], tamanhoMaxBytes: 5242880, arquivoMalicioso: 'recusado e apagado' }] },
   'AUTH-026': { funcoes: [{ nome: 'gerente', pode: ['criar pedido'] }], arquivos: ['src/rotas.js'] },
+  'CORE-054': { funcoes: [{ nome: 'exportação de relatório', defesa: 'fila', detalhe: 'vai para a fila e roda fora da requisição', arquivos: ['src/fila.js'] }] },
+  'AUTH-015': { caminhos: [
+    { nome: 'login', tipo: 'senha', rota: '/api/login', fatores: ['senha', 'totp'], arquivo: 'src/entrar.js' },
+    { nome: 'segundo fator', tipo: 'segundo-fator', rota: '/api/login/mfa', fatores: ['totp'], arquivo: 'src/entrar.js' },
+  ] },
+  'PII-004': { aviso: { arquivo: 'public/entrada.html', texto: 'Olá! Para jogar, guardamos só o seu apelido por 30 dias.' }, dados: ['apelido'], finalidade: 'mostrar o nome no placar', prazoDias: 30 },
+  'RT-002': { conexoesPorOrigem: 40, participantesPorSala: 35, mensagensPorSegundo: 5, arquivos: ['src/sala.js'] },
 };
 const check = (p, repo = REPO, file = `${p.controle}.json`) => POL.validatePolicy(p, { file, repo, now: NOW, raw: JSON.stringify(p) });
 
@@ -87,6 +98,21 @@ test('coerência com o código: cada modelo recusa a política que não bate com
     ['AUTH-026', { funcoes: [{ nome: 'auditor', pode: ['ler relatório'] }], arquivos: ['src/rotas.js'] }, /"auditor" não aparece/],
   ];
   for (const [id, c, re] of cases) assert.ok(inc(id, c).some((x) => re.test(x)), `${id} ${re}: ${inc(id, c).join(' | ')}`);
+  const more = [
+    ['CORE-054', { funcoes: [{ ...GOOD['CORE-054'].funcoes[0], defesa: 'limite-paralelo' }] }, /diz "limite-paralelo", mas src\/fila\.js não mostra essa defesa/],
+    ['AUTH-015', { caminhos: [{ ...GOOD['AUTH-015'].caminhos[0], rota: '/api/entrar' }] }, /a rota \/api\/entrar não aparece em src\/entrar\.js/],
+    ['AUTH-015', { caminhos: [GOOD['AUTH-015'].caminhos[0], { nome: 'token da API', tipo: 'token-api', rota: '/api/login/mfa', fatores: ['chave de API'], arquivo: 'src/entrar.js' }] }, /"token da API" \(token-api\) não pede o segundo fator .*a força não é a mesma/],
+    ['PII-004', { ...GOOD['PII-004'], aviso: { arquivo: 'public/entrada.html', texto: 'Seus dados são usados para melhorar o serviço.' } }, /o texto do aviso não aparece em public\/entrada\.html/],
+    ['RT-002', { ...GOOD['RT-002'], conexoesPorOrigem: 30 }, /conexoesPorOrigem: 30 é menor que participantesPorSala \(35\)/],
+    ['RT-002', { ...GOOD['RT-002'], mensagensPorSegundo: 9 }, /mensagensPorSegundo: o limite 9 não aparece em src\/sala\.js/],
+  ];
+  for (const [id, c, re] of more) assert.ok(inc(id, c).some((x) => re.test(x)), `${id} ${re}: ${inc(id, c).join(' | ')}`);
+  // AUTH-015: rota de entrada achada no código e fora da política tira a política da conta.
+  const withRoutes = { ...REPO, routes: [{ method: 'POST', path: '/api/login', file: 'src/entrar.js', line: 1 }, { method: 'POST', path: '/api/auth/token', file: 'src/token.js', line: 3 }] };
+  assert.ok(inc('AUTH-015', GOOD['AUTH-015'], withRoutes).some((x) => /POST \/api\/auth\/token \(src\/token\.js:3\) concede acesso e não está na política/.test(x)));
+  assert.deepEqual(inc('AUTH-015', GOOD['AUTH-015'], { ...REPO, routes: withRoutes.routes.slice(0, 1) }), []);
+  // Acento e espaço não importam na comparação do aviso.
+  assert.deepEqual(inc('PII-004', { ...GOOD['PII-004'], aviso: { arquivo: 'public/entrada.html', texto: 'Ola!  Para jogar, guardamos so o seu apelido por 30 dias.' } }), []);
   // Nome parecido não conta como menção: "gerente" não casa com "subgerente".
   assert.ok(inc('AUTH-026', GOOD['AUTH-026'], repoOf({ 'src/rotas.js': "if (role === 'subgerente') ok();" })).length);
   // Limite no código menor que o da política é coerente (a política é o teto).
@@ -108,6 +134,16 @@ test('rascunho: tira do código o que dá, marca o resto com LASTRO-PREENCHER e 
   const up = POL.draftPolicy('UP-004', REPO, '2026-12-04');
   assert.deepEqual([up.conteudo.uploads[0].arquivo, up.conteudo.uploads[0].tamanhoMaxBytes], ['src/upload.js', 5242880]);
   assert.deepEqual(POL.draftPolicy('CORE-023', REPO, '2026-12-04').conteudo.destinos[0].arquivos, ['src/log.js']);
+  const c54 = POL.draftPolicy('CORE-054', REPO, '2026-12-04').conteudo.funcoes;
+  assert.ok(c54.some((f) => f.defesa === 'fila' && f.arquivos[0] === 'src/fila.js'), JSON.stringify(c54));
+  const a15 = POL.draftPolicy('AUTH-015', { ...REPO, routes: [{ method: 'POST', path: '/api/auth/redefinir', file: 'src/entrar.js', line: 9 }, { method: 'POST', path: '/api/login', file: 'src/entrar.js', line: 1 }] }, '2026-12-04').conteudo.caminhos;
+  assert.deepEqual(a15.map((x) => [x.tipo, x.rota]), [['recuperacao', '/api/auth/redefinir'], ['senha', '/api/login']]);
+  // O palpite do tipo não se engana com pedaço de palavra ("professores" não é SSO) e põe a recuperação antes do fator.
+  const guess = POL.draftPolicy('AUTH-015', { ...REPO, routes: ['/professores/:id/redefinicao', '/pessoas/:id/resetar-mfa', '/auth/sso/callback', '/mfa/confirmar'].map((p, k) => ({ method: 'POST', path: p, file: 'src/entrar.js', line: k + 1 })) }, '2026-12-04');
+  assert.deepEqual(guess.conteudo.caminhos.map((x) => x.tipo), ['recuperacao', 'recuperacao', 'sso', 'segundo-fator']);
+  // Código do navegador e configuração do agente não entram como defesa do servidor.
+  const front = POL.draftPolicy('CORE-054', repoOf({ 'public/js/app.js': 'setTimeout(f, 10);\n', '.kiro/hooks/x.js': "require('child_process');\n", 'scripts/carga.js': 'setTimeout(f, 10);\n', 'src/w.js': "const { Worker } = require('worker_threads');\n" }), '2026-12-04');
+  assert.deepEqual(front.conteudo.funcoes.map((f) => f.arquivos[0]), ['src/w.js']);
   for (const id of Object.keys(POL.TEMPLATES)) {
     const d = POL.draftPolicy(id, REPO, '2026-12-04');
     assert.ok(check(d).errors.some((x) => /LASTRO-PREENCHER/.test(x)), `${id}: o rascunho não conta`);

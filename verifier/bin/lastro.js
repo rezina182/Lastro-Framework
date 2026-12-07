@@ -823,6 +823,8 @@ async function main(argv) {
     const set = new Set(files);
     const cache = new Map();
     const repo = { files, has: (rel) => set.has(rel), read: (rel) => { if (!cache.has(rel)) cache.set(rel, U.readText(root, rel)); return cache.get(rel); } };
+    // As rotas de entrada do código (AUTH-015): a mesma descoberta do check. Se ela falhar, a política fica sem essa conferência.
+    try { repo.routes = (require('../src/discover').discover({ ...repo, root, excludePrefixes: [] }).routes || {}).authEvents || []; } catch (e) { repo.routes = []; }
     const loaded = POL.loadPolicies(root, { repo });
     if (pos[1] === undefined) { console.log(flags.json ? JSON.stringify(loaded, null, 2) : POL.formatPolicies(loaded)); return 0; }
     if (pos[1] !== 'novo') { console.error(`Subcomando desconhecido: politica ${pos[1]}. Use "lastro politica" ou "lastro politica novo CORE-023".`); return 3; }
