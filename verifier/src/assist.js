@@ -330,6 +330,7 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
   }
   if (want('CORE-049')) put('CORE-049', plaintextServices(ctx), 'verifier-repo');
   if (want('WEB-017')) put('WEB-017', rateLimits(ctx, disc), 'verifier-repo');
+  if (want('CORE-025')) put('CORE-025', securityEvents(ctx, disc), 'verifier-repo');
   return out;
 }
 
@@ -653,7 +654,6 @@ function plaintextServices(ctx) {
 // dentro do handler. Limite feito fora do código (gateway, WAF, CDN) se justifica com 'lastro-ignore rate-limit: motivo'.
 const RATE = /rate.?limit|limiter|limitador|throttl|slow.?down|express-brute|\.consume\s*\(|captcha|turnstile|status\(\s*429\s*\)|\b429\b|Retry-After|too many requests|muitas tentativas/i;
 const RATE_GLOBAL = /\.(?:use|register)\s*\([^)]*(?:rate.?limit|limiter|limitador|throttl|slow.?down)|default_limits\s*=|\bThrottlerModule\b|\bThrottlerGuard\b/i;
-const ROUTE_WINDOW = 25;
 const LIMIT_MODULE = /limit|throttl|brute|captcha|turnstile|anti-?bot|antirrobo/i;
 // Rota que só quem já entrou alcança: o detector não acusa (a nota diz que ela não foi conferida). A "pública esperada"
 // pelo nome (reset, cadastro...) que mora num roteador montado com autenticação é de quem já entrou, como as vizinhas.
@@ -665,27 +665,86 @@ const anonymous = (x) => x.auth === undefined || x.auth === 'nao-vista' || (x.au
  * (também por meio de outra função local, até três níveis).
  */
 function limiterNames(text) {
+  return helperNames(text, { module: LIMIT_MODULE, body: RATE });
+}
+
+/**
+ * Nomes que, no arquivo, fazem o papel de uma defesa: o que vem de um módulo cujo caminho casa com `module`, a constante
+ * montada com algo que casa com `body` e a função local cujo corpo casa com `body` ou chama um desses nomes (até três
+ * níveis). Usado pelo limitador (WEB-017) e pelo registro de eventos de segurança (CORE-025).
+ */
+function helperNames(text, { module, body }) {
   const names = new Set();
   for (const m of text.matchAll(/(?:const|let|var)\s+(\w+|\{[^}]*\})\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)|import\s+(\w+|\{[^}]*\}|\*\s+as\s+\w+)(?:\s*,\s*\{[^}]*\})?\s+from\s+['"]([^'"]+)['"]/g)) {
     const bind = m[1] || m[3];
-    if (!LIMIT_MODULE.test(m[2] || m[4] || '')) continue;
+    if (!module.test(m[2] || m[4] || '')) continue;
     for (const n of bind.replace(/[{}]|\*\s+as\s+/g, '').split(',').map((s) => s.trim().split(/\s*(?::|\bas\b)\s*/).pop()).filter(Boolean)) names.add(n);
   }
   const lines = text.split(/\r?\n/);
-  // Constante montada com um limitador: const limiteCadastro = rateLimit({ ... }).
+  // Constante montada com a defesa: const limiteCadastro = rateLimit({ ... }).
   for (const l of lines) {
     const m = /^\s*(?:const|let|var)\s+(\w+)\s*=\s*(.+)$/.exec(l);
-    if (m && !COMMENT.test(l) && RATE.test(m[2])) names.add(m[1]);
+    if (m && !COMMENT.test(l) && body.test(m[2])) names.add(m[1]);
   }
   const defs = [];
   lines.forEach((l, i) => {
     const m = /\bfunction\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/.exec(l);
     if (m) defs.push({ name: m[1] || m[2], body: lines.slice(i + 1, i + 20).filter((x) => !COMMENT.test(x)).join('\n') });
   });
-  const calls = (body) => [...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(body));
-  for (let pass = 0; pass < 3; pass += 1) for (const d of defs) if (!names.has(d.name) && (RATE.test(d.body) || calls(d.body))) names.add(d.name);
+  const calls = (b) => [...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(b));
+  for (let pass = 0; pass < 3; pass += 1) for (const d of defs) if (!names.has(d.name) && (body.test(d.body) || calls(d.body))) names.add(d.name);
   return names;
 }
+
+const MAX_HANDLER_LINES = 300;
+const PY_WINDOW = 80;
+
+/**
+ * Linhas da chamada que começa na linha `i` até os parênteses (ou as chaves, com `open = '{'`) fecharem, sem contar o
+ * que está entre aspas. Para numa linha só, se a chamada fecha nela, e em MAX_HANDLER_LINES no máximo.
+ */
+function balancedSpan(lines, i, open = '(') {
+  const close = open === '(' ? ')' : '}';
+  let depth = 0;
+  let started = false;
+  let quote = null;
+  for (let k = i; k < Math.min(lines.length, i + MAX_HANDLER_LINES); k += 1) {
+    const line = lines[k];
+    for (let j = 0; j < line.length; j += 1) {
+      const ch = line[j];
+      if (quote) { if (ch === '\\') j += 1; else if (ch === quote) quote = null; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+      if (ch === '/' && line[j + 1] === '/') break;
+      if (ch === open) { depth += 1; started = true; } else if (ch === close && started) { depth -= 1; if (depth === 0) return lines.slice(i, k + 1); }
+    }
+    if (quote !== '`') quote = null;
+  }
+  return lines.slice(i, Math.min(lines.length, i + MAX_HANDLER_LINES));
+}
+
+/**
+ * O código do handler de uma rota: o arquivo inteiro numa rota do Next.js; senão, a chamada inteira da rota (até os
+ * parênteses fecharem) e, se o último argumento é o nome de uma função do mesmo arquivo, o corpo dessa função.
+ */
+function routeWindow(lines, rt) {
+  const i = rt.line - 1;
+  const nextFile = /(^|\/)(app\/.*\/route|pages\/api\/.*)\.(?:ts|js|mjs)$/.test(rt.file);
+  if (nextFile) return lines.filter((l) => !COMMENT.test(l)).join('\n');
+  // Python: o decorador da rota vem antes de outros decoradores e da função; a janela vai até a próxima rota.
+  if (/\.py$/.test(rt.file)) {
+    const end = lines.findIndex((l, k) => k > i + 1 && /^\s*@\w+\.(?:route|get|post|put|patch|delete)\s*\(/.test(l));
+    return lines.slice(Math.max(0, i - 3), end > 0 ? end : i + PY_WINDOW).filter((l) => !COMMENT.test(l)).join('\n');
+  }
+  // Só a própria chamada: as linhas de antes são de outra rota (a justificativa da linha anterior é conferida à parte).
+  const span = balancedSpan(lines, i);
+  const last = /,\s*([A-Za-z_$][\w$]*)\s*\)\s*;?\s*$/.exec(span[span.length - 1] || '');
+  if (last) {
+    const def = lines.findIndex((l) => new RegExp(`\\bfunction\\s+${last[1]}\\s*\\(|\\b(?:const|let|var)\\s+${last[1]}\\s*=`).test(l));
+    if (def >= 0) span.push(...balancedSpan(lines, def, '{'));
+  }
+  return span.filter((l) => !COMMENT.test(l)).join('\n');
+}
+const usesName = (win, names) => [...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(win) || new RegExp(`[(,]\\s*${n}\\s*[,)]`).test(win));
 
 function rateLimits(ctx, disc) {
   const r = result();
@@ -716,10 +775,8 @@ function rateLimits(ctx, disc) {
     const lines = text.split(/\r?\n/);
     const i = rt.line - 1;
     if (ignored(`${lines[i - 1] || ''} ${lines[i] || ''}`, 'rate-limit')) continue;
-    // Rota do Next.js: o arquivo inteiro é o handler.
-    const nextFile = /(^|\/)(app\/.*\/route|pages\/api\/.*)\.(?:ts|js|mjs)$/.test(rt.file);
-    const win = (nextFile ? lines : lines.slice(Math.max(0, i - 3), i + ROUTE_WINDOW)).filter((l) => !COMMENT.test(l)).join('\n');
-    if (!RATE.test(win) && ![...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(win) || new RegExp(`[(,]\\s*${n}\\s*[,)]`).test(win))) open.push(rt);
+    const win = routeWindow(lines, rt);
+    if (!RATE.test(win) && !usesName(win, names)) open.push(rt);
   }
   for (const [f, hs] of groupBy(open)) {
     r.findings.push({ severity: 'medium', key: `rate-limit:${f}`, location: `${f}:${hs[0].line}`, message: `${hs.length} rota(s) sensível(is) sem limitador nem desafio antirrobô à vista em ${f}: ${hs.slice(0, 6).map((x) => `${x.method} ${x.path} (linha ${x.line})`).join('; ')}${hs.length > 6 ? '...' : ''}. Sem freio, a rota vira ferramenta de criação de contas falsas, de spam ou de gasto. Aplique um limitador por conta e por origem (express-rate-limit, rate-limiter-flexible, @fastify/rate-limit, Flask-Limiter) ou um desafio antirrobô. Se o limite é feito fora do código (gateway, WAF, CDN), justifique com 'lastro-ignore rate-limit: motivo' na linha da rota.` });
@@ -728,6 +785,41 @@ function rateLimits(ctx, disc) {
   return r;
 }
 
-const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017'];
+// CORE-025: rota de login ou de senha (entrar, troca, recuperação, redefinição, segundo fator) sem registro de evento de
+// segurança à vista. O ASVS (V16.3.1) pede o registro da autenticação, com sucesso e falha. Vale como registro uma chamada
+// de log ou de auditoria no handler, o módulo com nome de log ou de auditoria e a função local que registra. Log de
+// acesso (morgan, pino-http) mostra o status, mas não quem tentou nem com qual fator: vira nota, não achado nem prova.
+const SEC_EVENT = /\b(?:console\.(?:log|info|warn|error)|(?:logger|log|req\.log|request\.log|fastify\.log|app\.log|this\.logger|this\.log)\.(?:info|warn|warning|error|notice|audit|log|security)|logging\.(?:info|warning|error|critical)|audit\w*|auditoria\w*|auditar\w*|historico\.create|registrar\w*(?:Evento|Historico|Auditoria|Log|Acesso|Tentativa)\w*|securityEvent\w*|logEvent\w*|logSecurity\w*|eventoSeguranca\w*)\s*\(/i;
+const EVENT_MODULE = /(?:^|[/\\.-])(?:log|logs|logger|logging|audit\w*|auditoria|historico|eventos?|events?|monitor\w*|telemetr\w*)(?:$|[/\\.-])/i;
+const ACCESS_LOG = /require\(\s*['"](?:morgan|pino-http|express-winston|express-pino-logger)['"]\s*\)|from\s+['"](?:morgan|pino-http|express-winston|express-pino-logger)['"]/;
+const ERROR_ONLY_LOG = /\b(?:console|logger|log|this\.logger)\.\w+\(\s*(?:(['"`])[^'"`\n]{0,80}\1\s*,\s*)?(?:e|err|error|erro|ex|exc|exception|excecao)(?:\.message|\.stack)?\s*\)/gi;
 
-module.exports = { runAssists, NOTE, COVERS, rateLimits, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+function securityEvents(ctx, disc) {
+  const r = result();
+  const routes = (disc && disc.routes && disc.routes.authEvents) || [];
+  if (!routes.length) return r;
+  r.tested = routes.length;
+  const accessLog = codeFiles(ctx).find((f) => ACCESS_LOG.test(ctx.read(f) || ''));
+  const open = [];
+  const namesOf = new Map();
+  for (const rt of routes) {
+    const text = ctx.read(rt.file) || '';
+    if (!namesOf.has(rt.file)) namesOf.set(rt.file, helperNames(text, { module: EVENT_MODULE, body: SEC_EVENT }));
+    const lines = text.split(/\r?\n/);
+    const i = rt.line - 1;
+    if (ignored(`${lines[i - 1] || ''} ${lines[i] || ''}`, 'security-event')) continue;
+    // console.error(err) no catch registra a exceção, não o evento de segurança: sai da conta.
+    const win = routeWindow(lines, rt).replace(ERROR_ONLY_LOG, '');
+    if (!SEC_EVENT.test(win) && !usesName(win, namesOf.get(rt.file))) open.push(rt);
+  }
+  const access = accessLog ? ` Há log de acesso (${accessLog}): ele mostra o status da resposta, mas não quem tentou nem com qual fator.` : '';
+  for (const [f, hs] of groupBy(open)) {
+    r.findings.push({ severity: 'medium', key: `security-event:${f}`, location: `${f}:${hs[0].line}`, message: `${hs.length} rota(s) de login ou de senha sem registro de evento de segurança à vista em ${f}: ${hs.slice(0, 6).map((x) => `${x.method} ${x.path} (linha ${x.line})`).join('; ')}${hs.length > 6 ? '...' : ''}. Sem o registro, força bruta, troca de senha indevida e recuperação abusada passam sem ninguém ver.${access} Registre o resultado (sucesso ou falha), o usuário ou o identificador tentado, o fator e a origem, sem a senha nem o código. Se o registro é feito em outro ponto (middleware central, gateway), justifique com 'lastro-ignore security-event: motivo' na linha da rota.` });
+  }
+  if (!r.findings.length) r.notes.push(`${NOTE} registro de evento de segurança visto junto de ${routes.length} rota(s) de login ou de senha lidas no código.${access} Falta conferir no log real que sucesso e falha aparecem com o usuário, o fator e a origem, e os eventos de autorização negada e de tentativa de burlar regras.`);
+  return r;
+}
+
+const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017', 'CORE-025'];
+
+module.exports = { runAssists, NOTE, COVERS, rateLimits, securityEvents, helperNames, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };

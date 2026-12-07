@@ -432,3 +432,102 @@ test('WEB-017: rota "pública" pelo nome num roteador montado com autenticação
   assert.equal(r.findings.length, 0);
   assert.match(r.notes[0], /não foram conferidas/);
 });
+
+// --- Eventos de segurança registrados (CORE-025) -----------------------------------------------------------------
+
+const ev = (...list) => ({ routes: { authEvents: list.map(([method, p, file, line]) => ({ method, path: p, file, line })) } });
+
+test('CORE-025: login e troca de senha sem registro de evento são achado médio; console.error(err) no catch não conta como registro', () => {
+  const code = [
+    "router.post('/login', async (req, res) => {",
+    '  try {',
+    '    const u = await buscar(req.body.email);',
+    '    if (!u) return res.status(401).json({ erro: "inválido" });',
+    '    res.json({ ok: true });',
+    '  } catch (err) {',
+    "    console.error('falha no login', err);",
+    '    res.sendStatus(500);',
+    '  }',
+    '});',
+    ...Array.from({ length: 45 }, () => '// ...'),
+    "router.post('/senha', sessao, trocarSenha);",
+  ];
+  const r = A.securityEvents(ctxOf({ 'src/auth.js': code.join('\n') }), ev(['POST', '/login', 'src/auth.js', 1], ['POST', '/senha', 'src/auth.js', 56]));
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].severity, 'medium');
+  assert.match(r.findings[0].message, /^2 rota\(s\) de login ou de senha sem registro de evento de segurança à vista em src\/auth\.js: POST \/login \(linha 1\); POST \/senha \(linha 56\)/);
+  assert.match(r.findings[0].message, /lastro-ignore security-event: motivo/);
+});
+
+test('CORE-025: logger no handler, módulo de auditoria, função local que registra, historico.create e justificativa contam como registro', () => {
+  const code = [
+    "const { registrar } = require('../auditoria');",
+    "const logger = require('pino')();",
+    'async function falhou(req, motivo) {',
+    "  logger.warn({ evento: 'login_falhou', email: req.body.email, motivo });",
+    '}',
+    ...Array.from({ length: 45 }, () => '// ...'),
+    "router.post('/login', async (req, res) => { if (!ok) { await falhou(req, 'senha'); return res.sendStatus(401); } res.json({}); });",
+    ...Array.from({ length: 45 }, () => '// ...'),
+    "router.post('/esqueci', async (req, res) => { await registrar('recuperacao_pedida', req.body.email); res.sendStatus(202); });",
+    ...Array.from({ length: 45 }, () => '// ...'),
+    "router.post('/mfa/verificar', async (req, res) => { logger.info({ evento: 'mfa', ok }); res.json({}); });",
+    ...Array.from({ length: 45 }, () => '// ...'),
+    '// lastro-ignore security-event: registrado no middleware central de auditoria (src/auditoria.js)',
+    "router.post('/redefinir', redefinir);",
+  ];
+  const at = (p) => code.findIndex((l) => l.includes(`'${p}'`)) + 1;
+  const r = A.securityEvents(ctxOf({ 'src/auth.js': code.join('\n'),
+    'app/api/auth/esqueci-senha/route.ts': 'export async function POST(req) {\n  await prisma.historico.create({ data: { acao: "esqueci_senha" } });\n  return Response.json({ ok: true });\n}\n' }),
+  ev(...['/login', '/esqueci', '/mfa/verificar', '/redefinir'].map((p) => ['POST', p, 'src/auth.js', at(p)]), ['POST', '/api/auth/esqueci-senha', 'app/api/auth/esqueci-senha/route.ts', 1]));
+  assert.equal(r.findings.length, 0, JSON.stringify(r.findings));
+  assert.match(r.notes[0], /registro de evento de segurança visto junto de 5 rota\(s\)/);
+  // Log de acesso não é evento de segurança: o achado continua e a mensagem diz por quê.
+  const access = A.securityEvents(ctxOf({ 'src/app.js': "const morgan = require('morgan');\napp.use(morgan('combined'));\n", 'src/auth.js': "router.post('/login', entrar);\n" }), ev(['POST', '/login', 'src/auth.js', 1]));
+  assert.equal(access.findings.length, 1);
+  assert.match(access.findings[0].message, /Há log de acesso \(src\/app\.js\): ele mostra o status da resposta, mas não quem tentou/);
+  assert.equal(A.securityEvents(ctxOf({ 'src/x.js': '' }), ev()).tested, 0);
+});
+
+test('motor: CORE-025 falha com prova de máquina no login sem registro e fica sem prova (com nota) quando o login registra', async () => {
+  const bare = "const express = require('express');\nconst app = express();\napp.post('/api/login', async (req, res) => {\n  if (!(await conferir(req.body))) return res.status(401).json({ erro: 'inválido' });\n  res.json({ ok: true });\n});\n";
+  const logged = "const express = require('express');\nconst logger = require('pino')();\nconst app = express();\napp.post('/api/login', async (req, res) => {\n  const ok = await conferir(req.body);\n  logger.warn({ evento: ok ? 'login_ok' : 'login_falhou', email: req.body.email });\n  if (!ok) return res.status(401).json({ erro: 'inválido' });\n  res.json({ ok: true });\n});\n";
+  for (const [code, state] of [[bare, 'failed'], [logged, 'unverified']]) {
+    const root = makeProject({ '.lastro/profile.json': profileJson({ webApp: true, hasAuth: true }), 'src/app.js': code });
+    try {
+      const r = await runCheck({ root, now: NOW });
+      const c = r.controls.find((x) => x.id === 'CORE-025');
+      assert.equal(c.state, state, c.notes.join(' | '));
+      if (state === 'failed') { assert.equal(c.evidence.source, 'verifier-repo'); assert.match(c.findings[0].message, /POST \/api\/login/); }
+      else assert.match(c.notes[0], /registro de evento de segurança visto/);
+    } finally { cleanup(root); }
+  }
+});
+
+test('rota: o detector lê o handler inteiro (mesmo longo) e o handler passado pelo nome; texto entre aspas não engana a contagem', () => {
+  const long = [
+    "const audit = require('../audit');",
+    "router.post('/mfa', async (req, res) => {",
+    "  const motivo = 'parênteses ( soltos ) no texto (';",
+    ...Array.from({ length: 70 }, (_, k) => `  passo${k}();`),
+    "  if (!ok) { await audit.registrar({ acao: 'mfa_falhou' }); return res.sendStatus(401); }",
+    '  res.json({});',
+    '});',
+    "router.post('/senha', sessao, trocarSenha);",
+    "router.post('/esqueci', pedir);",
+    'async function trocarSenha(req, res) {',
+    "  await audit.registrar({ acao: 'troca_senha' });",
+    '  res.sendStatus(204);',
+    '}',
+    'function pedir(req, res) {',
+    '  res.sendStatus(202);',
+    '}',
+  ];
+  const at = (p) => long.findIndex((l) => l.includes(`'${p}'`)) + 1;
+  const r = A.securityEvents(ctxOf({ 'src/auth.js': long.join('\n') }), ev(...['/mfa', '/senha', '/esqueci'].map((p) => ['POST', p, 'src/auth.js', at(p)])));
+  assert.equal(r.findings.length, 1, JSON.stringify(r.findings));
+  assert.match(r.findings[0].message, /^1 rota\(s\) .*POST \/esqueci/, 'só o handler que não registra');
+  // O limite de antiautomação usa a mesma leitura.
+  const rl = A.rateLimits(ctxOf({ 'src/c.js': "router.post('/cadastro', criar);\nfunction criar(req, res) {\n  if (bloqueado(req.ip)) return res.status(429).end();\n  res.sendStatus(201);\n}\n" }), sens(['POST', '/cadastro', 'src/c.js', 1]));
+  assert.equal(rl.findings.length, 0, JSON.stringify(rl.findings));
+});

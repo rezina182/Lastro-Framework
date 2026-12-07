@@ -37,6 +37,7 @@
     { "id": "P-025", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-028", "file": "src/entrar.js", "cwe": "CWE-532", "title": "Corpo do login, com a senha, escrito no log", "expect": "detected" },
     { "id": "P-026", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-049", "file": "src/banco.js", "cwe": "CWE-319", "title": "Conexão com o banco com TLS desligado (sslmode=disable)", "expect": "detected" },
     { "id": "P-027", "app": "vuln-input", "kind": "planted", "category": "code", "control": "WEB-017", "file": "src/cadastro.js", "cwe": "CWE-799", "title": "Cadastro sem limite de tentativas nem desafio antirrobô", "expect": "detected" },
+    { "id": "P-028", "app": "vuln-input", "kind": "planted", "category": "code", "control": "CORE-025", "file": "src/sessao.js", "cwe": "CWE-778", "title": "Login que recusa a senha sem registrar o evento", "expect": "detected" },
 
     { "id": "L-001", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-027", "file": "src/routes.js", "cwe": "CWE-639", "title": "Acesso por objeto: usuário logado lê o pedido de outro", "expect": "question" },
     { "id": "L-002", "app": "vuln-static", "kind": "planted", "category": "logic", "control": "AUTH-028", "file": "src/routes.js", "cwe": "CWE-915", "title": "Atribuição em massa: o corpo inteiro vira o usuário (campo role)", "expect": "question" },
@@ -95,6 +96,7 @@
     { "id": "C-033", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-045", "title": "AES-GCM com IV aleatório (gêmea de P-024)", "expect": "clean" },
     { "id": "C-034", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-028", "title": "Log só com o usuário e o resultado (gêmea de P-025)", "expect": "clean" },
     { "id": "C-035", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-049", "title": "Conexão com o banco com TLS e certificado conferido (gêmea de P-026)", "expect": "clean" },
-    { "id": "C-036", "app": "clean-input", "kind": "clean", "probe": true, "control": "WEB-017", "title": "Cadastro com limitador por origem (gêmea de P-027)", "expect": "clean" }
+    { "id": "C-036", "app": "clean-input", "kind": "clean", "probe": true, "control": "WEB-017", "title": "Cadastro com limitador por origem (gêmea de P-027)", "expect": "clean" },
+    { "id": "C-037", "app": "clean-input", "kind": "clean", "probe": true, "control": "CORE-025", "title": "Login que registra o resultado, sem a senha (gêmea de P-028)", "expect": "clean" }
   ]
 }

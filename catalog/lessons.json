@@ -268,6 +268,13 @@
       "controls": ["WEB-017"]
     },
     {
+      "id": "L-B22",
+      "source": "app-b",
+      "title": "Handler longo deixava o registro de auditoria fora da janela lida",
+      "summary": "Na primeira leitura do detector do CORE-025, o App B saiu com 4 rotas de login e de senha sem registro de evento, mas duas registravam com a auditoria do próprio app: o registro ficava 40 a 50 linhas depois da rota, fora da janela fixa de linhas que o detector lia. Na outra direção, as linhas de antes da rota traziam o handler da rota vizinha e escondiam uma rota sem registro. Lição: o detector lê o handler inteiro (da rota até os parênteses fecharem, sem contar o texto entre aspas) e, quando a rota passa a função pelo nome, o corpo dessa função; o log que só imprime o objeto de erro no catch não conta como evento de segurança.",
+      "controls": ["CORE-025", "WEB-017"]
+    },
+    {
       "id": "L-C01",
       "source": "app-c",
       "title": "Rotas de escrita e administrativas sem autenticação",

@@ -4,6 +4,19 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (eventos de segurança registrados, CORE-025, lição L-B22)
+- Prova assistida do **CORE-025** (verifier/src/assist.js `securityEvents`). A descoberta de rotas lista as rotas de escrita de login e de senha: entrar, troca, recuperação, redefinição e segundo fator. A rota sem nenhum registro de evento de segurança no handler faz o controle falhar com prova de máquina (médio). Com registro, fica a nota, e o controle continua sem prova: falta conferir no log real o usuário, o fator e a origem.
+- Vale como registro:
+  - uma chamada de log ou de auditoria no handler (`logger.warn`, `audit(...)`, `historico.create`, `registrarEvento`);
+  - o módulo importado com nome de log ou de auditoria;
+  - a função local que registra, seguindo as chamadas.
+- Não vale como registro:
+  - o `console.error(err)` do catch, que registra a exceção, não o evento;
+  - o log de acesso (morgan, pino-http), que mostra o status mas não quem tentou. Ele é citado no achado.
+- `lastro-ignore security-event: motivo` justifica o registro feito em outro ponto.
+- **Leitura do handler inteiro**, que vale também para o WEB-017: da linha da rota até os parênteses fecharem, sem contar o texto entre aspas. Quando a rota passa a função pelo nome, o detector lê o corpo dela. Em Python, a leitura vai até a próxima rota.
+- Bench: P-028 e a gêmea C-037. Resultado: 44 de 48, 0 falso positivo em 37 limpas. A primeira leitura deu falso positivo no App B (registro de auditoria fora da janela fixa), que virou a lição L-B22.
+
 ### Adicionado (irmão automático e mapa de prova mais preciso)
 - **Irmão automático** (verifier/src/siblings.js): quando o controle automático de um requisito do ASVS passa no código de produção, o manual do mesmo requisito ganha prova parcial da máquina, com a nota do que falta conferir. São 15 pares, escritos à mão com o motivo. Alguns exemplos: CORE-031 com CORE-059 (SQL), CORE-032 e CORE-037 com CORE-008 (comando e execução dinâmica), CORE-030 com CORE-009 (HTML), CORE-046 com CORE-061 (hash) e CORE-047 com CORE-060 (aleatoriedade).
 - O manual nunca fica verificado por essa ligação. Irmão que falha no código de produção não dá crédito nem derruba o manual: a mesma falha não conta duas vezes, e a nota aponta o irmão. Achado só em arquivo de teste não trava o crédito, como na Nota SSDLC.

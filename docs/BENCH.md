@@ -48,6 +48,14 @@ Os servidores de teste (`vuln-web` e `clean-web`) usam só `node:http`. O bench 
 
 A primeira execução achou uma falha do próprio kit: o CORE-059 não pegava a injeção clássica com aspas simples dentro do texto SQL (`"... name = '" + nome + "'"`). A regra foi corrigida e ganhou teste.
 
+## Eventos de segurança registrados (2026-12-05)
+
+P-028: login que recusa a senha sem registrar o evento (CORE-025), com a gêmea C-037 (login que registra o resultado, o e-mail tentado e a origem, sem a senha). Resultado: **44 de 48 (92%)**, código em 19 de 19, 0 falso positivo em 37 limpas. Nos clones:
+
+- **App A:** uma rota sem registro, o cadastro do segundo fator.
+- **App B:** duas rotas sem registro, o início do cadastro do segundo fator e a conferência do link de redefinição (que só conta no limitador). Isso depois de corrigida a primeira leitura, que acusou também duas rotas registradas, por causa da janela fixa de linhas (lição L-B22).
+- **App C:** o login e as rotas do segundo fator e da troca de senha sem registro nenhum.
+
 ## Antiautomação em rotas sensíveis (2026-12-05)
 
 P-027: cadastro sem limitador nem desafio antirrobô (WEB-017), com a gêmea C-036 (cadastro com limitador por origem). Resultado: **43 de 47 (92%)**, código em 18 de 18, 0 falso positivo em 36 limpas. Nos clones:
