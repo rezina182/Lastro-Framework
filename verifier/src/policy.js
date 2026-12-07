@@ -52,6 +52,20 @@ function codeFileSize(code) {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+// CORE-054: a defesa declarada e o que ela deixa ver no código.
+const DEFENSE = {
+  fila: /\b(?:bull(?:mq)?|bee-queue|agenda|amqp(?:lib)?|kafkajs|sqs|SQSClient|pg-boss|graphile-worker|celery|rq|Queue|queue\.(?:add|push|enqueue)|fila\w*\.(?:add|adicionar|enfileirar))\b/,
+  assincrono: /\b(?:worker_threads|new Worker\(|child_process|fork\(|setImmediate|queueMicrotask|process\.nextTick|BackgroundTasks|asyncio\.create_task|celery|spawn\()/,
+  'limite-paralelo': /\b(?:p-limit|pLimit|p-queue|PQueue|Semaphore|semaphore|concurrency|MAX_CONCURRENT\w*|MAX_PARALLEL\w*|maxConcurrent\w*|BoundedSemaphore)\b/,
+  'limite-taxa': /rate.?limit|limiter|limitador|throttl|slow.?down|\.consume\s*\(/i,
+  'tempo-limite': /\b(?:AbortController|AbortSignal\.timeout|timeout\s*[:=]|setTimeout|statement_timeout|requestTimeout|deadline)\b/,
+};
+// AUTH-015: tipos de caminho, os que dão acesso à conta e as rotas de entrada que o código mostra.
+const AUTH_PATHS = ['senha', 'sso', 'token-api', 'link-magico', 'convite', 'recuperacao', 'aplicativo', 'segundo-fator'];
+const FULL_ACCESS = new Set(['senha', 'sso', 'link-magico', 'aplicativo', 'token-api']);
+const SECOND_FACTOR = /mfa|2fa|totp|\botp\b|segundo fator|segundo-fator|webauthn|passkey|fido|chave (?:f[ií]sica|de seguran[cç]a)|security key/i;
+const LOGIN_ROUTE = /(login|signin|sign-in|logon|entrar|sessions?(?:\/|$)|auth\/token|callback|magic|link-magico|oauth)/i;
+
 // Modelo de cada controle: o que a política precisa ter e como ela se liga ao código.
 // `check(conteudo, code)` devolve erros de coerência; `code(rel)` é o texto do arquivo do repositório (ou null).
 const TEMPLATES = {
@@ -109,6 +123,49 @@ const TEMPLATES = {
       return c.funcoes.filter((f) => !mentions(all, f.nome)).map((f) => `funcoes: "${f.nome}" não aparece nos arquivos de autorização`);
     },
   },
+  'CORE-054': {
+    titulo: 'Funções caras e defesas contra perda de disponibilidade',
+    campos: { funcoes: list({ nome: text(2, 80), defesa: oneOf(...Object.keys(DEFENSE)), detalhe: text(5, 300), arquivos: files() }) },
+    check: (c, code) => c.funcoes.filter((f) => !DEFENSE[f.defesa].test(f.arquivos.map((x) => code(x) || '').join('\n')))
+      .map((f) => `funcoes: "${f.nome}" diz "${f.defesa}", mas ${f.arquivos.join(', ')} não mostra essa defesa`),
+  },
+  'AUTH-015': {
+    titulo: 'Caminhos de autenticação e a força de cada um',
+    campos: { caminhos: list({ nome: text(2, 80), tipo: oneOf(...AUTH_PATHS), rota: text(1, 200), fatores: strings(), arquivo: file() }) },
+    check: (c, code, repo) => {
+      const errs = c.caminhos.filter((x) => !(code(x.arquivo) || '').includes(x.rota)).map((x) => `caminhos: a rota ${x.rota} não aparece em ${x.arquivo}`);
+      // Mesma força: quem dá acesso à conta e não pede o segundo fator que outro caminho pede.
+      const strong = (x) => x.fatores.some((f) => SECOND_FACTOR.test(f));
+      if (c.caminhos.some(strong)) {
+        for (const x of c.caminhos.filter((y) => FULL_ACCESS.has(y.tipo) && !strong(y))) errs.push(`caminhos: "${x.nome}" (${x.tipo}) não pede o segundo fator que outro caminho pede: a força não é a mesma`);
+      }
+      // Nenhum caminho fora da política: as rotas de entrada achadas no código precisam estar listadas.
+      const listed = new Set(c.caminhos.map((x) => x.rota));
+      const routes = (repo && repo.routes) || [];
+      for (const r of routes.filter((x) => LOGIN_ROUTE.test(x.path) && ![...listed].some((p) => x.path === p || x.path.endsWith(p) || p.endsWith(x.path)))) errs.push(`caminhos: a rota ${r.method} ${r.path} (${r.file}:${r.line}) concede acesso e não está na política`);
+      return errs;
+    },
+  },
+  'PII-004': {
+    titulo: 'Aviso de privacidade para crianças e adolescentes',
+    campos: { aviso: { t: 'obj', fields: { arquivo: file(), texto: text(20, 1000) } }, dados: strings(), finalidade: text(5, 300), prazoDias: int(1, 3650) },
+    check: (c, code) => {
+      const norm = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase();
+      const start = norm(c.aviso.texto).slice(0, 40).trim();
+      return norm(code(c.aviso.arquivo) || '').includes(start) ? [] : [`aviso: o texto do aviso não aparece em ${c.aviso.arquivo} (o começo dele, "${start.slice(0, 30)}...", deveria estar na tela)`];
+    },
+  },
+  'RT-002': {
+    titulo: 'Limites de conexão em tempo real',
+    campos: { conexoesPorOrigem: int(1, 100000), participantesPorSala: int(1, 100000), mensagensPorSegundo: int(1, 10000), arquivos: files() },
+    check: (c, code) => {
+      const all = c.arquivos.map((x) => code(x) || '').join('\n');
+      const errs = ['conexoesPorOrigem', 'participantesPorSala', 'mensagensPorSegundo'].filter((k) => !new RegExp(`(^|[^\\d_])${c[k]}([^\\d_]|$)`).test(all)).map((k) => `${k}: o limite ${c[k]} não aparece em ${c.arquivos.join(', ')}`);
+      // Uma sala cheia atrás do mesmo IP (escola, empresa) precisa caber no limite por origem.
+      if (c.conexoesPorOrigem < c.participantesPorSala) errs.push(`conexoesPorOrigem: ${c.conexoesPorOrigem} é menor que participantesPorSala (${c.participantesPorSala}); uma sala cheia atrás do mesmo IP é cortada`);
+      return errs;
+    },
+  },
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -133,6 +190,8 @@ function checkValue(spec, v, where, has, errs) {
       if (!safePath(p)) errs.push(`${where}: "${String(p).slice(0, 60)}" não é caminho relativo dentro do repositório`);
       else if (!has(p.replace(/\\/g, '/'))) errs.push(`${where}: ${p} não existe no repositório`);
     }
+  } else if (spec.t === 'obj') {
+    checkObject(spec.fields, v, where, has, errs);
   } else if (spec.t === 'list') {
     if (!Array.isArray(v) || v.length < spec.min || v.length > MAX_ITEMS) { errs.push(`${where}: lista com pelo menos ${spec.min} item(ns), até ${MAX_ITEMS}`); return; }
     v.forEach((item, i) => checkObject(spec.item, item, `${where}[${i}]`, has, errs));
@@ -167,7 +226,8 @@ function validatePolicy(p, { file: name = '', repo, now = new Date(), raw = '' }
   const has = (rel) => !!(repo && repo.has(rel));
   if (tpl) checkObject(tpl.campos, p.conteudo, 'conteudo', has, errors);
   // Coerência com o código só quando o formato está certo: cada divergência tira a política da conta.
-  const incoherent = !errors.length && tpl ? tpl.check(p.conteudo, (rel) => (repo ? repo.read(rel.replace(/\\/g, '/')) : null)) : [];
+  // `repo.routes`: as rotas de entrada que a descoberta achou no código (AUTH-015 confere que nenhuma ficou fora).
+  const incoherent = !errors.length && tpl ? tpl.check(p.conteudo, (rel) => (repo ? repo.read(rel.replace(/\\/g, '/')) : null), repo) : [];
   return { errors, incoherent };
 }
 
@@ -228,7 +288,8 @@ function codeFiles(repo, re, max = 5) {
   const out = [];
   for (const f of repo.files) {
     if (out.length >= max) break;
-    if (/^\.lastro\/|(^|\/)(test|tests|__tests__|spec|fixtures|node_modules|docs?)\//.test(f) || /\.(test|spec)\.[a-z]+$/.test(f)) continue;
+    // Só código do servidor: fora testes, documentação, o código do navegador e a configuração de agentes e do CI.
+    if (/^\.(?:lastro|kiro|github|vscode)\/|(^|\/)(test|tests|__tests__|spec|fixtures|node_modules|docs?|public|static|assets|www|scripts|tools|bench|benchmarks?)\//.test(f) || /\.(test|spec)\.[a-z]+$/.test(f)) continue;
     if (!/\.(js|mjs|cjs|ts|tsx|jsx|py|rb|go|java|kt|cs|php)$/.test(f)) continue;
     if (re.test(repo.read(f) || '')) out.push(f);
   }
@@ -263,6 +324,27 @@ function prefill(id, repo) {
   if (id === 'CORE-050') return { niveis: [{ nome: 'restrito', protecao: `${M}: proteção exigida` }, { nome: 'interno', protecao: `${M}: proteção exigida` }], dados: [{ nome: `${M}: dado`, nivel: 'restrito' }] };
   if (id === 'PII-001') return { dados: [{ nome: `${M}: dado pessoal coletado`, finalidade: `${M}: por que é preciso`, arquivo: `${M}: arquivo que recebe o dado` }] };
   if (id === 'PII-002') return { dados: [{ nome: `${M}: dado pessoal`, retencaoDias: 365, exclusao: `${M}: arquivo que apaga o dado` }] };
+  if (id === 'CORE-054') {
+    // A defesa que o código já mostra entra como sugestão; o nome e o detalhe ficam para preencher.
+    const found = [];
+    for (const [defesa, re] of Object.entries(DEFENSE)) for (const f of codeFiles(repo, re, 3)) if (!found.some((x) => x.arquivos[0] === f)) found.push({ nome: `${M}: função cara (ex.: exportação, relatório, upload)`, defesa, detalhe: `${M}: como a defesa funciona`, arquivos: [f] });
+    return { funcoes: found.length ? found.slice(0, 8) : [{ nome: `${M}: função cara`, defesa: 'fila', detalhe: `${M}: como a defesa funciona`, arquivos: [`${M}: arquivo da defesa`] }] };
+  }
+  if (id === 'AUTH-015') {
+    // Toda rota de entrada que a descoberta achou: o tipo é um palpite pelo caminho, os fatores ficam para preencher.
+    // A ordem importa: "resetar-mfa" é recuperação, e "sso" só vale como pedaço inteiro do caminho ("professores" não é SSO).
+    const tipo = (p) => (/reset|redefin|recuper|recover|forgot|esqueci/i.test(p) ? 'recuperacao' : /convit|invit/i.test(p) ? 'convite' : /(?:^|\/)(?:sso|oauth|callback|saml|oidc)(?:\/|$)/i.test(p) ? 'sso'
+      : /magic|link-?magico/i.test(p) ? 'link-magico' : /mfa|2fa|\botp\b|totp/i.test(p) ? 'segundo-fator' : /token/i.test(p) ? 'token-api' : 'senha');
+    const rs = (repo.routes || []).slice(0, 20);
+    return { caminhos: rs.length ? rs.map((r) => ({ nome: `${M}: nome do caminho`, tipo: tipo(r.path), rota: r.path, fatores: [`${M}: ex.: senha, totp`], arquivo: r.file }))
+      : [{ nome: `${M}: nome do caminho`, tipo: 'senha', rota: `${M}: /login`, fatores: [`${M}: ex.: senha, totp`], arquivo: `${M}: arquivo da rota` }] };
+  }
+  if (id === 'PII-004') return { aviso: { arquivo: `${M}: arquivo da tela de entrada`, texto: `${M}: o aviso, em linguagem simples, como aparece na tela` }, dados: [`${M}: dado coletado`], finalidade: `${M}: para que serve`, prazoDias: 365 };
+  if (id === 'RT-002') {
+    const fl = codeFiles(repo, /\b(?:socket\.io|from ['"]ws['"]|require\(['"]ws['"]\)|WebSocketServer|EventSource|text\/event-stream)/, 3);
+    // Os zeros não passam na validação (o mínimo é 1): troque pelos limites que o código aplica.
+    return { conexoesPorOrigem: 0, participantesPorSala: 0, mensagensPorSegundo: 0, arquivos: fl.length ? fl : [`${M}: arquivo do servidor de tempo real`] };
+  }
   return {};
 }
 

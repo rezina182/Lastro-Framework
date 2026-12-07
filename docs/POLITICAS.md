@@ -42,6 +42,10 @@ Os campos de fora são sempre os mesmos. `revisarAte` fica até 400 dias depois 
 | PII-002 | Retenção em dias e arquivo que apaga cada dado | O arquivo tem chamada de exclusão |
 | UP-004 | Cada upload: arquivo, tipos, extensões, tamanho máximo, arquivo malicioso | O arquivo trata upload; o limite `fileSize` do código não passa do tamanho da política |
 | AUTH-026 | Funções (papéis), o que cada uma pode e os arquivos da autorização | Cada função aparece nos arquivos citados |
+| CORE-054 | Funções caras e a defesa de cada uma (fila, assíncrono, limite de paralelismo, limite de taxa, tempo limite) | Os arquivos citados mostram a defesa declarada (biblioteca de fila, `worker_threads`, `p-limit`, limitador, `AbortController`) |
+| AUTH-015 | Todos os caminhos de autenticação: tipo, rota, fatores e arquivo | A rota aparece no arquivo; toda rota de entrada que a descoberta acha no código está na política; caminho que dá acesso à conta sem o segundo fator que outro caminho pede é força diferente |
+| PII-004 | O aviso de privacidade para crianças e adolescentes, os dados, a finalidade e o prazo | O começo do texto do aviso está no arquivo da tela (sem diferença de acento e espaço) |
+| RT-002 | Conexões por origem, participantes por sala e mensagens por segundo | Os três números aparecem no código, e o limite por origem cabe uma sala cheia atrás do mesmo IP |
 
 Todo caminho é relativo à raiz do repositório e precisa existir. Caminho com `..`, absoluto ou dentro de `.lastro/` é recusado. O segredo entra pelo nome da variável de ambiente, nunca pelo valor.
 
@@ -68,7 +72,15 @@ lastro politica novo UP-004 --write grava o rascunho (nunca sobrescreve)
 lastro check --github               confere a revisão no PR e dá o crédito
 ```
 
-O rascunho tira do código o que dá: os arquivos com chamada de log (CORE-023), as variáveis de ambiente com nome de chave ou segredo (CORE-043) e os arquivos de upload com o limite de tamanho (UP-004). O resto fica com `LASTRO-PREENCHER`, e a política não conta enquanto o marcador estiver lá. O `lastro gaps` mostra quais controles sem prova têm modelo.
+O rascunho tira do código o que dá:
+- os arquivos com chamada de log (CORE-023);
+- as variáveis de ambiente com nome de chave ou segredo (CORE-043);
+- os arquivos de upload com o limite de tamanho (UP-004);
+- os arquivos do servidor que já mostram uma defesa (CORE-054);
+- todas as rotas de entrada, com um palpite do tipo (AUTH-015);
+- os arquivos do servidor de tempo real (RT-002).
+
+Código do navegador, testes e a configuração do agente e do CI ficam fora da busca. O resto fica com `LASTRO-PREENCHER`, e a política não conta enquanto o marcador estiver lá. O `lastro gaps` mostra quais controles sem prova têm modelo.
 
 ## Quem faz o quê
 

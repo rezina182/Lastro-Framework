@@ -4,6 +4,15 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (mais quatro modelos de política)
+- [docs/POLITICAS.md](docs/POLITICAS.md): modelos para **CORE-054** (funções caras e defesas), **AUTH-015** (caminhos de autenticação), **PII-004** (aviso de privacidade para crianças e adolescentes) e **RT-002** (limites de conexão em tempo real). Agora são 12 dos 45 controles de processo.
+- Conferência com o código:
+  - **CORE-054:** a defesa declarada aparece no arquivo citado.
+  - **AUTH-015:** a rota está no arquivo. Toda rota de entrada que a descoberta acha no código está na política, porque o controle pede que nenhum caminho fique sem documento. E a força é a mesma: um caminho que dá acesso à conta sem o segundo fator que outro caminho pede tira a política da conta.
+  - **PII-004:** o texto do aviso está na tela.
+  - **RT-002:** os três limites estão no código, e o limite por origem cabe uma sala cheia atrás do mesmo IP.
+- Os rascunhos passaram a buscar só no código do servidor. Navegador, testes e a configuração do agente e do CI ficam fora. O palpite do tipo do caminho no AUTH-015 confere a recuperação primeiro e exige "sso" como pedaço inteiro do caminho. No App B, "professores" saía como SSO.
+
 ### Adicionado (eventos de segurança registrados, CORE-025, lição L-B22)
 - Prova assistida do **CORE-025** (verifier/src/assist.js `securityEvents`). A descoberta de rotas lista as rotas de escrita de login e de senha: entrar, troca, recuperação, redefinição e segundo fator. A rota sem nenhum registro de evento de segurança no handler faz o controle falhar com prova de máquina (médio). Com registro, fica a nota, e o controle continua sem prova: falta conferir no log real o usuário, o fator e a origem.
 - Vale como registro:
