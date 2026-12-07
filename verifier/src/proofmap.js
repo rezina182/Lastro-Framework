@@ -17,7 +17,7 @@ const VIA = {
 // (siblings.js: o automático do mesmo requisito que passou dá prova parcial).
 const { SIBLINGS } = require('./siblings');
 const RUNS_TODAY = new Set(['AUTH-027', 'WEB-013', 'AUTH-023', 'AUTH-022', 'WEB-010', 'CORE-056', 'AUTH-028', 'CORE-015', 'AG-001', 'AG-007', 'LLM-005', 'CORE-014', 'AG-009', 'CORE-018', 'CORE-053',
-  'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017', ...Object.keys(SIBLINGS)]);
+  'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017', 'CORE-025', ...Object.keys(SIBLINGS)]);
 
 // Caminho principal de prova de cada controle manual do catálogo.
 const ROUTE = {

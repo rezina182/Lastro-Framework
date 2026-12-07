@@ -462,7 +462,7 @@
         { "std": "ASVS", "id": "V16.3.3", "covers": "full" },
         { "std": "ASVS", "id": "V16.3.4", "covers": "full" }
       ],
-      "origin": ["L-R12"]
+      "origin": ["L-R12", "L-B22"]
     },
     {
       "id": "CORE-026",
