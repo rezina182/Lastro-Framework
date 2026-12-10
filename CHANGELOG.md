@@ -4,6 +4,18 @@ Segue [SemVer](https://semver.org/lang/pt-BR/). O catálogo tem versão própria
 
 ## [0.1.0] - não publicado
 
+### Adicionado (sonda em volume do WEB-017)
+- `profile.rateProbes` ([docs/PROFILE.md](docs/PROFILE.md#rotas-para-a-sonda-em-volume)): até 5 rotas sensíveis para a sonda em volume. Ela só roda com `--url`, `--active` e `--confirm-non-production`, nunca na URL de produção, e só nas rotas declaradas.
+- **Como funciona:** até 30 requisições seguidas por rota, no ritmo e no teto das outras sondas, parando no primeiro limite. `{n}` e `{rand}` no corpo mudam o dado de teste a cada tentativa.
+- **Resultado:**
+  - limitou: nota com o número de requisições até o limite;
+  - 30 sem limite: o WEB-017 falha com prova HTTP;
+  - 404, 405, falta de resposta ou só erro do servidor: inconclusivo.
+- A sonda soma com o detector no código: o controle continua manual, e falta conferir o limite por conta e a chave do limitador (WEB-011). A rota que limitou em execução não é acusada pelo código, porque o limite pode estar fora dele (gateway, middleware).
+- Inconclusivo, nunca "passou" nem "sem limite": a recusa antes de processar (400, 415, 422) e a rota que exige sessão (401, 403). No App B, o desafio antirrobô é conferido antes do limitador, e um pedido recusado nunca seria contado.
+- A primeira requisição sem resposta ganha duas novas tentativas, com espera, porque um staging que dorme sem tráfego só acorda com ela (L-B20). Falta de resposta no meio da série continua inconclusiva.
+- Na rodada no staging do App B, a recuperação de senha passou a limitar na 9ª requisição seguida (429), com e-mails `@invalid.test`.
+
 ### Adicionado (mais quatro modelos de política)
 - [docs/POLITICAS.md](docs/POLITICAS.md): modelos para **CORE-054** (funções caras e defesas), **AUTH-015** (caminhos de autenticação), **PII-004** (aviso de privacidade para crianças e adolescentes) e **RT-002** (limites de conexão em tempo real). Agora são 12 dos 45 controles de processo.
 - Conferência com o código:

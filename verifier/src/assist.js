@@ -297,6 +297,60 @@ async function bruteForce(ctx, login, { prior = 0, priorLimited = false } = {}) 
   return r;
 }
 
+// --- Sonda em volume das rotas sensíveis (WEB-017) -----------------------------------------------------------
+// Só com --url, --active e --confirm-non-production (o motor confere as travas), e só nas rotas de profile.rateProbes.
+// Até RATE_ATTEMPTS requisições seguidas por rota, no ritmo e no teto das outras sondas; para no primeiro limite.
+// {n} e {rand} no corpo viram o número da tentativa e um valor aleatório, para não repetir o mesmo dado de teste.
+const RATE_ATTEMPTS = 30;
+const RATE_WAKE_RETRIES = 2;
+const RATE_WAKE_WAIT_MS = 15000;
+
+function fillBody(body, n) {
+  const out = {};
+  for (const [k, v] of Object.entries(body || {})) out[k] = typeof v === 'string' ? v.replace(/\{n\}/g, String(n)).replace(/\{rand\}/g, () => crypto.randomBytes(4).toString('hex')) : v;
+  return out;
+}
+
+async function rateProbe(ctx, profile) {
+  const r = { ...result(), limited: [] };
+  const probes = (profile && profile.rateProbes) || [];
+  const origin = new URL(ctx.url).origin;
+  for (const p of probes) {
+    const method = p.method || 'POST';
+    const format = p.format || 'json';
+    let limitedAt = 0;
+    let errors5xx = 0;
+    let sent = 0;
+    let stop = null;
+    const send = (i) => ctx.fetch(p.path, method === 'GET' ? { method, cacheKey: `rate:${p.path}:${i}:${crypto.randomBytes(4).toString('hex')}` }
+      : { method, headers: { 'content-type': contentType(format), origin, 'sec-fetch-site': 'same-origin' }, body: encodeBody(format, fillBody(p.body, i)), cacheKey: `rate:${p.path}:${i}:${crypto.randomBytes(4).toString('hex')}` });
+    for (let i = 1; i <= RATE_ATTEMPTS; i += 1) {
+      let res = await send(i);
+      // Staging que dorme sem tráfego (L-B20): a primeira requisição só acorda o servidor. Só a primeira ganha novas
+      // tentativas; falta de resposta no meio da série continua inconclusiva.
+      for (let k = 0; i === 1 && !res.ok && k < RATE_WAKE_RETRIES; k += 1) {
+        await new Promise((ok) => setTimeout(ok, Number.isInteger(ctx.retryWaitMs) && ctx.retryWaitMs >= 0 ? ctx.retryWaitMs : RATE_WAKE_WAIT_MS));
+        res = await send(i);
+      }
+      if (!res.ok) { stop = `parou de responder na tentativa ${i}${i === 1 ? `, também depois de ${RATE_WAKE_RETRIES} novas tentativas para acordar o servidor` : ''} (${res.error})`; break; }
+      sent = i;
+      if (LIMITED(res)) { limitedAt = i; break; }
+      if (res.status >= 500) errors5xx += 1;
+      if (res.status === 404 || res.status === 405) { stop = `respondeu ${res.status}: confira o caminho e o método em profile.rateProbes`; break; }
+      // Recusa antes de processar (corpo, anti-robô, formato) ou sessão exigida: a função cara não rodou, e o limitador
+      // que conta só o pedido processado nunca seria testado. Não é "sem limite": é inconclusivo.
+      if (NOT_CHECKED(res) || res.status === 401 || res.status === 403) { stop = `recusou o pedido antes de processar (HTTP ${res.status}); confira o corpo em profile.rateProbes (campos obrigatórios, token de teste do anti-robô) ou se a rota exige sessão`; break; }
+    }
+    if (stop) { r.notes.push(`${NOTE} sonda em volume inconclusiva em ${method} ${p.path}: ${stop}.`); continue; }
+    if (errors5xx === sent && sent) { r.notes.push(`${NOTE} sonda em volume inconclusiva em ${method} ${p.path}: as ${sent} respostas foram erro do servidor (5xx); a rota não chegou a processar o pedido.`); continue; }
+    r.tested += 1;
+    if (limitedAt) r.limited.push(p.path);
+    if (limitedAt) r.notes.push(`${NOTE} ${method} ${p.path} passou a limitar depois de ${limitedAt} requisição(ões) seguidas do mesmo endereço.${errors5xx ? ` Antes disso, ${errors5xx} resposta(s) foram erro do servidor (5xx).` : ''} Falta conferir o limite por conta e que a chave do limitador não é burlável (WEB-011).`);
+    else r.findings.push({ severity: 'medium', key: `rate-volume:${p.path}`, location: p.path, message: `${RATE_ATTEMPTS} requisições seguidas a ${method} ${p.path}, do mesmo endereço, sem nenhum limite (nem 429, nem bloqueio, nem desafio)${errors5xx ? `; ${errors5xx} delas deram erro do servidor (5xx), sinal de que o volume já pesa` : ''}. Aplique um limitador por conta e por origem, ou um desafio antirrobô.` });
+  }
+  return r;
+}
+
 /**
  * Roda as provas assistidas que as travas permitem. Devolve { 'CTRL-ID': { findings, notes, tested } }.
  * `disc` é a descoberta (discover) já feita pelo motor.
@@ -307,7 +361,6 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
   // WEB-016, WEB-018, AUTH-011, AUTH-016 e AUTH-002 tinham prova parcial aqui; o pedaço que a máquina prova por
   // inteiro virou controle automático próprio (WEB-022, WEB-023, AUTH-041, AUTH-040 e AUTH-042, checks/assisted.js),
   // para a mesma falha não contar duas vezes. Ficam aqui só as provas que continuam parciais.
-  void active;
   if (want('CORE-015')) put('CORE-015', ciTestsWithDb(ctx, disc), 'verifier-repo');
   if (want('AG-001') || want('AG-007')) {
     const ag = agentGuard(ctx, profile);
@@ -329,7 +382,12 @@ async function runAssists(ctx, profile, { active = false, disc = null, want = ()
     if (want('PII-003')) put('PII-003', { ...logs, findings: logs.findings.map((f) => ({ ...f, key: `${f.key}:pii` })) }, 'verifier-repo');
   }
   if (want('CORE-049')) put('CORE-049', plaintextServices(ctx), 'verifier-repo');
-  if (want('WEB-017')) put('WEB-017', rateLimits(ctx, disc), 'verifier-repo');
+  if (want('WEB-017')) {
+    // Código sempre; em execução, só com --active e as rotas de profile.rateProbes. Achado em execução vale como prova HTTP.
+    const live = ctx.url && active && profile && (profile.rateProbes || []).length ? await rateProbe(ctx, profile) : null;
+    // A rota que limitou em execução não é acusada pelo código: o limite pode estar fora dele (gateway, middleware).
+    put('WEB-017', joinResults(rateLimits(ctx, disc, { limitedLive: live ? live.limited : [] }), live), live && live.findings.length ? 'verifier-http' : 'verifier-repo');
+  }
   if (want('CORE-025')) put('CORE-025', securityEvents(ctx, disc), 'verifier-repo');
   return out;
 }
@@ -746,11 +804,16 @@ function routeWindow(lines, rt) {
 }
 const usesName = (win, names) => [...names].some((n) => new RegExp(`\\b${n}\\s*[.(]`).test(win) || new RegExp(`[(,]\\s*${n}\\s*[,)]`).test(win));
 
-function rateLimits(ctx, disc) {
+function rateLimits(ctx, disc, { limitedLive = [] } = {}) {
   const r = result();
   const all = (disc && disc.routes && disc.routes.sensitive) || [];
-  const routes = all.filter(anonymous);
-  const behindLogin = all.length - routes.length;
+  // O caminho do código pode ser relativo ao roteador montado (/esqueci) e o da sonda, o completo (/api/auth/esqueci).
+  const seenLive = (p) => p.length > 1 && limitedLive.some((x) => x === p || x.endsWith(p) || p.endsWith(x));
+  const anon = all.filter(anonymous);
+  const routes = anon.filter((x) => !seenLive(x.path));
+  const behindLogin = all.length - anon.length;
+  // Todas as rotas anônimas já limitaram em execução: a nota da sonda diz o resto.
+  if (anon.length && !routes.length) return r;
   const tail = behindLogin ? ` ${behindLogin} rota(s) sensível(is) com sessão ou de administração não foram conferidas aqui (só quem já entrou as alcança).` : '';
   if (!routes.length) {
     if (behindLogin) { r.tested = behindLogin; r.notes.push(`${NOTE} nenhuma rota sensível alcançável sem login no código.${tail} Falta conferir o limite por conta nas funções caras.`); }
@@ -822,4 +885,4 @@ function securityEvents(ctx, disc) {
 
 const COVERS = ['CORE-015', 'AG-001', 'AG-007', 'UP-002', 'WEB-015', 'CORE-036', 'LLM-005', 'CORE-045', 'CORE-028', 'PII-003', 'CORE-049', 'WEB-017', 'CORE-025'];
 
-module.exports = { runAssists, NOTE, COVERS, rateLimits, securityEvents, helperNames, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };
+module.exports = { runAssists, NOTE, COVERS, rateLimits, rateProbe, RATE_ATTEMPTS, securityEvents, helperNames, uploadLimits, llmLimits, weakCiphers, sensitiveLogs, plaintextServices, openRedirect, redirectProbe, leavesTo, PROBE_HOST, ssrf, taintedVars, ciTestsWithDb, passwordHash, defaultPasswords, unauthWriteRoutes, massAssignment, agentGuard, exposedPaths, contentTypes, defaultCreds, bruteForce, BRUTE_ATTEMPTS };

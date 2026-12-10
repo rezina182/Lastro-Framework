@@ -35,6 +35,32 @@ O campo opcional `redirectProbes` lista até 10 rotas que redirecionam para um d
 
 A sonda pede a rota com o parâmetro apontando para `lastro-sonda.invalid`, em três formatos (`https://...`, `//...` e `/\...`). Ela só faz GET e nunca segue o redirecionamento, e o domínio `.invalid` não resolve: nenhuma requisição sai da aplicação. Se a resposta mandar para esse domínio (cabeçalho `Location` ou redirecionamento no corpo da página), o WEB-015 falha com prova de máquina. Se recusar, vira só nota. Sem `redirectProbes`, a sonda testa o `paths.login` com `next`, `redirect` e `returnTo`.
 
+## Rotas para a sonda em volume
+
+O campo opcional `rateProbes` lista até 5 rotas sensíveis (cadastro, envio de e-mail, contato, exportação) para a sonda em volume do WEB-017:
+
+```json
+"rateProbes": [
+  { "path": "/api/cadastro", "body": { "email": "lastro+{rand}@invalid.test", "nome": "Teste {n}" } },
+  { "path": "/api/exportar", "method": "GET" }
+]
+```
+
+A sonda só roda com `lastro check --url <staging> --active --confirm-non-production`, nunca na URL de produção do perfil, e só nas rotas listadas aqui. Sem `rateProbes`, nenhuma requisição é feita.
+
+- **Como ela funciona:** para cada rota, manda até 30 requisições seguidas, no ritmo e no teto de requisições das outras sondas, e para no primeiro 429, bloqueio ou mensagem de "muitas tentativas".
+- **O corpo:** `method` é POST por padrão (aceita PUT, PATCH e GET), e `format` é `json` ou `form`. No corpo, `{n}` vira o número da tentativa e `{rand}`, um valor aleatório. Assim, cada requisição usa um dado de teste novo. O corpo é de teste: use domínio `.invalid` e nunca dado real.
+- **Resultado:**
+  - limitou: vira nota com o número de requisições até o limite;
+  - 30 sem limite: o WEB-017 falha com prova HTTP;
+  - 404, 405, falta de resposta ou só erro do servidor: inconclusivo;
+  - recusa antes de processar (400, 415, 422) ou sessão exigida (401, 403): inconclusivo, porque a função cara não rodou. Confira os campos obrigatórios e o token de teste do anti-robô.
+- **Staging que dorme:** se a primeira requisição fica sem resposta, a sonda espera e tenta mais duas vezes, porque a primeira só acorda o servidor.
+- **Código e execução juntos:** a rota que limitou na sonda não é acusada pelo detector no código, porque o limite pode estar no gateway ou num middleware que o kit não lê.
+- **Cuidados:**
+  - Cada requisição que passa cria o que a rota cria (uma conta, um e-mail). Aponte só rotas cujo efeito o staging aguenta.
+  - Rode numa rodada separada das sondas autenticadas e da força bruta do login, porque um limitador global conta as requisições de todas as sondas (lição L-A17).
+
 ## Campos opcionais
 
 ```json

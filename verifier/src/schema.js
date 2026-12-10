@@ -206,7 +206,28 @@ function validateLessons(l) {
 function validateProfile(p) {
   const errs = [];
   if (!isObj(p)) return ['profile.json: deve ser objeto'];
-  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes', 'process', 'redirectProbes'], 'profile', errs);
+  checkKeys(p, ['schemaVersion', 'name', 'flags'], ['urls', 'paths', 'thresholds', 'scan', 'agent', 'context', 'authProbes', 'process', 'redirectProbes', 'rateProbes'], 'profile', errs);
+  // Rotas sensíveis para a sonda em volume (WEB-017): só as declaradas, só com --active em staging. O corpo é de teste.
+  if (p.rateProbes !== undefined) {
+    if (!Array.isArray(p.rateProbes) || p.rateProbes.length > 5) errs.push('profile.rateProbes: lista de até 5 itens');
+    else {
+      p.rateProbes.forEach((d, i) => {
+        const w = `profile.rateProbes[${i}]`;
+        if (!isObj(d)) { errs.push(`${w}: deve ser objeto`); return; }
+        checkKeys(d, ['path'], ['method', 'format', 'body'], w, errs);
+        if (typeof d.path !== 'string' || !/^\/[\w\-./~%]*$/.test(d.path) || d.path.startsWith('//') || d.path.includes('..')) errs.push(`${w}.path: caminho da aplicação, começando com uma "/"`);
+        if (d.method !== undefined) oneOf(d.method, ['POST', 'PUT', 'PATCH', 'GET'], `${w}.method`, errs);
+        if (d.format !== undefined) oneOf(d.format, ['json', 'form'], `${w}.format`, errs);
+        if (d.body !== undefined) {
+          if (!isObj(d.body) || Object.keys(d.body).length > 20) errs.push(`${w}.body: objeto de até 20 campos`);
+          else for (const [k, v] of Object.entries(d.body)) {
+            if (!/^[\w.-]{1,40}$/.test(k)) errs.push(`${w}.body: nome de campo "${String(k).slice(0, 20)}" fora do formato`);
+            if (!((typeof v === 'string' && v.length <= 200) || typeof v === 'number' || typeof v === 'boolean')) errs.push(`${w}.body.${k}: texto (até 200), número ou verdadeiro/falso`);
+          }
+        }
+      });
+    }
+  }
   // Rotas que redirecionam para um destino da requisição (WEB-015): a sonda só faz GET e não segue o redirecionamento.
   if (p.redirectProbes !== undefined) {
     if (!Array.isArray(p.redirectProbes) || p.redirectProbes.length > 10) errs.push('profile.redirectProbes: lista de até 10 itens');
