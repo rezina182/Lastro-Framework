@@ -531,3 +531,107 @@ test('rota: o detector lê o handler inteiro (mesmo longo) e o handler passado p
   const rl = A.rateLimits(ctxOf({ 'src/c.js': "router.post('/cadastro', criar);\nfunction criar(req, res) {\n  if (bloqueado(req.ip)) return res.status(429).end();\n  res.sendStatus(201);\n}\n" }), sens(['POST', '/cadastro', 'src/c.js', 1]));
   assert.equal(rl.findings.length, 0, JSON.stringify(rl.findings));
 });
+
+// --- Sonda em volume das rotas sensíveis (WEB-017) ---------------------------------------------------------------
+
+const RATE_PROFILE = { rateProbes: [{ path: '/api/cadastro', body: { email: 'lastro+{rand}@invalid.test', nome: 'Teste {n}' } }] };
+
+test('WEB-017 em volume: rota sem limite em 30 requisições é achado; o corpo muda a cada tentativa com {n} e {rand}', async () => {
+  const { ctx, calls } = fakeHttp(() => ({ status: 201, body: '{"ok":true}' }));
+  const r = await A.rateProbe(ctx, RATE_PROFILE);
+  assert.equal(calls.length, A.RATE_ATTEMPTS);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].severity, 'medium');
+  assert.match(r.findings[0].message, /^30 requisições seguidas a POST \/api\/cadastro, do mesmo endereço, sem nenhum limite/);
+  const bodies = calls.map((c) => JSON.parse(c.o.body));
+  assert.equal(new Set(bodies.map((b) => b.email)).size, A.RATE_ATTEMPTS, 'um e-mail de teste novo por tentativa');
+  assert.ok(bodies.every((b) => /^lastro\+[0-9a-f]{8}@invalid\.test$/.test(b.email)));
+  assert.deepEqual([bodies[0].nome, bodies[29].nome], ['Teste 1', 'Teste 30']);
+  assert.equal(calls[0].o.method, 'POST');
+});
+
+test('WEB-017 em volume: o limite que corta a sonda vira nota; 404, recusa antes de processar, falta de resposta e só 5xx são inconclusivos', async () => {
+  let n = 0;
+  const limited = fakeHttp(() => { n += 1; return n >= 6 ? { status: 429, body: 'Too Many Requests' } : { status: 201, body: '' }; });
+  const r = await A.rateProbe(limited.ctx, RATE_PROFILE);
+  assert.equal(limited.calls.length, 6, 'para no primeiro limite');
+  assert.equal(r.findings.length, 0);
+  assert.match(r.notes[0], /POST \/api\/cadastro passou a limitar depois de 6 requisição\(ões\)/);
+  // Mensagem de bloqueio no corpo também conta como limite.
+  const msg = await A.rateProbe(fakeHttp(() => ({ status: 200, body: 'Muitas tentativas. Aguarde.' })).ctx, RATE_PROFILE);
+  assert.match(msg.notes[0], /depois de 1 requisição/);
+  for (const [respond, why] of [
+    [() => ({ status: 404, body: '' }), /respondeu 404: confira o caminho/],
+    // Anti-robô ou corpo recusado: a função não rodou, e o limitador que só conta o pedido processado nunca seria testado.
+    [() => ({ status: 400, body: '{"erro":"anti-robô"}' }), /recusou o pedido antes de processar \(HTTP 400\)/],
+    [() => ({ status: 401, body: '' }), /recusou o pedido antes de processar \(HTTP 401\).*exige sessão/],
+    [() => ({ status: 500, body: '' }), /as 30 respostas foram erro do servidor/],
+  ]) {
+    const x = await A.rateProbe(fakeHttp(respond).ctx, RATE_PROFILE);
+    assert.equal(x.findings.length, 0);
+    assert.equal(x.tested, 0);
+    assert.match(x.notes[0], why);
+  }
+  let tries = 0;
+  const down = { url: 'http://127.0.0.1:1', files: [], read: () => null, retryWaitMs: 0, fetch: async () => { tries += 1; return { ok: false, error: 'tempo esgotado' }; } };
+  const d = await A.rateProbe(down, RATE_PROFILE);
+  assert.equal(tries, 3, 'a primeira requisição ganha duas novas tentativas (staging que dorme)');
+  assert.match(d.notes[0], /parou de responder na tentativa 1, também depois de 2 novas tentativas para acordar o servidor \(tempo esgotado\)/);
+  // Staging que acorda na segunda tentativa: a série segue normalmente.
+  let wake = 0;
+  const sleepy = { url: 'http://127.0.0.1:1', files: [], read: () => null, retryWaitMs: 0, fetch: async () => { wake += 1; return wake === 1 ? { ok: false, error: 'tempo esgotado' } : wake >= 4 ? { ok: true, status: 429, body: '' } : { ok: true, status: 202, body: '' }; } };
+  const s = await A.rateProbe(sleepy, RATE_PROFILE);
+  assert.match(s.notes[0], /passou a limitar depois de 3 requisição/);
+  // Falta de resposta no meio da série não ganha nova tentativa.
+  let mid = 0;
+  const midDown = { url: 'http://127.0.0.1:1', files: [], read: () => null, retryWaitMs: 0, fetch: async () => { mid += 1; return mid === 2 ? { ok: false, error: 'tempo esgotado' } : { ok: true, status: 202, body: '' }; } };
+  const m = await A.rateProbe(midDown, RATE_PROFILE);
+  assert.equal(mid, 2);
+  assert.match(m.notes[0], /parou de responder na tentativa 2 \(tempo esgotado\)/);
+  // GET vai sem corpo.
+  const get = fakeHttp(() => ({ status: 429, body: '' }));
+  await A.rateProbe(get.ctx, { rateProbes: [{ path: '/api/exportar', method: 'GET' }] });
+  assert.equal(get.calls[0].o.method, 'GET');
+  assert.equal(get.calls[0].o.body, undefined);
+});
+
+test('WEB-017 em volume: só roda com --active e com rotas declaradas; o perfil valida as rotas e o corpo', async () => {
+  const { ctx, calls } = fakeHttp(() => ({ status: 201, body: '' }));
+  await A.runAssists(ctx, RATE_PROFILE, { active: false, disc: { routes: { sensitive: [] } }, want: (id) => id === 'WEB-017' });
+  assert.equal(calls.length, 0, 'sem --active, nenhuma requisição');
+  await A.runAssists(ctx, { rateProbes: [] }, { active: true, disc: { routes: { sensitive: [] } }, want: (id) => id === 'WEB-017' });
+  assert.equal(calls.length, 0, 'sem rota declarada, nenhuma requisição');
+  const out = await A.runAssists(ctx, RATE_PROFILE, { active: true, disc: { routes: { sensitive: [] } }, want: (id) => id === 'WEB-017' });
+  assert.equal(calls.length, A.RATE_ATTEMPTS);
+  assert.equal(out['WEB-017'].source, 'verifier-http', 'achado em execução vale como prova HTTP');
+
+  const { validateProfile } = require('../src/schema');
+  const base = { schemaVersion: 1, name: 'x', flags: {} };
+  assert.deepEqual(validateProfile({ ...base, ...RATE_PROFILE }).filter((e) => /rateProbes/.test(e)), []);
+  const bad = [
+    [{ rateProbes: Array.from({ length: 6 }, () => ({ path: '/a' })) }, /lista de até 5 itens/],
+    [{ rateProbes: [{ path: 'https://outro.exemplo/api' }] }, /\.path: caminho da aplicação/],
+    [{ rateProbes: [{ path: '/../admin' }] }, /\.path: caminho da aplicação/],
+    [{ rateProbes: [{ path: '/a', method: 'DELETE' }] }, /\.method/],
+    [{ rateProbes: [{ path: '/a', body: { senha: { aninhado: true } } }] }, /body\.senha: texto/],
+    [{ rateProbes: [{ path: '/a', extra: 1 }] }, /extra/],
+  ];
+  for (const [p, re] of bad) assert.ok(validateProfile({ ...base, ...p }).some((e) => re.test(e)), `${re}: ${validateProfile({ ...base, ...p }).join(' | ')}`);
+});
+
+test('WEB-017: a rota que limitou em execução não é acusada pelo código (o limite pode estar no gateway); as outras continuam', async () => {
+  const code = "router.post('/esqueci', pedir);\nrouter.post('/cadastro', criar);\n";
+  const disc = sens(['POST', '/esqueci', 'src/auth.js', 1], ['POST', '/cadastro', 'src/auth.js', 2]);
+  let n = 0;
+  const { ctx } = fakeHttp(() => { n += 1; return n >= 3 ? { status: 429, body: '' } : { status: 202, body: '' }; });
+  ctx.files = ['src/auth.js'];
+  ctx.read = () => code;
+  const out = await A.runAssists(ctx, { rateProbes: [{ path: '/api/auth/esqueci', body: { email: 'lastro+{rand}@invalid.test' } }] }, { active: true, disc, want: (id) => id === 'WEB-017' });
+  const r = out['WEB-017'];
+  assert.equal(r.findings.length, 1, JSON.stringify(r.findings));
+  assert.match(r.findings[0].message, /POST \/cadastro/);
+  assert.ok(!/esqueci/.test(r.findings[0].message), 'a rota que limitou em execução sai do achado do código');
+  assert.ok(r.notes.some((x) => /\/api\/auth\/esqueci passou a limitar depois de 3/.test(x)));
+  // Sem a sonda, o código acusa as duas.
+  assert.match(A.rateLimits(ctx, disc).findings[0].message, /^2 rota\(s\)/);
+});
